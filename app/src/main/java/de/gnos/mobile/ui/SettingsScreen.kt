@@ -29,6 +29,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,7 @@ import de.gnos.mobile.core.defaultCivAddress
 import de.gnos.mobile.core.isRadio
 import de.gnos.mobile.core.usesCiv
 import de.gnos.mobile.radio.RadioService
+import de.gnos.mobile.update.Updater
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,6 +73,8 @@ fun SettingsScreen(
     var txAllowed by rememberSaveable { mutableStateOf(currentSettings.txAllowed) }
     var notifyBroadcasts by rememberSaveable { mutableStateOf(currentSettings.notifyBroadcasts) }
     var beaconEnabled by rememberSaveable { mutableStateOf(currentSettings.beaconEnabled) }
+    var updateCheck by rememberSaveable { mutableStateOf(currentSettings.updateCheck) }
+    val updateState by Updater.state.collectAsState()
     var txLevelPercent by rememberSaveable { mutableIntStateOf(currentSettings.txLevelPercent) }
     var txDelayText by rememberSaveable { mutableStateOf(currentSettings.txDelayMs.toString()) }
     var civBaudText by rememberSaveable { mutableStateOf(currentSettings.civBaud.toString()) }
@@ -398,6 +402,56 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(4.dp))
 
+        HorizontalDivider()
+
+        Text(
+            text = "Programm",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = "Version ${Updater.installedVersionName(context)}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(
+            onClick = { Updater.checkNow(context) },
+            enabled = !updateState.checking,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Nach neuer Version suchen")
+        }
+        val checkStatusText = when {
+            updateState.checking -> "Suche nach neuer Version …"
+            else -> updateState.settingsResult
+        }
+        if (!checkStatusText.isNullOrBlank()) {
+            Text(
+                text = checkStatusText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Beim Öffnen nach neuen Versionen suchen",
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+            )
+            Switch(
+                checked = updateCheck,
+                onCheckedChange = { updateCheck = it },
+            )
+        }
+
+        Spacer(Modifier.height(4.dp))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -419,6 +473,7 @@ fun SettingsScreen(
                             txAllowed = txAllowed,
                             notifyBroadcasts = notifyBroadcasts,
                             beaconEnabled = beaconEnabled,
+                            updateCheck = updateCheck,
                             txLevelPercent = txLevelPercent.coerceIn(1, 100),
                             txDelayMs = txDelayVal ?: currentSettings.txDelayMs,
                             civBaud = civBaudVal ?: currentSettings.civBaud,

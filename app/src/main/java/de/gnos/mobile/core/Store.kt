@@ -45,6 +45,7 @@ class Store(private val dir: File) {
             txAllowed = map["txAllowed"]?.toBooleanStrictOrNull() ?: defaults.txAllowed,
             notifyBroadcasts = map["notifyBroadcasts"]?.toBooleanStrictOrNull() ?: defaults.notifyBroadcasts,
             beaconEnabled = map["beaconEnabled"]?.toBooleanStrictOrNull() ?: defaults.beaconEnabled,
+            updateCheck = map["updateCheck"]?.toBooleanStrictOrNull() ?: defaults.updateCheck,
             txLevelPercent = (map["txLevelPercent"]?.toIntOrNull() ?: defaults.txLevelPercent).coerceIn(1, 100),
             txDelayMs = (map["txDelayMs"]?.toIntOrNull() ?: defaults.txDelayMs).coerceAtLeast(0),
             civBaud = (map["civBaud"]?.toIntOrNull() ?: defaults.civBaud).coerceAtLeast(300),
@@ -64,6 +65,7 @@ class Store(private val dir: File) {
             appendLine("txAllowed=${settings.txAllowed}")
             appendLine("notifyBroadcasts=${settings.notifyBroadcasts}")
             appendLine("beaconEnabled=${settings.beaconEnabled}")
+            appendLine("updateCheck=${settings.updateCheck}")
             appendLine("txLevelPercent=${settings.txLevelPercent}")
             appendLine("txDelayMs=${settings.txDelayMs}")
             appendLine("civBaud=${settings.civBaud}")

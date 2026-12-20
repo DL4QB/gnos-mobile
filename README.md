@@ -4,7 +4,7 @@
 und verschicken Dateien über ihr Funkgerät – ganz ohne Internet und Mobilfunknetz. Die App ist der
 kleine Bruder von [gnos-ng](https://github.com/DL4QB/gnos-ng) für den PC.
 
-<img src="docs/img/bedienung-01-postfach.png" width="320" alt="Postfach in gnos mobile">
+<img src="docs/img/start-postfach.png" width="320" alt="Postfach in gnos mobile">
 
 > ## ⬇ [App herunterladen (gnos-mobile.apk)](https://github.com/DL4QB/gnos-mobile/releases/latest/download/gnos-mobile.apk)
 >
@@ -448,18 +448,26 @@ Diese Anleitung gilt ab Version 1.1.0. Welche Version verfügbar ist, steht in d
 [GitHub-Releases](https://github.com/DL4QB/gnos-mobile/releases/latest). Die Suche braucht
 eine Internetverbindung. Wenn die App eine neuere Version findet, erscheint oben ein Hinweis.
 
+<img src="docs/img/update-01-hinweis.png" width="320" alt="Hinweis auf eine neue Version">
+
 ### 1. „Aktualisieren“ antippen
 
 ### 2. Nur beim ersten Mal: der App das Aktualisieren erlauben
 
 Tippen Sie auf **„Weiter“**.
 
+<img src="docs/img/update-02-weiter.png" width="320" alt="Dialog mit der Schaltfläche Weiter">
+
 Im nächsten Fenster suchen Sie **gnos mobile** und schalten den Schalter ein. Dann gehen Sie einmal
 **zurück**.
+
+<img src="docs/img/update-03-schalter.png" width="320" alt="Android-Schalter bei gnos mobile">
 
 ### 3. Sind Sie gerade verbunden: noch einmal „Aktualisieren“
 
 Die App trennt dabei die Verbindung, damit Ihr Funkgerät nicht auf Sendung bleibt.
+
+<img src="docs/img/update-04-trennen.png" width="320" alt="Dialog zum Trennen der Verbindung">
 
 ### 4. Kurz warten
 

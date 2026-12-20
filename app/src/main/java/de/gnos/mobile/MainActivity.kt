@@ -17,6 +17,7 @@ import de.gnos.mobile.core.GnosCore
 import de.gnos.mobile.core.InterfaceType
 import de.gnos.mobile.core.isRadio
 import de.gnos.mobile.ui.GnosApp
+import de.gnos.mobile.update.Updater
 
 class MainActivity : ComponentActivity() {
 
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        if (Updater.state.value.blocksConnection) return@registerForActivityResult
         if (granted) {
             core.connectLink()
         } else {
@@ -48,6 +50,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
+        Updater.recoverInstallation(applicationContext)
         core = CoreProvider.get(applicationContext)
         requestNotificationPermissionIfNeeded()
 
@@ -62,6 +65,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         CoreProvider.setForeground(true)
+        if (core.settings.value.updateCheck) {
+            Updater.checkIfDue(applicationContext)
+        }
     }
 
     override fun onStop() {
@@ -70,6 +76,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleConnectRequest() {
+        if (Updater.state.value.blocksConnection) return
         val iface = core.settings.value.interfaceType
         val needsAudio = iface.isRadio()
         if (!needsAudio) {

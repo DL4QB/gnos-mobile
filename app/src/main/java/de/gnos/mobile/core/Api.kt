@@ -41,6 +41,8 @@ data class AppSettings(
     val notifyBroadcasts: Boolean = false,
     /** Periodische Bake alle 15 Minuten senden (Standard an). */
     val beaconEnabled: Boolean = true,
+    /** Beim Oeffnen automatisch nach neuen Versionen suchen (Standard an). */
+    val updateCheck: Boolean = true,
     /** NF-Sendepegel 1..100. */
     val txLevelPercent: Int = 50,
     val txDelayMs: Int = 600,

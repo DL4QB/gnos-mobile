@@ -1,5 +1,13 @@
 # Aenderungen
 
+## 1.1.0
+
+- Die App meldet eine neue Version auf GitHub und installiert sie mit einem Tipp; Groesse und
+  SHA-256 des Downloads werden geprueft, vor der Installation wird die Verbindung getrennt
+- Die Suche ist unter Einstellungen -> Programm abschaltbar
+- Verbinden bleibt gesperrt, solange die Android-Installation offen ist. Eine ausstehende
+  Bestätigung lässt sich in der App oder nach zwei Minuten automatisch abbrechen.
+
 ## 1.0.0 (erste Veroeffentlichung)
 
 - Monitor des Verkehrs auf der Schnittstelle

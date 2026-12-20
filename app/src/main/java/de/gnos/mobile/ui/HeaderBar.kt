@@ -34,6 +34,7 @@ fun HeaderBar(
     onDisconnect: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    connectBlocked: Boolean = false,
 ) {
     val hasCallsign = settings.callsign.isNotBlank()
     val isConnectedOrOpening = linkState !is LinkState.Closed
@@ -82,7 +83,8 @@ fun HeaderBar(
                     } else {
                         Button(
                             onClick = onConnect,
-                            enabled = hasCallsign,
+                            // Waehrend eines Updates gesperrt: die App wird gleich beendet
+                            enabled = hasCallsign && !connectBlocked,
                         ) {
                             Text("Verbinden")
                         }

@@ -268,4 +268,20 @@ class StoreTest {
         assertEquals(listOf(updatedMail), store.loadMails())
         assertEquals(listOf(updatedMHeard), store.loadMHeard())
     }
+
+    @Test
+    fun legacySettingsWithoutUpdateCheckDefaultsToTrue() {
+        val dir = tempFolder.newFolder("legacy_settings")
+        File(dir, "settings.dat").writeText(
+            "callsign=DL1ABC\ninterfaceType=HAMNET\n",
+            Charsets.UTF_8,
+        )
+
+        val store = Store(dir)
+        val loaded = store.loadSettings()
+        assertTrue(loaded.updateCheck)
+
+        store.saveSettings(loaded.copy(updateCheck = false))
+        assertEquals(false, store.loadSettings().updateCheck)
+    }
 }

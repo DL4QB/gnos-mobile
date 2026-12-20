@@ -68,6 +68,12 @@ TAG="v$VERSION"
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
     fehler "Release $TAG gibt es schon: versionName und versionCode erhoehen"
 fi
+# Die App erkennt ein Update nur am hoeheren versionCode
+CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
+[ -n "$CODE" ] || fehler "versionCode nicht gefunden"
+ALT_CODE=$(curl -fsSL --max-time 20 "https://github.com/$REPO/releases/latest/download/update.properties" 2>/dev/null \
+    | sed -n 's/^versionCode=//p' || true)
+[ -z "$ALT_CODE" ] || [ "$CODE" -gt "$ALT_CODE" ] || fehler "versionCode $CODE nicht hoeher als veroeffentlicht ($ALT_CODE)"
 NOTIZ=$(awk -v v="## $VERSION" 'index($0, v) == 1 {an=1; next} /^## / {an=0} an' CHANGELOG.md)
 [ -n "$NOTIZ" ] || fehler "kein Abschnitt '## $VERSION' in CHANGELOG.md"
 
@@ -82,6 +88,9 @@ rm -rf "$AUS" && mkdir -p "$AUS"
 cp "$APK" "$AUS/gnos-mobile.apk"            # fester Name fuer releases/latest/download
 cp "$APK" "$AUS/gnos-mobile-$VERSION.apk"
 (cd "$AUS" && for f in *.apk; do sha256sum "$f" > "$f.sha256"; done)
+# Diese Datei fragt die App ab (In-App-Update)
+printf 'versionCode=%s\nversionName=%s\nsha256=%s\nsize=%s\n' "$CODE" "$VERSION" \
+    "$(sha256sum "$AUS/gnos-mobile.apk" | cut -d' ' -f1)" "$(stat -c %s "$AUS/gnos-mobile.apk")" > "$AUS/update.properties"
 
 {
     echo "$NOTIZ"
@@ -93,7 +102,7 @@ cp "$APK" "$AUS/gnos-mobile-$VERSION.apk"
 echo
 echo "Ziel: https://github.com/$REPO (oeffentlich), Release $TAG"
 echo "Hochgeladen werden $(git ls-files | wc -l) Dateien Quellcode und Anleitung sowie:"
-ls -l "$AUS"/*.apk "$AUS"/*.sha256
+ls -l "$AUS"/*.apk "$AUS"/*.sha256 "$AUS/update.properties"
 bestaetigen
 
 if ! gh repo view "$REPO" >/dev/null 2>&1; then
@@ -114,11 +123,13 @@ done
 gh release create "$TAG" -R "$REPO" --target main --title "gnos mobile $VERSION" \
     --notes-file "$AUS/notizen.md" \
     "$AUS/gnos-mobile.apk" "$AUS/gnos-mobile.apk.sha256" \
-    "$AUS/gnos-mobile-$VERSION.apk" "$AUS/gnos-mobile-$VERSION.apk.sha256"
+    "$AUS/gnos-mobile-$VERSION.apk" "$AUS/gnos-mobile-$VERSION.apk.sha256" "$AUS/update.properties"
 
 # Gegenprobe: der feste Link liefert genau die gebaute Datei
 TMP=$(mktemp)
 curl -fsSL --max-time 60 -o "$TMP" "https://github.com/$REPO/releases/latest/download/gnos-mobile.apk"
 cmp "$TMP" "$AUS/gnos-mobile.apk" || fehler "Download weicht von der gebauten APK ab"
 rm -f "$TMP"
+curl -fsSL --max-time 30 "https://github.com/$REPO/releases/latest/download/update.properties" \
+    | cmp - "$AUS/update.properties" || fehler "update.properties auf GitHub weicht ab"
 echo "Fertig: https://github.com/$REPO/releases/tag/$TAG"
