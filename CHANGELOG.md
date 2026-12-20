@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.1.2
+
+- Antwortet Android bei einem Update nicht, beendet gnos mobile seine Installationssitzung
+  und bietet den Download der passenden APK im Browser an.
+
 ## 1.1.1
 
 - Testversion zur Prüfung der In-App-Aktualisierung von 1.1.0 auf 1.1.1.

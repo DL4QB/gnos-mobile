@@ -1,8 +1,10 @@
 package de.gnos.mobile.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -86,6 +88,19 @@ fun GnosApp(
     }
 
     fun onUpdateClick() {
+        val offered = updateState.available ?: return
+        if (updateState.manualDownloadOffered) {
+            if (core.link.value !is LinkState.Closed) {
+                Toast.makeText(context, "Bitte zuerst die Schnittstelle trennen.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.apkUrl(offered))))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, "Kein Browser verfügbar.", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         if (!context.packageManager.canRequestPackageInstalls()) {
             showInstallPermissionDialog = true
         } else {
@@ -341,7 +356,7 @@ private fun UpdateBanner(
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (info != null) {
                             Button(onClick = onUpdate) {
-                                Text("Aktualisieren")
+                                Text(if (state.manualDownloadOffered) "Im Browser laden" else "Aktualisieren")
                             }
                         }
                         TextButton(onClick = onDismiss) {

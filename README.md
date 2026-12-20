@@ -481,8 +481,9 @@ Nachrichten bleiben erhalten.
 - **Google Play Protect meldet sich**, weil die App nicht aus dem Play Store kommt: **App scannen**,
   danach **Installieren**.
 - **Es passiert nichts:** Nach zwei Minuten versucht die App, die Installation abzubrechen.
-  Sobald der Abbruch bestätigt ist, können Sie erneut auf **Aktualisieren** tippen. Bis dahin
-  bleibt **Verbinden** gesperrt.
+  Bis dahin bleibt **Verbinden** gesperrt. Ab Version 1.1.2 erscheint nach dem Abbruch
+  **Im Browser laden**. Damit können Sie die APK herunterladen und wie bei der ersten
+  Installation über die vorhandene App installieren. Trennen Sie vorher die Funkverbindung.
 - **Androids Fenster ist weg, aber das Update läuft noch:** Tippen Sie oben in gnos mobile auf
   **Abbrechen**, um die offene Installation zu beenden.
 

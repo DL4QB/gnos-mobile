@@ -46,6 +46,7 @@ data class UpdateUiState(
     val downloadingPercent: Int? = null,
     val installing: Boolean = false,
     val awaitingConfirmation: Boolean = false,
+    val manualDownloadOffered: Boolean = false,
     val bannerError: String? = null,
     val settingsResult: String? = null,
 ) {
@@ -80,6 +81,8 @@ object Updater {
     private var updateJob: Job? = null
     private var watchdogJob: Job? = null
     private var installSessionId: Int? = null
+
+    fun apkUrl(info: UpdateInfo): String = "$BASE_URL/download/v${info.versionName}/gnos-mobile.apk"
 
     /**
      * Prueft beim Oeffnen oder Zurueckkehren der App, sofern mindestens 6 Stunden vergangen sind.
@@ -129,7 +132,9 @@ object Updater {
     fun startUpdate(context: Context, core: GnosCore, info: UpdateInfo) {
         val appContext = context.applicationContext
         if (updateJob?.isActive == true || _state.value.installing) return
-        _state.update { it.copy(bannerDismissed = false, bannerError = null, downloadingPercent = 0) }
+        _state.update {
+            it.copy(bannerDismissed = false, bannerError = null, downloadingPercent = 0, manualDownloadOffered = false)
+        }
         updateJob = scope.launch {
             val apkFile = File(File(appContext.cacheDir, "update"), "gnos-mobile.apk")
             val downloadError = downloadAndVerify(appContext, info, apkFile)
@@ -181,11 +186,13 @@ object Updater {
      * die Sitzung verwerfen, damit sie nicht spaeter unbemerkt mitten im Betrieb installiert.
      */
     @Synchronized
-    internal fun cancelInstallation(context: Context, sessionId: Int, message: String) {
+    internal fun cancelInstallation(
+        context: Context, sessionId: Int, message: String, offerManualDownload: Boolean = false,
+    ) {
         if (installSessionId != sessionId) return
         val installer = context.packageManager.packageInstaller
         if (runCatching { installer.abandonSession(sessionId) }.isSuccess) {
-            finishInstallation(context, sessionId, message)
+            finishInstallation(context, sessionId, message, offerManualDownload)
         } else {
             // Android kann die Installation bereits abschliessen. Auf das Ergebnis warten.
             _state.update { it.copy(bannerError = "Android hat den Abbruch nicht bestätigt.") }
@@ -203,7 +210,9 @@ object Updater {
     }
 
     @Synchronized
-    internal fun finishInstallation(context: Context, sessionId: Int, error: String?) {
+    internal fun finishInstallation(
+        context: Context, sessionId: Int, error: String?, offerManualDownload: Boolean = false,
+    ) {
         if (installSessionId != sessionId) return
         installSessionId = null
         watchdogJob?.cancel()
@@ -215,6 +224,7 @@ object Updater {
                 downloadingPercent = null,
                 installing = false,
                 awaitingConfirmation = false,
+                manualDownloadOffered = offerManualDownload,
                 bannerError = error,
             )
         }
@@ -238,7 +248,7 @@ object Updater {
     }
 
     private fun startCheck(appContext: Context, manual: Boolean) {
-        if (checkJob?.isActive == true || updateJob?.isActive == true) return
+        if (checkJob?.isActive == true || updateJob?.isActive == true || _state.value.installing) return
         lastCheckMs = System.currentTimeMillis()
         checkJob = scope.launch {
             _state.update {
@@ -253,14 +263,13 @@ object Updater {
                     val installed = installedVersionCode(appContext)
                     if (info.versionCode.toLong() > installed) {
                         _state.update { prev ->
-                            val keepDismissed = !manual &&
-                                prev.available?.versionCode == info.versionCode &&
-                                prev.bannerDismissed
+                            val keepStatus = !manual && prev.available?.versionCode == info.versionCode
                             prev.copy(
                                 checking = false,
                                 available = info,
-                                bannerDismissed = keepDismissed,
-                                bannerError = if (manual) null else prev.bannerError,
+                                bannerDismissed = keepStatus && prev.bannerDismissed,
+                                bannerError = if (keepStatus) prev.bannerError else null,
+                                manualDownloadOffered = keepStatus && prev.manualDownloadOffered,
                                 settingsResult = "Neue Version ${info.versionName} verfügbar.",
                             )
                         }
@@ -335,7 +344,7 @@ object Updater {
             apkFile.parentFile?.mkdirs()
             apkFile.delete()
 
-            conn = openConnection("$BASE_URL/download/v${info.versionName}/gnos-mobile.apk")
+            conn = openConnection(apkUrl(info))
             val code = conn.responseCode
             if (code != HttpURLConnection.HTTP_OK) {
                 return "Download fehlgeschlagen (HTTP $code)."
@@ -381,6 +390,9 @@ object Updater {
                 return "APK gehört zu einem anderen Paket."
             }
             val archiveVersion = PackageInfoCompat.getLongVersionCode(archiveInfo)
+            if (archiveVersion != info.versionCode.toLong()) {
+                return "APK-Version stimmt nicht mit den Update-Informationen überein."
+            }
             val installedVersion = installedVersionCode(appContext)
             if (archiveVersion <= installedVersion) {
                 return "APK-Version ist nicht neuer als die installierte Version."
@@ -423,7 +435,10 @@ object Updater {
                     installSessionId = id
                     watchdogJob = scope.launch {
                         delay(INSTALL_TIMEOUT_MS)
-                        cancelInstallation(appContext, id, "Android hat nicht geantwortet. Bitte noch einmal versuchen.")
+                        cancelInstallation(
+                            appContext, id, "Android hat die Installation nicht abgeschlossen. Sie können die APK im Browser laden.",
+                            offerManualDownload = true,
+                        )
                     }
                 }
             }
