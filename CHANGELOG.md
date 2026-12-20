@@ -1,5 +1,13 @@
 # Aenderungen
 
+## 1.1.5
+
+- In-App-Update startet direkt den Android-System-Paketinstaller statt einer eigenen
+  Installationssitzung; dadurch stürzt der Google-Play-Protect-Dialog auf Android 13 nicht mehr
+  ab und die App bleibt nicht hängen
+- Nach Abbruch oder Rückkehr aus dem Systemdialog wird „Verbinden“ sofort wieder freigegeben
+- Nicht mehr benötigte Berechtigung `UPDATE_PACKAGES_WITHOUT_USER_ACTION` entfernt
+
 ## 1.1.4
 
 - Wenn Androids In-App-Installationsdialog beim Update hängen bleibt, erklärt die App den

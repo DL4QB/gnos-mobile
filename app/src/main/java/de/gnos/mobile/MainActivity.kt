@@ -12,12 +12,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import de.gnos.mobile.core.CoreProvider
 import de.gnos.mobile.core.GnosCore
 import de.gnos.mobile.core.InterfaceType
 import de.gnos.mobile.core.isRadio
 import de.gnos.mobile.ui.GnosApp
 import de.gnos.mobile.update.Updater
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -54,6 +58,16 @@ class MainActivity : ComponentActivity() {
         core = CoreProvider.get(applicationContext)
         requestNotificationPermissionIfNeeded()
 
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                Updater.state.collect { update ->
+                    if (update.pendingSystemInstall != null) {
+                        Updater.launchSystemInstaller(this@MainActivity)
+                    }
+                }
+            }
+        }
+
         setContent {
             GnosApp(
                 core = core,
@@ -68,6 +82,11 @@ class MainActivity : ComponentActivity() {
         if (core.settings.value.updateCheck) {
             Updater.checkIfDue(applicationContext)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Updater.onReturnedFromInstaller(applicationContext)
     }
 
     override fun onStop() {

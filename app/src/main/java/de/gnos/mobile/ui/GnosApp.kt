@@ -304,7 +304,7 @@ fun GnosApp(
             title = { Text("Android-Installation hängt") },
             text = {
                 Text(
-                    "Der In-App-Installationsdialog von Android wurde auf diesem Gerät beendet. Laden Sie die APK im Browser. " +
+                    "Der Android-Installationsdialog konnte auf diesem Gerät nicht geöffnet werden. Laden Sie die APK im Browser. " +
                         "Tippen Sie nach dem Download auf die Datei, wählen Sie „Paketinstallation“ und bestätigen Sie „Aktualisieren“. " +
                         "Play Protect kann eingeschaltet bleiben."
                 )

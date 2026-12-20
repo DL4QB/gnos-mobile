@@ -477,25 +477,23 @@ Die App trennt dabei die Verbindung, damit Ihr Funkgerät nicht auf Sendung blei
 
 <img src="docs/img/update-04-trennen.png" width="320" alt="Dialog zum Trennen der Verbindung">
 
-### 4. Kurz warten
+### 4. Installation bestätigen
 
-Die App lädt die neue Version, installiert sie und **schließt sich**. Das ist richtig so. Tippen Sie
-auf die Meldung **„gnos mobile wurde aktualisiert“**, um sie wieder zu öffnen. Ihre Einstellungen und
-Nachrichten bleiben erhalten.
+Die App lädt die neue Version, prüft Größe, Prüfsumme und Paketname, trennt bei Bedarf die
+Verbindung und öffnet direkt den Android-System-Paketinstaller. Tippen Sie dort auf
+**Aktualisieren**. Danach schließt sich die App kurz und meldet **„gnos mobile wurde
+aktualisiert“**. Ihre Einstellungen und Nachrichten bleiben erhalten.
 
 **Wenn Android dazwischenfragt:**
 
-- **„Installieren?“** Wenn Android nachfragt, tippen Sie auf **Installieren**.
-- **Google Play Protect meldet sich**, weil die App nicht aus dem Play Store kommt: **App scannen**,
-  danach **Installieren**.
-- **Androids Installationsfenster verschwindet oder bleibt hängen:** Nach 30 Sekunden erscheint
-  **Installationshilfe**. Darüber laden Sie die APK im Browser und öffnen sie nach dem Download mit
-  **Paketinstallation**. Falls Chrome meldet, dass es keine Apps installieren darf, schalten Sie
-  **„Unbekannte Apps installieren“** vorübergehend für Chrome ein. Bestätigen Sie **„Aktualisieren“**;
-  danach können Sie die Freigabe für Chrome und gnos mobile wieder ausschalten. Trennen Sie vorher
-  die Funkverbindung.
-- **Androids Fenster ist weg, aber das Update läuft noch:** Tippen Sie oben in gnos mobile auf
-  **Abbrechen**, um die offene Installation zu beenden.
+- **Google Play Protect meldet sich**, weil die App nicht aus dem Play Store kommt: **App scannen**
+  und danach **Installieren** (bzw. bei einer unbekannten neuen Datei **Weitere Details → Trotzdem
+  installieren**). Play Protect kann eingeschaltet bleiben.
+- **Sie brechen im Android-Dialog ab:** Die App gibt **Verbinden** beim Zurückkehren sofort wieder
+  frei; das Update lässt sich später erneut starten.
+- **Der Systemdialog lässt sich auf einem Gerät nicht öffnen:** Die App bietet dann
+  **Installationshilfe** für den Download im Browser an. Falls Chrome meldet, dass es keine Apps
+  installieren darf, schalten Sie **„Unbekannte Apps installieren“** vorübergehend für Chrome ein.
 
 ### Sie haben noch Version 1.0.0?
 
