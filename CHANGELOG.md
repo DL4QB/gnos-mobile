@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.1.3
+
+- Testversion zur Prüfung der In-App-Aktualisierung von 1.1.2 auf 1.1.3.
+  Funktionsumfang und Verhalten entsprechen 1.1.2.
+
 ## 1.1.2
 
 - Antwortet Android bei einem Update nicht, beendet gnos mobile seine Installationssitzung
