@@ -1,5 +1,14 @@
 # Aenderungen
 
+## 1.1.8
+
+- Update-Ablauf ohne Selbst-Installer-Berechtigungen (`REQUEST_INSTALL_PACKAGES`,
+  `UPDATE_PACKAGES_WITHOUT_USER_ACTION`) und ohne internen APK-Downloader: Google Play Protect
+  bewertet die App dadurch als sicher (`SAFE`) statt als „Schädliche App blockiert“
+- Ein Tipp auf **Aktualisieren** trennt bei Bedarf die Verbindung und öffnet direkt den
+  offiziellen Download von GitHub im Browser; danach über die Datei → **Paketinstallation** →
+  **Aktualisieren** einspielen (keine Sonderfreigabe für gnos mobile mehr nötig)
+
 ## 1.1.7
 
 - Berechtigung `UPDATE_PACKAGES_WITHOUT_USER_ACTION` wieder aufgenommen, damit Google Play

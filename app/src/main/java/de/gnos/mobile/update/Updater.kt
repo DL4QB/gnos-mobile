@@ -1,16 +1,13 @@
 package de.gnos.mobile.update
 
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
-import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
-import android.util.Log
-import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import de.gnos.mobile.core.GnosCore
 import de.gnos.mobile.core.UpdateInfo
@@ -30,11 +27,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 
 /**
  * Zustand der App-Aktualisierung fuer UI und Einstellungen.
@@ -43,40 +38,36 @@ data class UpdateUiState(
     val checking: Boolean = false,
     val available: UpdateInfo? = null,
     val bannerDismissed: Boolean = false,
-    val downloadingPercent: Int? = null,
-    val installing: Boolean = false,
-    val awaitingConfirmation: Boolean = false,
-    val pendingSystemInstall: Int? = null,
-    val manualDownloadOffered: Boolean = false,
+    val disconnecting: Boolean = false,
+    val browserOpened: Boolean = false,
     val bannerError: String? = null,
     val settingsResult: String? = null,
 ) {
     val blocksConnection: Boolean
-        get() = installing || downloadingPercent != null
+        get() = disconnecting
 }
 
 /**
- * Singleton fuer Suche, Download, Pruefung und Installation von App-Updates.
- * Haelt den Zustand ueber Konfigurationswechsel der Activity hinweg.
+ * Singleton fuer Update-Suche auf GitHub und sicheren Browser-Download.
  *
- * Die Installation erfolgt gezielt ueber den Android-System-Paketinstaller
- * (ACTION_VIEW mit FileProvider-URI), weil Play Protect auf Android 13 bei
- * PackageInstaller-Sessions einer Drittanbieter-App seinen Pruefdialog mit
- * NullPointerException beendet und die Sitzung sonst haengen bleibt.
+ * Bewusst ohne Selbst-Installer-Berechtigungen (REQUEST_INSTALL_PACKAGES /
+ * UPDATE_PACKAGES_WITHOUT_USER_ACTION) und ohne APK-Download in der App:
+ * Google Play Protect stuft nicht im Play Store gelistete Apps mit Selbst-Updater
+ * beim Cloud-Scan pauschal als schaedlich (POTENTIALLY_UNWANTED) ein und liess
+ * den eigenen Dialog bei PackageInstaller-Sessions auf Android 13 abstuerzen.
+ * Ohne diese Rechte bewertet Play Protect die App als SAFE und das Update laeuft
+ * sauber ueber Browser-Download und Paketinstallation.
  */
 object Updater {
 
     const val BASE_URL = "https://github.com/DL4QB/gnos-mobile/releases"
 
     private const val USER_AGENT = "gnos-mobile"
-    private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
     private const val TIMEOUT_MS = 10_000
     private const val MAX_PROPERTIES_BYTES = 4096
     private const val CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
     private const val DISCONNECT_TIMEOUT_MS = 12_000L
     private const val RETRY_AFTER_FAILURE_MS = 15L * 60L * 1000L
-    private const val INSTALL_PREFS = "updates"
-    private const val KEY_PENDING_VERSION = "pendingSystemInstallVersion"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(UpdateUiState())
@@ -87,14 +78,8 @@ object Updater {
 
     private var checkJob: Job? = null
     private var updateJob: Job? = null
-    private var installSessionId: Int? = null
-    private var systemInstallerLaunched: Boolean = false
-    private var launchedTargetVersion: Int? = null
 
     fun apkUrl(info: UpdateInfo): String = "$BASE_URL/download/v${info.versionName}/gnos-mobile.apk"
-
-    private fun updateApkFile(context: Context): File =
-        File(File(context.cacheDir, "update"), "gnos-mobile.apk")
 
     /**
      * Prueft beim Oeffnen oder Zurueckkehren der App, sofern mindestens 6 Stunden vergangen sind.
@@ -120,91 +105,39 @@ object Updater {
     }
 
     /**
-     * Bereinigt liegengebliebene PackageInstaller-Sessions aelterer App-Versionen
-     * sowie veraltete System-Installer-Zustaende nach einem Neustart.
+     * Bereinigt liegengebliebene PackageInstaller-Sessions und Cache-APKs aus Versionen <= 1.1.7.
      */
-    @Synchronized
     fun recoverInstallation(context: Context) {
-        if (installSessionId != null || updateJob?.isActive == true) return
-        val prefs = context.getSharedPreferences(INSTALL_PREFS, Context.MODE_PRIVATE)
-        val pending = prefs.getInt(KEY_PENDING_VERSION, 0)
-        if (pending > 0) {
-            prefs.edit().remove(KEY_PENDING_VERSION).apply()
-            if (installedVersionCode(context) >= pending.toLong()) {
-                cleanupCachedApk(context)
-            }
-            systemInstallerLaunched = false
-            launchedTargetVersion = null
-            _state.update { it.copy(installing = false, pendingSystemInstall = null, awaitingConfirmation = false) }
-        }
-        val session = runCatching {
-            context.packageManager.packageInstaller.mySessions
-                .firstOrNull { it.appPackageName == context.packageName }
-        }.getOrNull() ?: return
-        installSessionId = session.sessionId
-        _state.update { it.copy(installing = true) }
-        cancelInstallation(context, session.sessionId, "Vorheriges Update nach App-Neustart abgebrochen.")
-    }
-
-    @Synchronized
-    fun cancelPendingConfirmation(context: Context) {
-        val sessionId = installSessionId
-        if (sessionId != null) {
-            cancelInstallation(context, sessionId, "Installation abgebrochen.")
-            return
-        }
-        if (_state.value.pendingSystemInstall != null || systemInstallerLaunched) {
-            context.getSharedPreferences(INSTALL_PREFS, Context.MODE_PRIVATE)
-                .edit().remove(KEY_PENDING_VERSION).apply()
-            systemInstallerLaunched = false
-            launchedTargetVersion = null
-            _state.update {
-                it.copy(
-                    installing = false,
-                    pendingSystemInstall = null,
-                    awaitingConfirmation = false,
-                    bannerError = "Installation abgebrochen.",
-                )
-            }
+        try {
+            val cacheApk = File(File(context.cacheDir, "update"), "gnos-mobile.apk")
+            if (cacheApk.exists()) cacheApk.delete()
+            val installer = context.packageManager.packageInstaller
+            installer.mySessions
+                .filter { it.appPackageName == context.packageName }
+                .forEach { session ->
+                    try {
+                        installer.abandonSession(session.sessionId)
+                    } catch (_: Exception) {
+                        // Sitzung wurde von Android bereits geschlossen
+                    }
+                }
+        } catch (_: Exception) {
+            // Aufraeumen darf den App-Start nicht behindern
         }
     }
 
     /**
-     * Laedt die angebotene APK herunter, prueft Signatur/Groesse/Paket und uebergibt sie
-     * an den Android-System-Paketinstaller. Trennt vorher zwingend die Funkverbindung.
+     * Trennt vor dem Update zwingend eine aktive Funk- oder Netzschnittstelle (PTT los)
+     * und oeffnet danach den offiziellen GitHub-Download im Browser.
      */
     @Synchronized
     fun startUpdate(context: Context, core: GnosCore, info: UpdateInfo) {
         val appContext = context.applicationContext
-        if (updateJob?.isActive == true || _state.value.installing) return
-        _state.update {
-            it.copy(
-                bannerDismissed = false,
-                bannerError = null,
-                downloadingPercent = 0,
-                manualDownloadOffered = false,
-                pendingSystemInstall = null,
-            )
-        }
+        if (updateJob?.isActive == true) return
+        _state.update { it.copy(bannerDismissed = false, bannerError = null, browserOpened = false) }
         updateJob = scope.launch {
-            val apkFile = updateApkFile(appContext)
-            val downloadError = downloadAndVerify(appContext, info, apkFile)
-            if (downloadError != null) {
-                apkFile.delete()
-                _state.update {
-                    it.copy(
-                        downloadingPercent = null,
-                        installing = false,
-                        bannerError = downloadError,
-                    )
-                }
-                return@launch
-            }
-
-            _state.update { it.copy(downloadingPercent = null, installing = true) }
-
-            // Sicherheit am Funkgeraet: aktive Schnittstelle vor dem Prozessende trennen (PTT los).
             if (core.link.value !is LinkState.Closed) {
+                _state.update { it.copy(disconnecting = true) }
                 core.disconnectLink()
                 val closed = withTimeoutOrNull(DISCONNECT_TIMEOUT_MS) {
                     core.link.first { it is LinkState.Closed }
@@ -212,196 +145,25 @@ object Updater {
                 if (closed == null) {
                     _state.update {
                         it.copy(
-                            installing = false,
+                            disconnecting = false,
                             bannerError = "Schnittstelle konnte nicht getrennt werden.",
                         )
                     }
                     return@launch
                 }
             }
-
-            // Start ueber MainActivity im Vordergrund (RESUMED), damit Android den Systemdialog
-            // zuverlaessig oeffnet und nach Abbruch sauber zur App zurueckkehrt.
-            _state.update { it.copy(pendingSystemInstall = info.versionCode) }
-        }
-    }
-
-    /**
-     * Oeffnet den Android-System-Paketinstaller direkt mit der geprueften APK.
-     * Muss aus einer resumed Activity aufgerufen werden.
-     */
-    @Synchronized
-    fun launchSystemInstaller(activity: Activity) {
-        val targetVersion = _state.value.pendingSystemInstall ?: return
-        _state.update { it.copy(pendingSystemInstall = null) }
-
-        val apkFile = updateApkFile(activity)
-        if (!apkFile.isFile) {
-            _state.update {
-                it.copy(
-                    installing = false,
-                    manualDownloadOffered = true,
-                    bannerError = "Installationsdatei nicht gefunden. Bitte erneut versuchen oder Installationshilfe öffnen.",
-                )
-            }
-            return
-        }
-
-        val intents = buildSystemInstallIntents(activity, apkFile)
-        var lastError: Exception? = null
-        for (intent in intents) {
+            _state.update { it.copy(disconnecting = false) }
             try {
-                activity.getSharedPreferences(INSTALL_PREFS, Context.MODE_PRIVATE)
-                    .edit().putInt(KEY_PENDING_VERSION, targetVersion).commit()
-                systemInstallerLaunched = true
-                launchedTargetVersion = targetVersion
-                activity.startActivity(intent)
-                return
-            } catch (e: ActivityNotFoundException) {
-                lastError = e
-                systemInstallerLaunched = false
-                launchedTargetVersion = null
-                activity.getSharedPreferences(INSTALL_PREFS, Context.MODE_PRIVATE)
-                    .edit().remove(KEY_PENDING_VERSION).apply()
-            } catch (e: SecurityException) {
-                Log.w(USER_AGENT, "Permission error starting package installer", e)
-                failSystemLaunch(activity, "Android hat die Installation nicht erlaubt.")
-                return
-            } catch (e: Exception) {
-                Log.w(USER_AGENT, "Unexpected error starting package installer", e)
-                failSystemLaunch(activity, "Installation konnte nicht gestartet werden.")
-                return
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl(info))).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                appContext.startActivity(intent)
+                _state.update { it.copy(browserOpened = true, bannerError = null) }
+            } catch (_: ActivityNotFoundException) {
+                _state.update { it.copy(bannerError = "Kein Browser verfügbar.") }
+            } catch (_: Exception) {
+                _state.update { it.copy(bannerError = "Browser konnte nicht geöffnet werden.") }
             }
-        }
-        Log.w(USER_AGENT, "No system package installer available", lastError)
-        failSystemLaunch(activity, "Android-Paketinstaller nicht gefunden. Öffnen Sie die Installationshilfe.")
-    }
-
-    private fun failSystemLaunch(context: Context, message: String) {
-        context.getSharedPreferences(INSTALL_PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_PENDING_VERSION).apply()
-        systemInstallerLaunched = false
-        launchedTargetVersion = null
-        _state.update {
-            it.copy(
-                installing = false,
-                manualDownloadOffered = true,
-                bannerError = message,
-            )
-        }
-    }
-
-    /**
-     * Wird in MainActivity.onResume() aufgerufen, sobald der Nutzer vom System-Paketinstaller
-     * (oder Play Protect) zur App zurueckkehrt. Gibt die App sofort wieder frei, falls die
-     * Installation abgebrochen oder blockiert wurde.
-     */
-    @Synchronized
-    fun onReturnedFromInstaller(context: Context) {
-        if (!systemInstallerLaunched) return
-        val target = launchedTargetVersion ?: 0
-        systemInstallerLaunched = false
-        launchedTargetVersion = null
-        context.getSharedPreferences(INSTALL_PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_PENDING_VERSION).apply()
-
-        if (target > 0 && installedVersionCode(context) >= target.toLong()) {
-            cleanupCachedApk(context)
-            _state.update {
-                it.copy(
-                    available = null,
-                    downloadingPercent = null,
-                    installing = false,
-                    awaitingConfirmation = false,
-                    pendingSystemInstall = null,
-                    manualDownloadOffered = false,
-                    bannerError = null,
-                )
-            }
-        } else {
-            // APK hier bewusst noch nicht sofort loeschen, falls InstallInstalling im Hintergrund
-            // noch kurz aus dem FileProvider liest; wird beim naechsten Download oder nach Erfolg entfernt.
-            _state.update {
-                it.copy(
-                    downloadingPercent = null,
-                    installing = false,
-                    awaitingConfirmation = false,
-                    pendingSystemInstall = null,
-                    bannerError = "Installation wurde nicht abgeschlossen.",
-                )
-            }
-        }
-    }
-
-    /**
-     * Entfernt eine zwischengespeicherte Update-APK (z. B. nach erfolgreichem Update).
-     */
-    fun cleanupCachedApk(context: Context) {
-        try {
-            val file = updateApkFile(context)
-            if (file.exists()) {
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                file.delete()
-            }
-        } catch (_: Exception) {
-            // Aufraeumen darf den Ablauf nicht abbrechen
-        }
-    }
-
-    private fun buildSystemInstallIntents(context: Context, apkFile: File): List<Intent> {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-        fun viewFor(pkg: String?): Intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, APK_MIME_TYPE)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            if (pkg != null) setPackage(pkg)
-        }
-        return listOf(
-            viewFor("com.google.android.packageinstaller"),
-            viewFor("com.android.packageinstaller"),
-            viewFor(null),
-        )
-    }
-
-    @Synchronized
-    internal fun cancelInstallation(
-        context: Context, sessionId: Int, message: String, offerManualDownload: Boolean = false,
-    ) {
-        if (installSessionId != sessionId) return
-        val installer = context.packageManager.packageInstaller
-        if (runCatching { installer.abandonSession(sessionId) }.isSuccess) {
-            finishInstallation(context, sessionId, message, offerManualDownload)
-        } else {
-            _state.update { it.copy(bannerError = "Android hat den Abbruch nicht bestätigt.") }
-        }
-    }
-
-    @Synchronized
-    internal fun isCurrentInstallation(sessionId: Int): Boolean = installSessionId == sessionId
-
-    @Synchronized
-    internal fun onConfirmationRequested(sessionId: Int) {
-        if (installSessionId == sessionId) {
-            _state.update { it.copy(awaitingConfirmation = true) }
-        }
-    }
-
-    @Synchronized
-    internal fun finishInstallation(
-        context: Context, sessionId: Int, error: String?, offerManualDownload: Boolean = false,
-    ) {
-        if (installSessionId != sessionId) return
-        installSessionId = null
-        cleanupCachedApk(context)
-        _state.update {
-            it.copy(
-                available = if (error == null) null else it.available,
-                downloadingPercent = null,
-                installing = false,
-                awaitingConfirmation = false,
-                manualDownloadOffered = offerManualDownload,
-                bannerError = error,
-            )
         }
     }
 
@@ -423,7 +185,7 @@ object Updater {
     }
 
     private fun startCheck(appContext: Context, manual: Boolean) {
-        if (checkJob?.isActive == true || updateJob?.isActive == true || _state.value.installing) return
+        if (checkJob?.isActive == true || updateJob?.isActive == true) return
         lastCheckMs = System.currentTimeMillis()
         checkJob = scope.launch {
             _state.update {
@@ -444,7 +206,7 @@ object Updater {
                                 available = info,
                                 bannerDismissed = keepStatus && prev.bannerDismissed,
                                 bannerError = if (keepStatus) prev.bannerError else null,
-                                manualDownloadOffered = keepStatus && prev.manualDownloadOffered,
+                                browserOpened = keepStatus && prev.browserOpened,
                                 settingsResult = "Neue Version ${info.versionName} verfügbar.",
                             )
                         }
@@ -454,6 +216,7 @@ object Updater {
                                 checking = false,
                                 available = null,
                                 bannerError = null,
+                                browserOpened = false,
                                 settingsResult = "Sie haben die neueste Version.",
                             )
                         }
@@ -477,7 +240,13 @@ object Updater {
     private fun fetchUpdateInfo(): Result<UpdateInfo> {
         var conn: HttpURLConnection? = null
         return try {
-            conn = openConnection("$BASE_URL/latest/download/update.properties")
+            conn = (URL("$BASE_URL/latest/download/update.properties").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
             val code = conn.responseCode
             if (code != HttpURLConnection.HTTP_OK) {
                 return Result.failure(IOException("Keine Update-Informationen (HTTP $code)."))
@@ -500,97 +269,13 @@ object Updater {
             val parsed = parseUpdateInfo(bytes.toString(Charsets.UTF_8))
                 ?: return Result.failure(IOException("Ungültige Update-Informationen."))
             Result.success(parsed)
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             Result.failure(IOException("Keine Verbindung zum Update-Server."))
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             Result.failure(IOException("Prüfung fehlgeschlagen."))
         } finally {
             conn?.disconnect()
         }
-    }
-
-    private fun downloadAndVerify(
-        appContext: Context,
-        info: UpdateInfo,
-        apkFile: File,
-    ): String? {
-        var conn: HttpURLConnection? = null
-        return try {
-            apkFile.parentFile?.mkdirs()
-            apkFile.delete()
-
-            conn = openConnection(apkUrl(info))
-            val code = conn.responseCode
-            if (code != HttpURLConnection.HTTP_OK) {
-                return "Download fehlgeschlagen (HTTP $code)."
-            }
-
-            val digest = MessageDigest.getInstance("SHA-256")
-            var totalRead = 0L
-            var lastPercent = 0
-
-            conn.inputStream.use { input ->
-                FileOutputStream(apkFile).use { output ->
-                    val buf = ByteArray(8192)
-                    while (true) {
-                        val read = input.read(buf)
-                        if (read <= 0) break
-                        totalRead += read
-                        if (totalRead > info.size) {
-                            return "Datei größer als erwartet."
-                        }
-                        output.write(buf, 0, read)
-                        digest.update(buf, 0, read)
-                        val percent = ((totalRead * 100L) / info.size).toInt().coerceIn(0, 100)
-                        if (percent != lastPercent) {
-                            lastPercent = percent
-                            _state.update { it.copy(downloadingPercent = percent) }
-                        }
-                    }
-                }
-            }
-
-            if (totalRead != info.size) {
-                return "Unvollständiger Download ($totalRead von ${info.size} Byte)."
-            }
-
-            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!actualSha.equals(info.sha256, ignoreCase = true)) {
-                return "Prüfsumme der APK stimmt nicht."
-            }
-
-            val archiveInfo = getPackageArchiveInfoCompat(appContext.packageManager, apkFile.absolutePath)
-                ?: return "Heruntergeladene APK ist ungültig."
-            if (archiveInfo.packageName != appContext.packageName) {
-                return "APK gehört zu einem anderen Paket."
-            }
-            val archiveVersion = PackageInfoCompat.getLongVersionCode(archiveInfo)
-            if (archiveVersion != info.versionCode.toLong()) {
-                return "APK-Version stimmt nicht mit den Update-Informationen überein."
-            }
-            val installedVersion = installedVersionCode(appContext)
-            if (archiveVersion <= installedVersion) {
-                return "APK-Version ist nicht neuer als die installierte Version."
-            }
-
-            null
-        } catch (_: IOException) {
-            "Download fehlgeschlagen."
-        } catch (_: Exception) {
-            "Fehler beim Herunterladen."
-        } finally {
-            conn?.disconnect()
-        }
-    }
-
-    private fun openConnection(urlString: String): HttpURLConnection {
-        val conn = URL(urlString).openConnection() as HttpURLConnection
-        conn.requestMethod = "GET"
-        conn.connectTimeout = TIMEOUT_MS
-        conn.readTimeout = TIMEOUT_MS
-        conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", USER_AGENT)
-        return conn
     }
 
     private fun getPackageInfoCompat(pm: PackageManager, packageName: String): PackageInfo? {
@@ -601,75 +286,15 @@ object Updater {
             pm.getPackageInfo(packageName, 0)
         }
     }
-
-    private fun getPackageArchiveInfoCompat(pm: PackageManager, archivePath: String): PackageInfo? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getPackageArchiveInfo(archivePath, PackageManager.PackageInfoFlags.of(0))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getPackageArchiveInfo(archivePath, 0)
-        }
-    }
 }
 
 /**
- * Empfaengt das Ergebnis noch offener PackageInstaller-Sessions aus aelteren Versionen.
- */
-class InstallReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
-        if (!Updater.isCurrentInstallation(sessionId)) return
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        when (status) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                val confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                }
-                if (confirmIntent != null) {
-                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    try {
-                        Updater.onConfirmationRequested(sessionId)
-                        context.startActivity(confirmIntent)
-                    } catch (_: ActivityNotFoundException) {
-                        Updater.cancelInstallation(context, sessionId, "Installationsbestätigung konnte nicht geöffnet werden.")
-                    }
-                } else {
-                    Updater.cancelInstallation(context, sessionId, "Installationsbestätigung fehlt.")
-                }
-            }
-
-            PackageInstaller.STATUS_SUCCESS -> {
-                Updater.finishInstallation(context, sessionId, error = null)
-            }
-
-            PackageInstaller.STATUS_FAILURE_ABORTED -> {
-                Updater.finishInstallation(context, sessionId, "Installation abgebrochen.")
-            }
-
-            else -> {
-                val detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                val msg = if (!detail.isNullOrBlank()) {
-                    "Installation fehlgeschlagen: $detail"
-                } else {
-                    "Installation fehlgeschlagen (Status $status)."
-                }
-                Updater.finishInstallation(context, sessionId, msg)
-            }
-        }
-    }
-}
-
-/**
- * Bereinigt die Update-Datei und zeigt nach erfolgreicher App-Aktualisierung eine lautlose
- * Benachrichtigung an.
+ * Zeigt nach erfolgreicher App-Aktualisierung eine lautlose Benachrichtigung an.
  */
 class ReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        Updater.cleanupCachedApk(context)
+        Updater.recoverInstallation(context)
         RadioService.notifyPost(
             context = context,
             title = "gnos mobile wurde aktualisiert",

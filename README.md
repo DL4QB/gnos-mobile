@@ -455,44 +455,22 @@ eine Internetverbindung. Wenn die App eine neuere Version findet, erscheint oben
 
 ### 1. „Aktualisieren“ antippen
 
-### 2. gnos mobile das Aktualisieren erlauben
+Ist eine Funk- oder Netzschnittstelle aktiv, fragt die App kurz nach und trennt sie, damit Ihr
+Funkgerät nicht auf Sendung bleibt. Danach öffnet sich direkt der offizielle Download auf GitHub
+im Browser.
 
-Für das In-App-Update braucht **gnos mobile** die Android-Freigabe **„Unbekannte Apps installieren“**.
-Wenn Sie den Schalter nach einem Update wieder ausgeschaltet haben, fragt die App beim nächsten
-Update erneut danach. Tippen Sie auf **„Weiter“**, schalten Sie den Schalter bei **gnos mobile** ein
-und gehen Sie zurück. Die Freigabe muss nicht dauerhaft eingeschaltet bleiben.
+**gnos mobile** braucht dafür **keine** Android-Freigabe **„Unbekannte Apps installieren“** mehr.
+Auch **Entwickleroptionen** und **USB-Debugging** sind nicht nötig.
 
-Die Android-**Entwickleroptionen** und **USB-Debugging** sind dafür nicht nötig.
+### 2. Datei öffnen und „Aktualisieren“ bestätigen
 
-<img src="docs/img/update-02-weiter.png" width="320" alt="Dialog mit der Schaltfläche Weiter">
+Tippen Sie nach dem Download auf die heruntergeladene Datei (`gnos-mobile.apk`), wählen Sie
+**Paketinstallation** und bestätigen Sie **Aktualisieren**. Falls Chrome fragt, erlauben Sie
+**„Unbekannte Apps installieren“** für Chrome und schalten es danach auf Wunsch wieder aus.
 
-Im nächsten Fenster suchen Sie **gnos mobile** und schalten den Schalter ein. Dann gehen Sie einmal
-**zurück**.
-
-<img src="docs/img/update-03-schalter.png" width="320" alt="Android-Schalter bei gnos mobile">
-
-### 3. Sind Sie gerade verbunden: noch einmal „Aktualisieren“
-
-Die App trennt dabei die Verbindung, damit Ihr Funkgerät nicht auf Sendung bleibt.
-
-<img src="docs/img/update-04-trennen.png" width="320" alt="Dialog zum Trennen der Verbindung">
-
-### 4. Installation bestätigen
-
-Die App lädt die neue Version, prüft Größe, Prüfsumme und Paketname, trennt bei Bedarf die
-Verbindung und öffnet direkt den Android-System-Paketinstaller. Tippen Sie dort auf
-**Aktualisieren**. Danach schließt sich die App kurz und meldet **„gnos mobile wurde
-aktualisiert“**. Ihre Einstellungen und Nachrichten bleiben erhalten.
-
-**Wenn Android dazwischenfragt:**
-
-- **Google Play Protect meldet sich**, weil die App nicht aus dem Play Store kommt: **App scannen**
-  und danach **Installieren**. Play Protect kann eingeschaltet bleiben.
-- **Sie brechen im Android-Dialog ab:** Die App gibt **Verbinden** beim Zurückkehren sofort wieder
-  frei; das Update lässt sich später erneut starten.
-- **Der Systemdialog lässt sich auf einem Gerät nicht öffnen:** Die App bietet dann
-  **Installationshilfe** für den Download im Browser an. Falls Chrome meldet, dass es keine Apps
-  installieren darf, schalten Sie **„Unbekannte Apps installieren“** vorübergehend für Chrome ein.
+**Wenn Google Play Protect nachfragt:** Tippen Sie auf **App scannen** — Play Protect meldet
+**„Diese App ist anscheinend sicher“** — und anschließend auf **Installieren**. Ihre
+Einstellungen und Nachrichten bleiben erhalten.
 
 ### Sie haben noch Version 1.0.0?
 

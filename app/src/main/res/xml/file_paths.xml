@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="shared_files" path="shared_files/" />
-    <cache-path name="app_update" path="update/" />
 </paths>

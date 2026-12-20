@@ -1,12 +1,5 @@
 package de.gnos.mobile.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,41 +60,14 @@ fun GnosApp(
     var monitorExpanded by rememberSaveable { mutableStateOf(false) }
     var pendingChatPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingMailTo by rememberSaveable { mutableStateOf<String?>(null) }
-    var showInstallPermissionDialog by rememberSaveable { mutableStateOf(false) }
     var showDisconnectUpdateDialog by rememberSaveable { mutableStateOf(false) }
-    var showPlayProtectHelp by rememberSaveable { mutableStateOf(false) }
 
-    fun proceedWithUpdate() {
+    fun onUpdateClick() {
         val info = updateState.available ?: return
         if (linkState !is LinkState.Closed) {
             showDisconnectUpdateDialog = true
         } else {
             Updater.startUpdate(context, core, info)
-        }
-    }
-
-    val unknownSourcesLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        if (context.packageManager.canRequestPackageInstalls()) {
-            proceedWithUpdate()
-        }
-    }
-
-    fun onUpdateClick() {
-        val offered = updateState.available ?: return
-        if (updateState.manualDownloadOffered) {
-            if (core.link.value !is LinkState.Closed) {
-                Toast.makeText(context, "Bitte zuerst die Schnittstelle trennen.", Toast.LENGTH_SHORT).show()
-                return
-            }
-            showPlayProtectHelp = true
-            return
-        }
-        if (!context.packageManager.canRequestPackageInstalls()) {
-            showInstallPermissionDialog = true
-        } else {
-            proceedWithUpdate()
         }
     }
 
@@ -136,7 +102,6 @@ fun GnosApp(
                     state = updateState,
                     onUpdate = { onUpdateClick() },
                     onDismiss = { Updater.dismissBanner() },
-                    onCancel = { Updater.cancelPendingConfirmation(context) },
                 )
 
                 if (monitorExpanded) {
@@ -243,36 +208,6 @@ fun GnosApp(
         }
 
     // Dialoge gehoeren mit ins App-Design
-    if (showInstallPermissionDialog) {
-        AlertDialog(
-            onDismissRequest = { showInstallPermissionDialog = false },
-            text = {
-                Text(
-                    "Damit gnos mobile sich selbst aktualisieren darf, schalten Sie im nächsten Fenster den Schalter ein und gehen Sie dann zurück."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showInstallPermissionDialog = false
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:${context.packageName}"),
-                        )
-                        unknownSourcesLauncher.launch(intent)
-                    }
-                ) {
-                    Text("Weiter")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showInstallPermissionDialog = false }) {
-                    Text("Abbrechen")
-                }
-            },
-        )
-    }
-
     if (showDisconnectUpdateDialog) {
         AlertDialog(
             onDismissRequest = { showDisconnectUpdateDialog = false },
@@ -297,40 +232,6 @@ fun GnosApp(
             },
         )
     }
-
-    if (showPlayProtectHelp) {
-        AlertDialog(
-            onDismissRequest = { showPlayProtectHelp = false },
-            title = { Text("Android-Installation hängt") },
-            text = {
-                Text(
-                    "Der Android-Installationsdialog konnte auf diesem Gerät nicht geöffnet werden. Laden Sie die APK im Browser. " +
-                        "Tippen Sie nach dem Download auf die Datei, wählen Sie „Paketinstallation“ und bestätigen Sie „Aktualisieren“. " +
-                        "Play Protect kann eingeschaltet bleiben."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showPlayProtectHelp = false
-                        val info = updateState.available ?: return@Button
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.apkUrl(info))))
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(context, "Kein Browser verfügbar.", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                ) {
-                    Text("APK im Browser laden")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPlayProtectHelp = false }) {
-                    Text("Schließen")
-                }
-            },
-        )
-    }
     }
 }
 
@@ -339,14 +240,12 @@ private fun UpdateBanner(
     state: UpdateUiState,
     onUpdate: () -> Unit,
     onDismiss: () -> Unit,
-    onCancel: () -> Unit,
 ) {
     if (state.bannerDismissed) return
     val info = state.available
-    val percent = state.downloadingPercent
     val error = state.bannerError
 
-    val show = info != null || percent != null || state.installing || error != null
+    val show = info != null || state.disconnecting || error != null
     if (!show) return
 
     val bgColor = if (error != null) GnosTheme.colors.errBg else MaterialTheme.colorScheme.primaryContainer
@@ -366,8 +265,8 @@ private fun UpdateBanner(
             ) {
                 val message = when {
                     error != null -> error
-                    percent != null && info != null -> "Lade Version ${info.versionName} … $percent %"
-                    state.installing && info != null -> "Installiere Version ${info.versionName} …"
+                    state.disconnecting -> "Trenne Verbindung …"
+                    state.browserOpened && info != null -> "Download im Browser gestartet. Tippen Sie auf die Datei → Paketinstallation → Aktualisieren."
                     info != null -> "Neue Version ${info.versionName} ist da"
                     else -> ""
                 }
@@ -379,15 +278,11 @@ private fun UpdateBanner(
                         .weight(1f)
                         .padding(end = 8.dp),
                 )
-                if (state.awaitingConfirmation) {
-                    TextButton(onClick = onCancel) {
-                        Text("Abbrechen")
-                    }
-                } else if (percent == null && !state.installing) {
+                if (!state.disconnecting) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (info != null) {
                             Button(onClick = onUpdate) {
-                                Text(if (state.manualDownloadOffered) "Installationshilfe" else "Aktualisieren")
+                                Text(if (state.browserOpened) "Nochmal laden" else "Aktualisieren")
                             }
                         }
                         TextButton(onClick = onDismiss) {
