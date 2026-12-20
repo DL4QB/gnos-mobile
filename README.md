@@ -487,8 +487,7 @@ aktualisiert“**. Ihre Einstellungen und Nachrichten bleiben erhalten.
 **Wenn Android dazwischenfragt:**
 
 - **Google Play Protect meldet sich**, weil die App nicht aus dem Play Store kommt: **App scannen**
-  und danach **Installieren** (bzw. bei einer unbekannten neuen Datei **Weitere Details → Trotzdem
-  installieren**). Play Protect kann eingeschaltet bleiben.
+  und danach **Installieren**. Play Protect kann eingeschaltet bleiben.
 - **Sie brechen im Android-Dialog ab:** Die App gibt **Verbinden** beim Zurückkehren sofort wieder
   frei; das Update lässt sich später erneut starten.
 - **Der Systemdialog lässt sich auf einem Gerät nicht öffnen:** Die App bietet dann

@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.1.7
+
+- Berechtigung `UPDATE_PACKAGES_WITHOUT_USER_ACTION` wieder aufgenommen, damit Google Play
+  Protect die App beim lokalen Scan nicht fälschlich als schädlich einstuft (Verdict 0 statt 13)
+
 ## 1.1.6
 
 - Start des System-Paketinstallers vereinfacht (ohne `<queries>`, `queryIntentActivities` und
