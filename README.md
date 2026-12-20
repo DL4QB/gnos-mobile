@@ -1,7 +1,10 @@
 # gnos mobile
 
-**Packet-Radio-Post, Chat und Monitor auf dem Android-Handy** – der schlanke mobile Ableger von
-[gnos-ng](https://github.com/DL4QB/gnos-ng), für Funkamateure.
+**Nachrichten über Funk, direkt vom Handy.** Mit gnos mobile schreiben Funkamateure Mails, chatten
+und verschicken Dateien über ihr Funkgerät – ganz ohne Internet und Mobilfunknetz. Die App ist der
+kleine Bruder von [gnos-ng](https://github.com/DL4QB/gnos-ng) für den PC.
+
+<img src="docs/img/bedienung-01-postfach.png" width="320" alt="Postfach in gnos mobile">
 
 > ## ⬇ [App herunterladen (gnos-mobile.apk)](https://github.com/DL4QB/gnos-mobile/releases/latest/download/gnos-mobile.apk)
 >
@@ -11,6 +14,8 @@
 >
 > **So geht es:** 1. [Installieren](#installation-schritt-für-schritt) → 2. [Funkgerät anschließen](#funkgerät-anschließen)
 > → 3. [Einrichten](#erste-einrichtung). Sie brauchen keinen Play Store, nur ein Android-Handy ab Android 8.
+>
+> Schon installiert? [Neue Version einspielen](#updates-installieren)
 
 ## Installation, Schritt für Schritt
 
@@ -207,9 +212,10 @@ im Bild **rot eingerahmt** ist.
 
 Suchen Sie das Bild mit dem **Funkmast** mit dem Namen **gnos mobile**. Tippen Sie einmal darauf.
 
-### Schritt 2: „Erlauben“ antippen
+### Schritt 2: Benachrichtigungen erlauben
 
-Die App fragt, ob sie Ihnen Bescheid sagen darf, wenn Post kommt. Tippen Sie auf **„Erlauben“**.
+Wenn Android fragt, ob gnos mobile Benachrichtigungen senden darf, tippen Sie auf **„Erlauben“**,
+wenn Sie Hinweise auf neue Post erhalten möchten. Erscheint keine Abfrage, gehen Sie zu Schritt 3.
 
 <img src="docs/img/start-01-benachrichtigungen.png" width="320">
 
@@ -225,11 +231,15 @@ Tippen Sie nun: **Ihr Rufzeichen**, dann einen **Bindestrich**, dann eine **Zahl
 - Die Zahl darf 0 bis 15 sein, **aber nicht 7**. Die 7 braucht die App für die Post.
 - Fertig? Drücken Sie einmal die **Zurück-Taste** des Handys. Die Tastatur verschwindet.
 
-### Schritt 4: Forwarder: nichts tun
+### Schritt 4: Mail-Forwarder und Funkweg prüfen
 
 Im zweiten Feld **(2)** steht schon **`DL4QB-2`**. Das ist richtig so. Lassen Sie es stehen.
 
-Nur wenn Ihre Post über eine andere Station laufen soll, ändern Sie das Feld. Das Feld darunter bleibt leer.
+Nur wenn Ihre Post über eine andere Station laufen soll, ändern Sie **„Mail-Forwarder“**.
+Bei einer direkten Verbindung lassen Sie **„Weg zum Forwarder“** leer. Wenn Sie den Forwarder
+über Digipeater erreichen, tragen Sie hier deren Rufzeichen in der Reihenfolge des Funkwegs ein.
+Erlaubt sind bis zu zwei Rufzeichen, getrennt durch ein Komma oder Leerzeichen, zum Beispiel
+`DL1ABC-1, DL2XYZ-2`. Verwenden Sie die Rufzeichen für Ihren tatsächlichen Funkweg.
 
 <img src="docs/img/setup-03-forwarder-steht-schon.png" width="320">
 
@@ -250,7 +260,15 @@ Tippen Sie auf den **Schalter** neben „Senden über Funk erlauben“, bis er *
 
 <img src="docs/img/setup-05-senden-erlauben.png" width="320">
 
-Alles, was darunter steht (Pegel, TX-Delay, CI-V), ist **schon richtig**. Nichts ändern.
+#### Optionale Einstellungen unter „Senden über Funk erlauben“
+
+| Einstellung | Bedeutung und Vorgabe |
+| --- | --- |
+| **Bake senden (alle 15 min)** | Bei aktiver Verbindung meldet die App regelmäßig Ihr Rufzeichen mit „QRV mobil“. Vorgabe **Ein**. Schalten Sie die Bake aus, wenn Sie keine automatische Meldung wünschen. Über Funk setzt die Meldung voraus, dass Senden erlaubt ist. |
+| **Benachrichtigung bei Rundrufen** | Meldet neue Rundrufe, während die App im Hintergrund ist. Vorgabe **Aus**. Wenn Sie die Meldung möchten, schalten Sie sie hier ein und erlauben Sie GNOS Mobile Benachrichtigungen in Android. |
+| **NF-Sendepegel** | Regelt die Lautstärke des Datensignals, das das Handy ans Funkgerät ausgibt. Beginnen Sie mit der Vorgabe **50 %**. |
+| **TX-Delay (ms)** | Bestimmt den Vorlauf des Sendesignals vor dem Datenpaket. Damit hat das Funkgerät Zeit, auf Sendung umzuschalten. Beginnen Sie mit der Vorgabe **600 ms**. |
+| **CI-V-Baudrate und CI-V-Adresse** | Nur bei Icom-Geräten sichtbar. Beide Werte müssen den Einstellungen am Funkgerät entsprechen. Die Baudrate ist mit **19200** vorbelegt. Bei der Geräteauswahl setzt die App die passende Hex-Adresse ein (**88** für IC-7100, **A4** für IC-705, **94** für IC-7300). |
 
 ### Schritt 7: Akku-Knopf antippen
 
@@ -418,18 +436,60 @@ Außerdem:
 - **Benachrichtigungen** bei neuer Post, absichtlich ohne Ton (ein Ton könnte das Funkgerät auf
   Sendung schalten).
 - **Digipeater-Wege** mit bis zu zwei Digipeatern.
+- **Updates ab 1.1.0:** Die App sucht automatisch nach neuen Versionen. Sie starten die
+  [Installation](#updates-installieren) in der App.
 
 **Was die App nicht kann:** keine Bilder-Pinnwand, keine BBS-Verwaltung, kein MeshCom, keine
 Kurzwelle über Mercury. Dafür gibt es das vollständige [gnos am PC](https://github.com/DL4QB/gnos-ng).
 
 ## Updates installieren
 
-Laden Sie die neue Version über **denselben Link** und installieren Sie sie einfach **über die alte**.
-Android fragt dann, ob Sie die App aktualisieren möchten. Ihre Einstellungen und Nachrichten bleiben
-erhalten. **Deinstallieren Sie die App vorher nicht**, sonst gehen Ihre Daten verloren.
+Diese Anleitung gilt ab Version 1.1.0. Welche Version verfügbar ist, steht in den
+[GitHub-Releases](https://github.com/DL4QB/gnos-mobile/releases/latest). Die Suche braucht
+eine Internetverbindung. Wenn die App eine neuere Version findet, erscheint oben ein Hinweis.
 
-Wer automatisch nach neuen Versionen suchen möchte, kann die kostenlose App
-[Obtainium](https://github.com/ImranR98/Obtainium) verwenden.
+### 1. „Aktualisieren“ antippen
+
+### 2. Nur beim ersten Mal: der App das Aktualisieren erlauben
+
+Tippen Sie auf **„Weiter“**.
+
+Im nächsten Fenster suchen Sie **gnos mobile** und schalten den Schalter ein. Dann gehen Sie einmal
+**zurück**.
+
+### 3. Sind Sie gerade verbunden: noch einmal „Aktualisieren“
+
+Die App trennt dabei die Verbindung, damit Ihr Funkgerät nicht auf Sendung bleibt.
+
+### 4. Kurz warten
+
+Die App lädt die neue Version, installiert sie und **schließt sich**. Das ist richtig so. Tippen Sie
+auf die Meldung **„gnos mobile wurde aktualisiert“**, um sie wieder zu öffnen. Ihre Einstellungen und
+Nachrichten bleiben erhalten.
+
+**Wenn Android dazwischenfragt:**
+
+- **„Installieren?“** Wenn Android nachfragt, tippen Sie auf **Installieren**.
+- **Google Play Protect meldet sich**, weil die App nicht aus dem Play Store kommt: **App scannen**,
+  danach **Installieren**.
+- **Es passiert nichts:** Nach zwei Minuten versucht die App, die Installation abzubrechen.
+  Sobald der Abbruch bestätigt ist, können Sie erneut auf **Aktualisieren** tippen. Bis dahin
+  bleibt **Verbinden** gesperrt.
+- **Androids Fenster ist weg, aber das Update läuft noch:** Tippen Sie oben in gnos mobile auf
+  **Abbrechen**, um die offene Installation zu beenden.
+
+### Sie haben noch Version 1.0.0?
+
+In Version 1.0.0 erfolgt das Update über die Download-Datei. Sobald 1.1.0 oder eine neuere
+Version verfügbar ist, laden Sie die APK **einmal** wie bei der ersten Installation herunter
+und installieren sie **über die alte Version**. **Deinstallieren Sie die App vorher nicht**,
+sonst gehen Ihre Einstellungen und Nachrichten verloren.
+
+### Nicht nachfragen lassen
+
+Die App fragt beim Öffnen höchstens alle 6 Stunden bei github.com nach. Abschalten: **Einstellungen**
+(Zahnrad) → ganz unten **Programm** → Schalter aus → **Speichern**. Mit **„Nach neuer Version
+suchen“** können Sie dann selbst nachsehen.
 
 ## Hilfe, wenn etwas nicht klappt
 
