@@ -2,6 +2,7 @@
 # Baut die signierte APK, prueft sie und veroeffentlicht Stand und Release auf GitHub.
 # Aufruf: tools/release.sh        (fragt vor dem Hochladen)
 #         tools/release.sh --ja   (ohne Rueckfrage, nur nach Freigabe des Betreibers)
+#         tools/release.sh --anleitung [--ja]   (nur README und docs/, keine neue Version)
 # Das oeffentliche Repository bekommt je Version genau einen Commit; die lokale
 # Historie bleibt privat.
 set -euo pipefail
@@ -16,17 +17,54 @@ MAIL=dl4qb@darc.de
 
 fehler() { echo "Abbruch: $*" >&2; exit 1; }
 
-VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
-[ -n "$VERSION" ] || fehler "versionName nicht gefunden"
-TAG="v$VERSION"
+NUR_ANLEITUNG=0
+JA=0
+for a in "$@"; do
+    case "$a" in
+        --anleitung) NUR_ANLEITUNG=1 ;;
+        --ja) JA=1 ;;
+        *) fehler "unbekannte Option $a" ;;
+    esac
+done
 
-[ -f keystore.properties ] || fehler "Signaturschluessel fehlt: zuerst tools/schluessel_anlegen.sh"
 command -v gh >/dev/null || fehler "GitHub-Werkzeug gh fehlt"
 [ "$(gh api user -q .login 2>/dev/null)" = "$AUTOR" ] || fehler "nicht als $AUTOR angemeldet: gh auth login"
 [ -z "$(git status --porcelain)" ] || fehler "Arbeitsverzeichnis nicht sauber, erst committen"
 if git ls-files | grep -qE '(^|/)(keystore\.properties|local\.properties)$|\.(jks|keystore)$'; then
     fehler "Geheimnisdatei ist in Git erfasst"
 fi
+git_gh() { git -c credential.helper= -c 'credential.helper=!gh auth git-credential' "$@"; }
+bestaetigen() {
+    [ "$JA" = 1 ] && return
+    [ -t 0 ] || fehler "keine Rueckfrage moeglich (--ja nur nach Freigabe)"
+    read -r -p "Jetzt veroeffentlichen? (ja/nein) " a
+    [ "$a" = "ja" ] || fehler "nicht bestaetigt"
+}
+oeffentlicher_commit() {   # $1 Meldung, weitere Argumente: Eltern
+    GIT_AUTHOR_NAME=$AUTOR GIT_AUTHOR_EMAIL=$MAIL GIT_COMMITTER_NAME=$AUTOR GIT_COMMITTER_EMAIL=$MAIL \
+        git commit-tree 'HEAD^{tree}' "${@:2}" -m "$1"
+}
+
+if [ "$NUR_ANLEITUNG" = 1 ]; then
+    git_gh fetch -q "$URL" main
+    ALT=$(git rev-parse FETCH_HEAD)
+    GEAENDERT=$(git diff --name-only "$ALT" HEAD)
+    [ -n "$GEAENDERT" ] || fehler "nichts geaendert"
+    if echo "$GEAENDERT" | grep -qvE '(\.md$|^docs/|^tools/release\.sh$)'; then
+        fehler "auch Programmteile geaendert: dafuer eine neue Version veroeffentlichen"
+    fi
+    echo "Ziel: https://github.com/$REPO (oeffentlich), nur Anleitung:"
+    echo "$GEAENDERT"
+    bestaetigen
+    git_gh push "$URL" "$(oeffentlicher_commit "Anleitung ueberarbeitet" -p "$ALT"):refs/heads/main"
+    exit 0
+fi
+
+[ -f keystore.properties ] || fehler "Signaturschluessel fehlt: zuerst tools/schluessel_anlegen.sh"
+VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+[ -n "$VERSION" ] || fehler "versionName nicht gefunden"
+TAG="v$VERSION"
+
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
     fehler "Release $TAG gibt es schon: versionName und versionCode erhoehen"
 fi
@@ -56,13 +94,7 @@ echo
 echo "Ziel: https://github.com/$REPO (oeffentlich), Release $TAG"
 echo "Hochgeladen werden $(git ls-files | wc -l) Dateien Quellcode und Anleitung sowie:"
 ls -l "$AUS"/*.apk "$AUS"/*.sha256
-if [ "${1:-}" != "--ja" ]; then
-    [ -t 0 ] || fehler "keine Rueckfrage moeglich (--ja nur nach Freigabe)"
-    read -r -p "Jetzt veroeffentlichen? (ja/nein) " a
-    [ "$a" = "ja" ] || fehler "nicht bestaetigt"
-fi
-
-git_gh() { git -c credential.helper= -c 'credential.helper=!gh auth git-credential' "$@"; }
+bestaetigen
 
 if ! gh repo view "$REPO" >/dev/null 2>&1; then
     gh repo create "$REPO" --public --disable-wiki \
@@ -72,8 +104,7 @@ ELTERN=()
 if git_gh fetch -q "$URL" main 2>/dev/null; then
     ELTERN=(-p "$(git rev-parse FETCH_HEAD)")
 fi
-COMMIT=$(GIT_AUTHOR_NAME=$AUTOR GIT_AUTHOR_EMAIL=$MAIL GIT_COMMITTER_NAME=$AUTOR GIT_COMMITTER_EMAIL=$MAIL \
-    git commit-tree 'HEAD^{tree}' "${ELTERN[@]}" -m "gnos mobile $VERSION")
+COMMIT=$(oeffentlicher_commit "gnos mobile $VERSION" "${ELTERN[@]}")
 git_gh push "$URL" "$COMMIT:refs/heads/main"
 
 for t in amateur-radio ham-radio packet-radio ax25 android hamnet; do

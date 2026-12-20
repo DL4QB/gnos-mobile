@@ -20,14 +20,15 @@
 2. [Was Sie brauchen](#was-sie-brauchen)
 3. [Begriffe kurz erklärt](#begriffe-kurz-erklärt)
 4. [Installation, Schritt für Schritt](#installation-schritt-für-schritt)
-5. [Erster Start und Einrichtung](#erster-start-und-einrichtung)
-6. [Funkgerät anschließen](#funkgerät-anschließen)
+5. [Funkgerät anschließen](#funkgerät-anschließen)
+6. [Erste Einrichtung](#erste-einrichtung)
 7. [Bedienung](#bedienung)
 8. [Meine erste Nachricht](#meine-erste-nachricht)
-9. [Updates installieren](#updates-installieren)
-10. [Hilfe, wenn etwas nicht klappt](#hilfe-wenn-etwas-nicht-klappt)
-11. [Für Entwickler](#für-entwickler)
-12. [Lizenz und Kontakt](#lizenz-und-kontakt)
+9. [HAMNET (freiwillig)](#hamnet-freiwillig)
+10. [Updates installieren](#updates-installieren)
+11. [Hilfe, wenn etwas nicht klappt](#hilfe-wenn-etwas-nicht-klappt)
+12. [Für Entwickler](#für-entwickler)
+13. [Lizenz und Kontakt](#lizenz-und-kontakt)
 
 ## Was die App kann
 
@@ -59,22 +60,23 @@ Kurzwelle über Mercury. Dafür gibt es das vollständige [gnos am PC](https://g
 - [ ] **Ein Android-Handy ab Android 8.**
   So prüfen Sie das: *Einstellungen → Telefoninfo (oder „Über das Telefon“) → Softwareinformationen
   → Android-Version*.
-- [ ] **Eine der folgenden Verbindungen:**
+- [ ] **Ein Funkgerät**, eines davon:
 
-  | Verbindung | Wofür |
+  | Funkgerät | Zusätzlich nötig |
   |---|---|
-  | **HAMNET** (über WLAN oder HAMNET-VPN) | ohne Funkgerät, zum Ausprobieren am einfachsten |
-  | **Digirig Lite** an einem UKW-Funkgerät | Funkbetrieb mit fast jedem FM-Gerät |
-  | **Icom IC-7100** über USB | Funkbetrieb |
-  | **Icom IC-705** über USB | vorbereitet, **noch nicht am Gerät erprobt** |
-  | **Icom IC-7300** über USB | vorbereitet, **noch nicht erprobt**; nur Kurzwelle/6 m/4 m, **kein 2 m** |
+  | **fast jedes FM-Funkgerät (UKW)** | Digirig Lite und das passende Funkkabel |
+  | **Icom IC-7100** | USB-Kabel und OTG-Adapter |
+  | **Icom IC-705** | USB-Kabel und OTG-Adapter. **Noch nicht am Gerät erprobt** |
+  | **Icom IC-7300** | USB-Kabel und OTG-Adapter. **Noch nicht erprobt**, nur Kurzwelle/6 m/4 m, **kein 2 m** |
 
-- [ ] **Für den Funkbetrieb: ein Handy mit USB-OTG.** Das heißt: Sie können Geräte an die
-  Ladebuchse anschließen. Test: USB-Stick mit Adapter einstecken. Zeigt das Handy den Stick an,
-  kann es OTG.
-- [ ] **Für den Funkbetrieb: ein Datenkabel** passend zu Ihrem Gerät, je nach Handy mit
-  OTG-Adapter. **Ein reines Ladekabel funktioniert nicht.**
+- [ ] **Ein Handy mit USB-OTG.** Das heißt: Sie können Geräte an die Ladebuchse anschließen.
+  Test: USB-Stick mit Adapter einstecken. Zeigt das Handy den Stick an, kann es OTG.
+- [ ] **Ein Datenkabel.** **Ein reines Ladekabel funktioniert nicht.** Ein Kabel, mit dem das
+  Funkgerät schon einmal am PC funktioniert hat, ist das richtige.
 - [ ] **Eine Amateurfunkgenehmigung zum Senden.** Ohne Genehmigung dürfen Sie nicht senden.
+
+> **Ohne Funkgerät?** Dann geht die App auch **nur über HAMNET**, siehe
+> [HAMNET (freiwillig)](#hamnet-freiwillig).
 
 ## Begriffe kurz erklärt
 
@@ -82,9 +84,10 @@ Kurzwelle über Mercury. Dafür gibt es das vollständige [gnos am PC](https://g
 |---|---|
 | **APK** | Die Installationsdatei einer Android-App, hier `gnos-mobile.apk`. |
 | **USB-OTG** | Das Handy kann selbst USB-Geräte betreiben, etwa ein Funkgerät. |
+| **OTG-Adapter** | Kleines Zwischenstück: passt in die Ladebuchse und hat eine normale USB-Buchse. |
 | **Rufzeichen mit SSID** | Ihr Rufzeichen plus eine Zahl, z. B. `DL0XYZ-5`. So lassen sich mehrere Geräte unterscheiden. |
-| **HAMNET** | Das Datennetz der Funkamateure. |
-| **Forwarder** | Die Station, die Ihre Mail annimmt und weiterleitet. |
+| **Forwarder** | Die Station, die Ihre Mail annimmt und weiterleitet. Voreingestellt ist `DL4QB-2`. |
+| **HAMNET** | Das Datennetz der Funkamateure. Für die App **nicht nötig**. |
 
 ## Installation, Schritt für Schritt
 
@@ -163,106 +166,164 @@ Apps installieren*) und schalten Sie den Schalter bei „Eigene Dateien“ wiede
 > Presseberichten mit Neustart und einem Tag Wartezeit. Folgen Sie in diesem Fall den Hinweisen auf
 > Ihrem Handy.
 
-## Erster Start und Einrichtung
-
-### 1. Benachrichtigungen erlauben
-
-Tippen Sie auf **„Erlauben“**. So erfahren Sie von neuer Post, auch wenn die App im Hintergrund
-läuft.
-
-<img src="docs/img/start-01-benachrichtigungen.png" width="320">
-
-### 2. Rufzeichen und Forwarder eintragen
-
-- **(1)** Ihr Rufzeichen mit SSID, z. B. `DL0XYZ-5`. Verwenden Sie Ihr eigenes.
-- **(2)** Den Mail-Forwarder, also die Station, über die Ihre Mail läuft.
-
-<img src="docs/img/start-02-rufzeichen.png" width="320">
-
-> **Klappt nicht?** Die SSID **-7** ist für die Mail reserviert. Wählen Sie eine andere.
-
-### 3. Akku-Optimierung ausschalten
-
-Sonst legt Android die App schlafen und der Empfang hört auf. Wischen Sie in den Einstellungen nach
-unten, tippen Sie auf **„Akku-Optimierung abschalten“** und dann auf **„Zulassen“**.
-
-<img src="docs/img/start-03-akku.png" width="320"> <img src="docs/img/start-03b-akku-zulassen.png" width="320">
-
-Bei Samsung zusätzlich, falls der Empfang trotzdem aussetzt: *Einstellungen → Apps → gnos mobile →
-Akku → Nicht eingeschränkt*.
-
-### 4. Schnittstelle wählen
-
-Unter **„Schnittstelle“** wählen Sie aus, womit Sie arbeiten. Für HAMNET:
-
-- **(1)** Host und **(2)** Port sind voreingestellt.
-- **(3)** Den Schlüssel erhalten Sie vom Betreiber der Station für Ihr Rufzeichen.
-- **(4)** Tippen Sie auf **„Speichern“**.
-
-<img src="docs/img/start-04-hamnet.png" width="320">
-
-Das Handy braucht dafür eine Verbindung ins HAMNET.
-
-### 5. Verbinden
-
-Tippen Sie oben auf **„Verbinden“**.
-
-<img src="docs/img/start-05-verbinden.png" width="320">
-
-**Das sehen Sie danach:** Oben steht **„Verbunden“**.
-
 ## Funkgerät anschließen
 
-Für alle Funkgeräte gilt:
-
-- In den Einstellungen ist **„Senden über Funk erlauben“ anfangs aus.** Dann empfängt die App nur.
-- Beim ersten Verbinden fragt Android nach dem Mikrofon. Darüber hört die App das Funkgerät.
-  Tippen Sie auf **„Bei Nutzung der App“**.
-
-  <img src="docs/img/hardware-mikrofon.png" width="320">
-
-- Beim Einstecken oder ersten Verbinden fragt Android, ob die App das USB-Gerät benutzen darf.
-  Bestätigen Sie mit **„OK“**.
-- Beginnen Sie mit **kleiner Sendeleistung** und schalten Sie am Funkgerät die
-  **Sendezeitbegrenzung (TOT)** ein. Die App lässt die Sendetaste nach spätestens 30 Sekunden los,
-  hilft aber nicht, wenn sie abstürzt oder das Kabel während des Sendens gezogen wird.
-
-### Digirig Lite
-
-Kabelweg: **Handy → (OTG-Adapter) → USB-Kabel → Digirig Lite → Funkgerät** (Mikrofon-/Datenbuchse).
-
-1. Schalten Sie am Handy **„Nicht stören“** ein. Jeder Ton des Handys kann sonst das Funkgerät auf
-   Sendung schalten.
-2. Stecken Sie alles zusammen und wählen Sie in der App **„Digirig Lite“**.
-3. Stellen Sie den **NF-Sendepegel** zuerst niedrig ein und erhöhen Sie ihn, bis die Gegenstelle
-   Sie sauber empfängt. **TX-Delay** 600 ms ist die Vorgabe.
-
-**So sieht es aus, wenn es funktioniert:** Im Monitor erscheinen Zeilen mit **RX**.
+**Zuerst alles zusammenstecken, dann die App einrichten.** Die Bilder hier sind Zeichnungen.
 
 ### Icom IC-7100
 
-Einstellungen am Funkgerät:
+<img src="docs/img/kabel-ic7100.png" width="320">
 
-| Einstellung am Funkgerät | Wert |
+1. **OTG-Adapter** in die Ladebuchse des Handys stecken.
+2. **USB-Kabel** in den Adapter stecken. Es ist dasselbe Kabel, mit dem man das Funkgerät an einen
+   PC anschließt.
+3. Das andere Ende in die Buchse **„USB“** am Funkgerät stecken.
+4. Funkgerät einschalten.
+
+Jetzt am Funkgerät einstellen. Öffnen Sie dort das Menü **SET** und darin **Connectors**. Ändern Sie
+nur diese Punkte:
+
+| Menüpunkt am Funkgerät | Einstellen auf |
 |---|---|
-| CI-V-Adresse | 88h |
-| CI-V Baudrate (USB) | 19200 |
-| Modulationsquelle für den Datenbetrieb | USB |
-| Sendezeitbegrenzung (TOT) | ein |
+| DATA MOD | **USB** |
+| DATA OFF MOD | MIC,ACC |
+| USB MOD Level | 20 % |
+| ACC/USB Output Select | **AF** |
+| ACC/USB AF Level | 50 % |
+| CI-V Baud Rate | **19200** |
+| CI-V Address | **88h** (Werkseinstellung) |
 
-In der App wählen Sie **„IC-7100“**. Die Werte für CI-V stehen schon richtig.
+Außerdem:
 
-<img src="docs/img/hardware-ic7100-einstellungen.png" width="320">
+- Betriebsart **FM-D**: zuerst **FM** wählen, dann **DATA** antippen. Im Display steht dann **FM-D**.
+- **Sendezeitbegrenzung (Time-Out Timer) einschalten.**
+- **Kleine Sendeleistung** einstellen.
+- Die **Frequenz Ihrer Gegenstelle** einstellen.
 
-**(1)** Senden erlauben, **(2)** Sendepegel, **(3)** TX-Delay, **(4)** CI-V-Baudrate,
-**(5)** CI-V-Adresse.
+### Digirig Lite (für fast jedes FM-Funkgerät)
+
+<img src="docs/img/kabel-digirig.png" width="320">
+
+1. **Digirig Lite** in die Ladebuchse des Handys stecken. Hat Ihr Handy keine USB-C-Buchse,
+   brauchen Sie einen Adapter.
+2. Das **Funkkabel** in den Digirig stecken. Das ist ein eigenes Kabel, nicht das USB-Kabel. Es gibt
+   es passend zu vielen Funkgeräten: Nennen Sie beim Kauf Ihr Gerät.
+3. Das andere Ende in die **Mikrofon- oder Datenbuchse** des Funkgeräts stecken. Welche es ist, steht
+   in der Anleitung Ihres Funkgeräts.
+4. Funkgerät einschalten, **FM**, **kleine Sendeleistung**, Frequenz Ihrer Gegenstelle,
+   Sendezeitbegrenzung ein.
+5. Am Handy **„Nicht stören“ einschalten**: mit dem Finger vom oberen Rand nach unten ziehen und
+   **„Nicht stören“** antippen. Sonst kann ein Klingelton das Funkgerät auf Sendung
+   schalten.
 
 ### Icom IC-705 und IC-7300
 
-Wie beim IC-7100, mit anderer CI-V-Adresse: **IC-705: A4h**, **IC-7300: 94h**. Beide sind in der App
-auswählbar, wurden aber **noch nicht an einem Gerät erprobt**. Der IC-7300 kann **kein 2 m**.
+Angeschlossen wie der IC-7100, mit dem USB-Kabel des jeweiligen Geräts. Die CI-V-Adresse ist beim
+**IC-705 A4h**, beim **IC-7300 94h**. Beide wurden **noch nicht an einem Gerät erprobt**.
+
+## Erste Einrichtung
+
+Das machen Sie **nur einmal**. Immer nur **ein Schritt**, dann der nächste. Tippen Sie auf das, was
+im Bild **rot eingerahmt** ist.
+
+### Schritt 1: App öffnen
+
+Suchen Sie das Bild mit dem **Funkmast** mit dem Namen **gnos mobile**. Tippen Sie einmal darauf.
+
+### Schritt 2: „Erlauben“ antippen
+
+Die App fragt, ob sie Ihnen Bescheid sagen darf, wenn Post kommt. Tippen Sie auf **„Erlauben“**.
+
+<img src="docs/img/start-01-benachrichtigungen.png" width="320">
+
+### Schritt 3: Ihr Rufzeichen eintippen
+
+Tippen Sie in das **oberste Feld**. Unten erscheint die Tastatur.
+
+<img src="docs/img/setup-02-rufzeichen-antippen.png" width="320">
+
+Tippen Sie nun: **Ihr Rufzeichen**, dann einen **Bindestrich**, dann eine **Zahl**.
+
+- Beispiel: `DL0XYZ-5`. Nehmen Sie **Ihr eigenes** Rufzeichen, nicht das aus dem Beispiel.
+- Die Zahl darf 0 bis 15 sein, **aber nicht 7**. Die 7 braucht die App für die Post.
+- Fertig? Drücken Sie einmal die **Zurück-Taste** des Handys. Die Tastatur verschwindet.
+
+### Schritt 4: Forwarder: nichts tun
+
+Im zweiten Feld **(2)** steht schon **`DL4QB-2`**. Das ist richtig so. Lassen Sie es stehen.
+
+Nur wenn Ihre Post über eine andere Station laufen soll, ändern Sie das Feld. Das Feld darunter bleibt leer.
+
+<img src="docs/img/setup-03-forwarder-steht-schon.png" width="320">
+
+### Schritt 5: Ihr Funkgerät antippen
+
+Legen Sie den Finger auf den Bildschirm und schieben Sie ihn nach oben. So kommt der untere Teil zum
+Vorschein. Bei **„Schnittstelle“** tippen Sie auf den Kreis vor Ihrem Funkgerät: **IC-7100**, **Digirig Lite**, IC-705 oder IC-7300.
+
+(Am Anfang ist HAMNET angekreuzt. Das ändern Sie damit.)
+
+<img src="docs/img/setup-04-funkgeraet.png" width="320">
+
+### Schritt 6: Senden erlauben
+
+Tippen Sie auf den **Schalter** neben „Senden über Funk erlauben“, bis er **blau** ist.
+
+**Nur mit Amateurfunkgenehmigung!** Bleibt der Schalter aus, hört die App nur zu.
+
+<img src="docs/img/setup-05-senden-erlauben.png" width="320">
+
+Alles, was darunter steht (Pegel, TX-Delay, CI-V), ist **schon richtig**. Nichts ändern.
+
+### Schritt 7: Akku-Knopf antippen
+
+Wischen Sie nach oben, bis Sie den Knopf **„Akku-Optimierung abschalten“** sehen. Tippen Sie darauf. Sonst schläft die App ein und hört nichts mehr.
+
+<img src="docs/img/setup-06-akku-knopf.png" width="320">
+
+### Schritt 8: „Zulassen“ antippen
+
+<img src="docs/img/setup-07-akku-zulassen.png" width="320">
+
+### Schritt 9: „Speichern“ antippen
+
+Ganz unten rechts.
+
+<img src="docs/img/setup-08-speichern.png" width="320">
+
+### Schritt 10: „Verbinden“ antippen
+
+Ist das Funkgerät angesteckt und eingeschaltet? Dann tippen Sie oben auf **„Verbinden“**.
+
+<img src="docs/img/setup-09-verbinden.png" width="320">
+
+### Schritt 11: Mikrofon erlauben
+
+Die App **hört** das Funkgerät über den Mikrofon-Eingang. Tippen Sie auf **„Bei Nutzung der App“**.
+
+<img src="docs/img/setup-10-mikrofon.png" width="320">
+
+### Schritt 12: USB erlauben
+
+Fragt das Handy, ob gnos mobile das **USB-Gerät** benutzen darf, tippen Sie auf **„OK“**.
+
+### Geschafft!
+
+Oben steht jetzt Ihr Gerät und dahinter **„Verbunden“**. Empfängt die App etwas, erscheinen unten im
+Monitor Zeilen mit **RX**.
+
+> **Steht dort rot „Fehler: Kein USB-Audiogeraet gefunden“?** Dann merkt das Handy nichts vom
+> Funkgerät. Prüfen Sie: Funkgerät eingeschaltet? Alle Stecker fest? Datenkabel statt Ladekabel?
+> Danach oben auf „Trennen“ und wieder auf „Verbinden“ tippen.
+
+<img src="docs/img/hilfe-kein-usbgeraet.png" width="320">
+
+Etwas ändern? Oben rechts auf das **Zahnrad** tippen.
 
 ## Bedienung
+
+Die Bilder zeigen oben „HAMNET“. Mit Funkgerät steht dort zum Beispiel „IC-7100“, sonst ist alles
+gleich. Die Rufzeichen in den Bildern sind Beispiele.
 
 ### Monitor
 
@@ -321,9 +382,10 @@ Jede Station, die Ihr Handy gehört hat. **(1)** Chat öffnen, **(2)** Mail schr
 
 ## Meine erste Nachricht
 
-1. Verbinden Sie die App (oben **„Verbinden“**), bis **„Verbunden“** erscheint.
+1. Verbinden Sie die App (oben **„Verbinden“**), bis **„Verbunden“** erscheint. Beim Funkbetrieb muss
+   das Funkgerät auf der Frequenz Ihres Forwarders stehen.
 2. Tippen Sie auf **„Postfach“** und dann auf **„Neue Mail“**.
-3. Bei **„An“** steht schon Ihr Forwarder. Für den ersten Versuch lassen Sie das so.
+3. Bei **„An“** steht schon Ihr Forwarder (`DL4QB-2`). Für den ersten Versuch lassen Sie das so.
 4. Betreff: `test Meine erste Nachricht`
 5. Text: `Hallo, das ist mein erster Versuch. 73`
 6. Tippen Sie auf **„Senden“**.
@@ -335,6 +397,28 @@ Jede Station, die Ihr Handy gehört hat. **(1)** Chat öffnen, **(2)** Mail schr
 > **Klappt nicht?** Steht dort **„Fehlgeschlagen“**, tippen Sie die Mail an und wählen Sie
 > **„Erneut senden“**. Prüfen Sie vorher, ob oben „Verbunden“ steht und – beim Funkbetrieb – ob
 > „Senden über Funk erlauben“ eingeschaltet ist.
+
+## HAMNET (freiwillig)
+
+**Sie brauchen HAMNET nicht.** Arbeiten Sie nur über Funk, müssen Sie **nichts** davon ausfüllen:
+Sobald ein Funkgerät angekreuzt ist, sind die HAMNET-Felder gar nicht zu sehen.
+
+**Oder umgekehrt:** Sie benutzen die App **nur mit HAMNET**, ganz ohne Funkgerät und Kabel. Das
+Handy braucht dafür eine Verbindung ins HAMNET (über WLAN oder HAMNET-VPN). Die App nutzt immer nur
+**eines**: Funk **oder** HAMNET.
+
+So richten Sie HAMNET ein (Zahnrad oben rechts):
+
+- Bei „Schnittstelle“ **HAMNET** antippen.
+- **(1)** Host und **(2)** Port sind schon eingetragen.
+- **(3)** Den Schlüssel bekommen Sie vom Betreiber der Station für Ihr Rufzeichen.
+- **(4)** **„Speichern“** antippen.
+
+<img src="docs/img/start-04-hamnet.png" width="320">
+
+Dann oben auf **„Verbinden“**.
+
+<img src="docs/img/start-05-verbinden.png" width="320">
 
 ## Updates installieren
 
@@ -365,7 +449,8 @@ Die App meldet das oben in der Kopfzeile:
 Stimmt die Frequenz? Ist die Rauschsperre offen genug? Haben Sie der App das Mikrofon erlaubt?
 
 **Der Empfang hört nach einiger Zeit auf.**
-Schalten Sie die [Akku-Optimierung](#3-akku-optimierung-ausschalten) aus.
+Schalten Sie die Akku-Optimierung aus ([Schritt 7](#schritt-7-akku-knopf-antippen)). Bei Samsung zusätzlich:
+*Einstellungen → Apps → gnos mobile → Akku → Nicht eingeschränkt*.
 
 **Die Sendetaste bleibt hängen.**
 Ziehen Sie das USB-Kabel ab oder schalten Sie das Funkgerät aus. Prüfen Sie, ob die
