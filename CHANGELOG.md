@@ -1,5 +1,11 @@
 # Aenderungen
 
+## 1.1.4
+
+- Wenn Androids In-App-Installationsdialog beim Update hängen bleibt, erklärt die App den
+  funktionierenden APK-Download und die Bestätigung im Paketinstaller; der Hinweis kommt nach
+  30 statt 120 Sekunden
+
 ## 1.1.3
 
 - Testversion zur Prüfung der In-App-Aktualisierung von 1.1.2 auf 1.1.3.

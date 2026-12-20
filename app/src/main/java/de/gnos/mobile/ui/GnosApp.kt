@@ -69,6 +69,7 @@ fun GnosApp(
     var pendingMailTo by rememberSaveable { mutableStateOf<String?>(null) }
     var showInstallPermissionDialog by rememberSaveable { mutableStateOf(false) }
     var showDisconnectUpdateDialog by rememberSaveable { mutableStateOf(false) }
+    var showPlayProtectHelp by rememberSaveable { mutableStateOf(false) }
 
     fun proceedWithUpdate() {
         val info = updateState.available ?: return
@@ -94,11 +95,7 @@ fun GnosApp(
                 Toast.makeText(context, "Bitte zuerst die Schnittstelle trennen.", Toast.LENGTH_SHORT).show()
                 return
             }
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.apkUrl(offered))))
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(context, "Kein Browser verfügbar.", Toast.LENGTH_SHORT).show()
-            }
+            showPlayProtectHelp = true
             return
         }
         if (!context.packageManager.canRequestPackageInstalls()) {
@@ -300,6 +297,40 @@ fun GnosApp(
             },
         )
     }
+
+    if (showPlayProtectHelp) {
+        AlertDialog(
+            onDismissRequest = { showPlayProtectHelp = false },
+            title = { Text("Android-Installation hängt") },
+            text = {
+                Text(
+                    "Der In-App-Installationsdialog von Android wurde auf diesem Gerät beendet. Laden Sie die APK im Browser. " +
+                        "Tippen Sie nach dem Download auf die Datei, wählen Sie „Paketinstallation“ und bestätigen Sie „Aktualisieren“. " +
+                        "Play Protect kann eingeschaltet bleiben."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPlayProtectHelp = false
+                        val info = updateState.available ?: return@Button
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.apkUrl(info))))
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, "Kein Browser verfügbar.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) {
+                    Text("APK im Browser laden")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPlayProtectHelp = false }) {
+                    Text("Schließen")
+                }
+            },
+        )
+    }
     }
 }
 
@@ -356,7 +387,7 @@ private fun UpdateBanner(
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (info != null) {
                             Button(onClick = onUpdate) {
-                                Text(if (state.manualDownloadOffered) "Im Browser laden" else "Aktualisieren")
+                                Text(if (state.manualDownloadOffered) "Installationshilfe" else "Aktualisieren")
                             }
                         }
                         TextButton(onClick = onDismiss) {

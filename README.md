@@ -105,6 +105,9 @@ Es steht dort **„Diese App ist anscheinend sicher“**. Tippen Sie auf **„In
 **„Spezieller Zugriff“** und **„Unbekannte Apps installieren“**. Schalten Sie den Schalter bei
 **Chrome** wieder aus.
 
+Die Android-**Entwickleroptionen** und **USB-Debugging** brauchen Sie weder für die Installation
+noch für Updates. Sie können beides ausgeschaltet lassen.
+
 Weiter geht es mit [Funkgerät anschließen](#funkgerät-anschließen) und
 [Erste Einrichtung](#erste-einrichtung).
 
@@ -452,9 +455,14 @@ eine Internetverbindung. Wenn die App eine neuere Version findet, erscheint oben
 
 ### 1. „Aktualisieren“ antippen
 
-### 2. Nur beim ersten Mal: der App das Aktualisieren erlauben
+### 2. gnos mobile das Aktualisieren erlauben
 
-Tippen Sie auf **„Weiter“**.
+Für das In-App-Update braucht **gnos mobile** die Android-Freigabe **„Unbekannte Apps installieren“**.
+Wenn Sie den Schalter nach einem Update wieder ausgeschaltet haben, fragt die App beim nächsten
+Update erneut danach. Tippen Sie auf **„Weiter“**, schalten Sie den Schalter bei **gnos mobile** ein
+und gehen Sie zurück. Die Freigabe muss nicht dauerhaft eingeschaltet bleiben.
+
+Die Android-**Entwickleroptionen** und **USB-Debugging** sind dafür nicht nötig.
 
 <img src="docs/img/update-02-weiter.png" width="320" alt="Dialog mit der Schaltfläche Weiter">
 
@@ -480,10 +488,12 @@ Nachrichten bleiben erhalten.
 - **„Installieren?“** Wenn Android nachfragt, tippen Sie auf **Installieren**.
 - **Google Play Protect meldet sich**, weil die App nicht aus dem Play Store kommt: **App scannen**,
   danach **Installieren**.
-- **Es passiert nichts:** Nach zwei Minuten versucht die App, die Installation abzubrechen.
-  Bis dahin bleibt **Verbinden** gesperrt. Ab Version 1.1.2 erscheint nach dem Abbruch
-  **Im Browser laden**. Damit können Sie die APK herunterladen und wie bei der ersten
-  Installation über die vorhandene App installieren. Trennen Sie vorher die Funkverbindung.
+- **Androids Installationsfenster verschwindet oder bleibt hängen:** Nach 30 Sekunden erscheint
+  **Installationshilfe**. Darüber laden Sie die APK im Browser und öffnen sie nach dem Download mit
+  **Paketinstallation**. Falls Chrome meldet, dass es keine Apps installieren darf, schalten Sie
+  **„Unbekannte Apps installieren“** vorübergehend für Chrome ein. Bestätigen Sie **„Aktualisieren“**;
+  danach können Sie die Freigabe für Chrome und gnos mobile wieder ausschalten. Trennen Sie vorher
+  die Funkverbindung.
 - **Androids Fenster ist weg, aber das Update läuft noch:** Tippen Sie oben in gnos mobile auf
   **Abbrechen**, um die offene Installation zu beenden.
 

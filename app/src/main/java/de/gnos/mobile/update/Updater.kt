@@ -68,7 +68,9 @@ object Updater {
     private const val CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
     private const val DISCONNECT_TIMEOUT_MS = 12_000L
     private const val RETRY_AFTER_FAILURE_MS = 15L * 60L * 1000L
-    private const val INSTALL_TIMEOUT_MS = 120_000L
+    // Play Protect verdicts normally arrive within seconds; its crashed confirmation UI
+    // otherwise leaves this session pending and needlessly blocks the app for two minutes.
+    private const val INSTALL_TIMEOUT_MS = 30_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(UpdateUiState())
@@ -436,7 +438,7 @@ object Updater {
                     watchdogJob = scope.launch {
                         delay(INSTALL_TIMEOUT_MS)
                         cancelInstallation(
-                            appContext, id, "Android hat die Installation nicht abgeschlossen. Sie können die APK im Browser laden.",
+                            appContext, id, "Androids Installationsprüfung hat nicht geantwortet. Öffnen Sie die Installationshilfe.",
                             offerManualDownload = true,
                         )
                     }
