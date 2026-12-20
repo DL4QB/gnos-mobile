@@ -1,0 +1,381 @@
+package de.gnos.mobile.core
+
+import de.gnos.mobile.protocol.gnos.FileResumeStore
+import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
+
+/**
+ * Schlanke Datei-Ablage fuer Einstellungen, Mails, Chatnachrichten und Rundrufe.
+ * Reine Kotlin/JDK-Umsetzung ohne org.json, damit direkt auf der JVM testbar.
+ */
+class Store(private val dir: File) {
+
+    private val settingsFile = File(dir, "settings.dat")
+    private val mailsFile = File(dir, "mails.dat")
+    private val chatsFile = File(dir, "chats.dat")
+    private val broadcastsFile = File(dir, "broadcasts.dat")
+    private val mheardFile = File(dir, "mheard.dat")
+    private val sharedFilesDir = File(dir, SHARED_FILES_DIR)
+
+    /** Teilstaende abgebrochener Mail-Uebertragungen (Fortsetzung ueber Neustart). */
+    val transfers: FileResumeStore = FileResumeStore(File(dir, "transfers.dat"))
+
+    fun loadSettings(): AppSettings {
+        val lines = readLinesSafe(settingsFile) ?: return AppSettings()
+        val defaults = AppSettings()
+        val map = mutableMapOf<String, String>()
+        for (line in lines) {
+            val idx = line.indexOf('=')
+            if (idx <= 0) continue
+            val key = line.substring(0, idx)
+            val value = unescape(line.substring(idx + 1))
+            map[key] = value
+        }
+        val iface = map["interfaceType"]?.let { name ->
+            InterfaceType.entries.firstOrNull { it.name == name }
+        } ?: defaults.interfaceType
+        return AppSettings(
+            callsign = map["callsign"] ?: defaults.callsign,
+            forwarder = map["forwarder"] ?: defaults.forwarder,
+            forwarderPath = map["forwarderPath"] ?: defaults.forwarderPath,
+            interfaceType = iface,
+            txAllowed = map["txAllowed"]?.toBooleanStrictOrNull() ?: defaults.txAllowed,
+            notifyBroadcasts = map["notifyBroadcasts"]?.toBooleanStrictOrNull() ?: defaults.notifyBroadcasts,
+            beaconEnabled = map["beaconEnabled"]?.toBooleanStrictOrNull() ?: defaults.beaconEnabled,
+            txLevelPercent = (map["txLevelPercent"]?.toIntOrNull() ?: defaults.txLevelPercent).coerceIn(1, 100),
+            txDelayMs = (map["txDelayMs"]?.toIntOrNull() ?: defaults.txDelayMs).coerceAtLeast(0),
+            civBaud = (map["civBaud"]?.toIntOrNull() ?: defaults.civBaud).coerceAtLeast(300),
+            civAddress = (map["civAddress"]?.toIntOrNull() ?: defaults.civAddress).coerceIn(0, 255),
+            hamnetHost = map["hamnetHost"] ?: defaults.hamnetHost,
+            hamnetPort = (map["hamnetPort"]?.toIntOrNull() ?: defaults.hamnetPort).coerceIn(1, 65535),
+            hamnetKey = map["hamnetKey"] ?: defaults.hamnetKey,
+        )
+    }
+
+    fun saveSettings(settings: AppSettings) {
+        val content = buildString {
+            appendLine("callsign=${escape(settings.callsign)}")
+            appendLine("forwarder=${escape(settings.forwarder)}")
+            appendLine("forwarderPath=${escape(settings.forwarderPath)}")
+            appendLine("interfaceType=${escape(settings.interfaceType.name)}")
+            appendLine("txAllowed=${settings.txAllowed}")
+            appendLine("notifyBroadcasts=${settings.notifyBroadcasts}")
+            appendLine("beaconEnabled=${settings.beaconEnabled}")
+            appendLine("txLevelPercent=${settings.txLevelPercent}")
+            appendLine("txDelayMs=${settings.txDelayMs}")
+            appendLine("civBaud=${settings.civBaud}")
+            appendLine("civAddress=${settings.civAddress}")
+            appendLine("hamnetHost=${escape(settings.hamnetHost)}")
+            appendLine("hamnetPort=${settings.hamnetPort}")
+            appendLine("hamnetKey=${escape(settings.hamnetKey)}")
+        }
+        writeAtomic(settingsFile, content)
+    }
+
+    fun loadMails(): List<MailItem> {
+        val lines = readLinesSafe(mailsFile) ?: return emptyList()
+        val result = ArrayList<MailItem>(lines.size)
+        for (line in lines) {
+            if (line.isEmpty()) continue
+            val parts = line.split('\t')
+            if (parts.size != 8 && parts.size != 9) continue
+            val timeMs = parts[5].toLongOrNull() ?: continue
+            val state = MailState.entries.firstOrNull { it.name == parts[6] } ?: continue
+            val read = parts[7].toBooleanStrictOrNull() ?: continue
+            val forwardedVia = if (parts.size == 9) unescape(parts[8]) else ""
+            result.add(
+                MailItem(
+                    id = unescape(parts[0]),
+                    from = unescape(parts[1]),
+                    to = unescape(parts[2]),
+                    subject = unescape(parts[3]),
+                    body = unescape(parts[4]),
+                    timeMs = timeMs,
+                    state = state,
+                    read = read,
+                    forwardedVia = forwardedVia,
+                )
+            )
+        }
+        return result
+    }
+
+    fun saveMails(mails: List<MailItem>) {
+        val content = buildString {
+            for (m in mails) {
+                append(escape(m.id)).append('\t')
+                append(escape(m.from)).append('\t')
+                append(escape(m.to)).append('\t')
+                append(escape(m.subject)).append('\t')
+                append(escape(m.body)).append('\t')
+                append(m.timeMs).append('\t')
+                append(m.state.name).append('\t')
+                append(m.read).append('\t')
+                append(escape(m.forwardedVia)).append('\n')
+            }
+        }
+        writeAtomic(mailsFile, content)
+    }
+
+    fun loadChats(): List<ChatMessage> {
+        val lines = readLinesSafe(chatsFile) ?: return emptyList()
+        val result = ArrayList<ChatMessage>(lines.size)
+        for (line in lines) {
+            if (line.isEmpty()) continue
+            val parts = line.split('\t')
+            if (parts.size != 4 && parts.size != 12) continue
+            val outgoing = parts[1].toBooleanStrictOrNull() ?: continue
+            val timeMs = parts[3].toLongOrNull() ?: continue
+            val file = if (parts.size == 12) {
+                val size = parts[6].toIntOrNull() ?: continue
+                val transferred = parts[7].toIntOrNull() ?: continue
+                val total = parts[8].toIntOrNull() ?: continue
+                val rawState = FileTransferState.entries.firstOrNull { it.name == parts[9] } ?: continue
+                val state = if (rawState == FileTransferState.TRANSFERRING) FileTransferState.FAILED else rawState
+                val detail = if (rawState == FileTransferState.TRANSFERRING) "Abgebrochen" else unescape(parts[10])
+                ChatFileInfo(
+                    transferId = unescape(parts[4]),
+                    name = unescape(parts[5]),
+                    size = size,
+                    transferred = transferred,
+                    total = total,
+                    state = state,
+                    detail = detail,
+                    storedName = unescape(parts[11]),
+                )
+            } else {
+                null
+            }
+            result.add(
+                ChatMessage(
+                    peer = unescape(parts[0]),
+                    outgoing = outgoing,
+                    text = unescape(parts[2]),
+                    timeMs = timeMs,
+                    file = file,
+                )
+            )
+        }
+        return result.takeLast(MAX_HISTORY)
+    }
+
+    fun saveChats(messages: List<ChatMessage>) {
+        val bounded = messages.takeLast(MAX_HISTORY)
+        val content = buildString {
+            for (m in bounded) {
+                append(escape(m.peer)).append('\t')
+                append(m.outgoing).append('\t')
+                append(escape(m.text)).append('\t')
+                append(m.timeMs)
+                val f = m.file
+                if (f != null) {
+                    append('\t').append(escape(f.transferId))
+                    append('\t').append(escape(f.name))
+                    append('\t').append(f.size)
+                    append('\t').append(f.transferred)
+                    append('\t').append(f.total)
+                    append('\t').append(f.state.name)
+                    append('\t').append(escape(f.detail))
+                    append('\t').append(escape(f.storedName))
+                }
+                append('\n')
+            }
+        }
+        writeAtomic(chatsFile, content)
+    }
+
+    /** Empfaengt Dateidaten unter einem internen Zufallsnamen (nie Gegenstellen-Dateiname). */
+    fun saveSharedFile(data: ByteArray): String {
+        if (!sharedFilesDir.exists()) {
+            sharedFilesDir.mkdirs()
+        }
+        val storedName = "chat_${UUID.randomUUID()}.bin"
+        val target = File(sharedFilesDir, storedName)
+        target.writeBytes(data)
+        return storedName
+    }
+
+    /** Liest eine abgelegte Datei aus dem privaten Ablageverzeichnis. */
+    fun readSharedFile(storedName: String): ByteArray? {
+        if (storedName.isBlank() || '/' in storedName || '\\' in storedName || ".." in storedName) {
+            return null
+        }
+        val file = File(sharedFilesDir, storedName)
+        if (!file.isFile) return null
+        return try {
+            file.readBytes()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun loadBroadcasts(): List<BroadcastMessage> {
+        val lines = readLinesSafe(broadcastsFile) ?: return emptyList()
+        val result = ArrayList<BroadcastMessage>(lines.size)
+        for (line in lines) {
+            if (line.isEmpty()) continue
+            val parts = line.split('\t')
+            if (parts.size != 4) continue
+            val outgoing = parts[1].toBooleanStrictOrNull() ?: continue
+            val timeMs = parts[3].toLongOrNull() ?: continue
+            result.add(
+                BroadcastMessage(
+                    from = unescape(parts[0]),
+                    outgoing = outgoing,
+                    text = unescape(parts[2]),
+                    timeMs = timeMs,
+                )
+            )
+        }
+        return result.takeLast(MAX_HISTORY)
+    }
+
+    fun saveBroadcasts(broadcasts: List<BroadcastMessage>) {
+        val bounded = broadcasts.takeLast(MAX_HISTORY)
+        val content = buildString {
+            for (b in bounded) {
+                append(escape(b.from)).append('\t')
+                append(b.outgoing).append('\t')
+                append(escape(b.text)).append('\t')
+                append(b.timeMs).append('\n')
+            }
+        }
+        writeAtomic(broadcastsFile, content)
+    }
+
+    fun loadMHeard(): List<MHeardEntry> {
+        val lines = readLinesSafe(mheardFile) ?: return emptyList()
+        val result = ArrayList<MHeardEntry>(lines.size)
+        for (line in lines) {
+            if (line.isEmpty()) continue
+            val parts = line.split('\t')
+            if (parts.size != 6 && parts.size != 7) continue
+            val medium = MHeardMedium.entries.firstOrNull { it.name == parts[1] } ?: continue
+            val timeMs = parts[2].toLongOrNull() ?: continue
+            val count = parts[5].toIntOrNull()?.coerceAtLeast(1) ?: continue
+            val isGnos = if (parts.size == 7) {
+                parts[6].toBooleanStrictOrNull() ?: continue
+            } else {
+                false
+            }
+            result.add(
+                MHeardEntry(
+                    call = unescape(parts[0]),
+                    medium = medium,
+                    timeMs = timeMs,
+                    path = unescape(parts[3]),
+                    beaconText = unescape(parts[4]),
+                    count = count,
+                    isGnos = isGnos,
+                ),
+            )
+        }
+        return result.sortedByDescending { it.timeMs }.take(MAX_MHEARD)
+    }
+
+    fun saveMHeard(entries: List<MHeardEntry>) {
+        val bounded = entries.sortedByDescending { it.timeMs }.take(MAX_MHEARD)
+        val content = buildString {
+            for (e in bounded) {
+                append(escape(e.call)).append('\t')
+                append(e.medium.name).append('\t')
+                append(e.timeMs).append('\t')
+                append(escape(e.path)).append('\t')
+                append(escape(e.beaconText)).append('\t')
+                append(e.count).append('\t')
+                append(e.isGnos).append('\n')
+            }
+        }
+        writeAtomic(mheardFile, content)
+    }
+
+    private fun readLinesSafe(file: File): List<String>? {
+        return try {
+            if (!file.isFile) return null
+            file.readLines(Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun writeAtomic(target: File, content: String) {
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        val tmp = File(dir, "${target.name}.tmp")
+        tmp.writeText(content, Charsets.UTF_8)
+        try {
+            Files.move(
+                tmp.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(
+                tmp.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        }
+    }
+
+    companion object {
+        const val MAX_HISTORY = 500
+        const val MAX_MHEARD = 200
+        const val SHARED_FILES_DIR = "shared_files"
+
+        internal fun escape(value: String): String {
+            val sb = StringBuilder(value.length)
+            for (ch in value) {
+                when (ch) {
+                    '\\' -> sb.append("\\\\")
+                    '\n' -> sb.append("\\n")
+                    '\r' -> sb.append("\\r")
+                    '\t' -> sb.append("\\t")
+                    else -> sb.append(ch)
+                }
+            }
+            return sb.toString()
+        }
+
+        internal fun unescape(value: String): String {
+            val sb = StringBuilder(value.length)
+            var i = 0
+            while (i < value.length) {
+                val ch = value[i]
+                if (ch == '\\' && i + 1 < value.length) {
+                    when (value[i + 1]) {
+                        '\\' -> {
+                            sb.append('\\')
+                            i += 2
+                        }
+                        'n' -> {
+                            sb.append('\n')
+                            i += 2
+                        }
+                        'r' -> {
+                            sb.append('\r')
+                            i += 2
+                        }
+                        't' -> {
+                            sb.append('\t')
+                            i += 2
+                        }
+                        else -> {
+                            sb.append(ch)
+                            i++
+                        }
+                    }
+                } else {
+                    sb.append(ch)
+                    i++
+                }
+            }
+            return sb.toString()
+        }
+    }
+}

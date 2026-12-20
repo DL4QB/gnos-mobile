@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- CP210x (0x10C4), C-Media (0x0D8C), Icom (0x0C26, z. B. IC-705 CDC-ACM) -->
+    <usb-device vendor-id="4292" />
+    <usb-device vendor-id="3468" />
+    <usb-device vendor-id="3110" />
+</resources>

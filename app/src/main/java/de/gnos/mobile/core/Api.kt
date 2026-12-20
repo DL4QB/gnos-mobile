@@ -1,0 +1,179 @@
+package de.gnos.mobile.core
+
+import de.gnos.mobile.radio.LinkState
+import kotlinx.coroutines.flow.StateFlow
+
+/*
+ * Vertrag zwischen Oberflaeche und Funkteil. Die Oberflaeche kennt nur diese
+ * Datei; Modem, AX.25 und GNOS-Protokoll stecken hinter GnosCore.
+ */
+
+/** Gewaehlte Schnittstelle. */
+enum class InterfaceType { DIGIRIG, IC7100, IC7300, IC705, HAMNET }
+
+/** Funk-Schnittstelle (kein HAMNET): braucht Mikrofon und USB-Audio. */
+fun InterfaceType.isRadio(): Boolean = this != InterfaceType.HAMNET
+
+/** PTT laeuft ueber CI-V (Icom-Geraete). */
+fun InterfaceType.usesCiv(): Boolean =
+    this == InterfaceType.IC7100 || this == InterfaceType.IC7300 || this == InterfaceType.IC705
+
+/** Vorgabe-CI-V-Adresse (hex) je Geraet. */
+fun InterfaceType.defaultCivAddress(): Int = when (this) {
+    InterfaceType.IC7100 -> 0x88
+    InterfaceType.IC7300 -> 0x94
+    InterfaceType.IC705 -> 0xA4
+    else -> 0x88
+}
+
+/** Alle Einstellungen des Einstellungsdialogs. */
+data class AppSettings(
+    /** Eigenes Rufzeichen mit SSID; leer = noch nicht eingerichtet, dann nie senden. */
+    val callsign: String = "",
+    /** Mail-Forwarder. */
+    val forwarder: String = "DL4QB-2",
+    /** Optionaler Digipeater-Weg zum Forwarder (0..2 Rufzeichen, kommagetrennt). */
+    val forwarderPath: String = "",
+    val interfaceType: InterfaceType = InterfaceType.HAMNET,
+    /** Senden ueber Funk (PTT) erlaubt. Aus = nur Empfang. */
+    val txAllowed: Boolean = false,
+    /** Benachrichtigung bei eingehendem Rundruf (Standard aus). */
+    val notifyBroadcasts: Boolean = false,
+    /** Periodische Bake alle 15 Minuten senden (Standard an). */
+    val beaconEnabled: Boolean = true,
+    /** NF-Sendepegel 1..100. */
+    val txLevelPercent: Int = 50,
+    val txDelayMs: Int = 600,
+    val civBaud: Int = 19200,
+    val civAddress: Int = 0x88,
+    val hamnetHost: String = "dl4qb.ikev2.hamnet.cloud",
+    val hamnetPort: Int = 8093,
+    val hamnetKey: String = "",
+)
+
+/** Ein Rahmen in der Monitorleiste. */
+data class MonitorEntry(
+    val timeMs: Long,
+    val tx: Boolean,
+    val source: String,
+    val destination: String,
+    /** Rahmenart und lesbarer Inhalt in einer Zeile. */
+    val text: String,
+)
+
+enum class PeerState { DISCONNECTED, CONNECTING, CONNECTED }
+
+/** Eine 1:1-Unterhaltung in der Liste. */
+data class Conversation(
+    val peer: String,
+    val state: PeerState,
+    val lastText: String,
+    val lastTimeMs: Long,
+)
+
+enum class FileTransferState { TRANSFERRING, DONE, FAILED }
+
+/** Zustand einer Dateiuebertragung im 1:1-Chat. */
+data class ChatFileInfo(
+    val transferId: String,
+    val name: String,
+    val size: Int,
+    val transferred: Int,
+    val total: Int,
+    val state: FileTransferState,
+    val detail: String = "",
+    /** Interner Dateiname im privaten Ablageverzeichnis (nie der Name der Gegenstelle). */
+    val storedName: String = "",
+)
+
+data class ChatMessage(
+    val peer: String,
+    val outgoing: Boolean,
+    val text: String,
+    val timeMs: Long,
+    val file: ChatFileInfo? = null,
+)
+
+data class BroadcastMessage(
+    val from: String,
+    val outgoing: Boolean,
+    val text: String,
+    val timeMs: Long,
+)
+
+enum class MailState { RECEIVED, SENDING, SENT, FAILED }
+
+data class MailItem(
+    val id: String,
+    val from: String,
+    val to: String,
+    val subject: String,
+    val body: String,
+    val timeMs: Long,
+    val state: MailState,
+    val read: Boolean,
+    /** Rufzeichen einer Ersatzstation, falls nicht direkt an den Forwarder uebergeben. */
+    val forwardedVia: String = "",
+)
+
+/** Empfangsweg eines MHeard-Eintrags. */
+enum class MHeardMedium { UKW, HAMNET }
+
+/** Eine selbst gehoerte Station in der MHeard-Liste. */
+data class MHeardEntry(
+    val call: String,
+    val medium: MHeardMedium,
+    val timeMs: Long,
+    val path: String = "",
+    val beaconText: String = "",
+    val count: Int = 1,
+    /** Station hat mindestens einen "GNOS/1 "-Rahmen gesendet. */
+    val isGnos: Boolean = false,
+)
+
+interface GnosCore {
+    val settings: StateFlow<AppSettings>
+    val link: StateFlow<LinkState>
+
+    /** Die letzten 500 Rahmen, aelteste zuerst. */
+    val monitor: StateFlow<List<MonitorEntry>>
+
+    /** Neueste Unterhaltung zuerst. */
+    val conversations: StateFlow<List<Conversation>>
+
+    /** Alle Chatnachrichten aller Gegenstellen, aelteste zuerst. */
+    val messages: StateFlow<List<ChatMessage>>
+    val broadcasts: StateFlow<List<BroadcastMessage>>
+
+    /** Neueste Mail zuerst (ein- und ausgehende). */
+    val mails: StateFlow<List<MailItem>>
+
+    /** Kurzer Statustext zum laufenden Senden/Abholen, leer = nichts. */
+    val mailStatus: StateFlow<String>
+
+    /** Selbst gehoerte Stationen, neueste zuerst (max. 200). */
+    val mheard: StateFlow<List<MHeardEntry>>
+
+    fun saveSettings(settings: AppSettings)
+
+    /** Schnittstelle oeffnen bzw. schliessen. */
+    fun connectLink()
+    fun disconnectLink()
+
+    fun openChat(peer: String, via: String = "")
+    fun closeChat(peer: String)
+
+    /** Baut bei Bedarf zuerst die Verbindung auf. */
+    fun sendChat(peer: String, text: String)
+    fun sendChatFile(peer: String, filename: String, data: ByteArray)
+    fun cancelChatFile(transferId: String)
+    fun readSharedFile(storedName: String): ByteArray?
+    fun sendBroadcast(text: String)
+
+    fun sendMail(to: String, subject: String, body: String)
+    fun resendMail(id: String)
+    fun fetchMail()
+    fun markMailRead(id: String)
+    fun deleteMail(id: String)
+    fun clearMHeard()
+}

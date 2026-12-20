@@ -1,0 +1,767 @@
+package de.gnos.mobile.core
+
+import de.gnos.mobile.protocol.Address
+import de.gnos.mobile.protocol.Frame
+import de.gnos.mobile.protocol.SMTP_SSID
+import de.gnos.mobile.protocol.gnos.Broadcast
+import de.gnos.mobile.protocol.gnos.ChatSession
+import de.gnos.mobile.protocol.gnos.LineFeeder
+import de.gnos.mobile.protocol.gnos.Mail
+import de.gnos.mobile.protocol.gnos.MercuryMailReceiver
+import de.gnos.mobile.protocol.gnos.MailSender
+import de.gnos.mobile.protocol.link.Ax25Connection
+import de.gnos.mobile.protocol.link.Ax25Listener
+import de.gnos.mobile.protocol.link.Ax25Params
+import de.gnos.mobile.protocol.link.Ax25Station
+import de.gnos.mobile.ui.mailStateLabel
+import de.gnos.mobile.protocol.parseCall
+import de.gnos.mobile.protocol.sabm
+import de.gnos.mobile.protocol.ui
+import de.gnos.mobile.radio.LinkState
+import de.gnos.mobile.radio.RadioLink
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.util.concurrent.CopyOnWriteArrayList
+
+private class FakeRadioLink : RadioLink {
+    val txFrames = CopyOnWriteArrayList<Frame>()
+    private val rxChannel = Channel<ByteArray>(Channel.UNLIMITED)
+    override val received: Flow<ByteArray> = rxChannel.receiveAsFlow()
+    override val state = MutableStateFlow<LinkState>(LinkState.Closed)
+
+    override suspend fun open() {
+        state.value = LinkState.Ready
+    }
+
+    override suspend fun send(frames: List<ByteArray>): Boolean {
+        frames.forEach { raw -> txFrames.add(Frame.fromBytes(raw)) }
+        return true
+    }
+
+    override fun close() {
+        state.value = LinkState.Closed
+    }
+
+    fun injectRx(frame: Frame) {
+        rxChannel.trySend(frame.toBytes())
+    }
+}
+
+private val NO_KEEP_ALIVE = object : KeepAlive {
+    override fun start(microphone: Boolean, text: String) {}
+    override fun update(text: String) {}
+    override fun stop() {}
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RealCoreTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private fun awaitCond(
+        timeoutMs: Long = 5_000L,
+        diag: () -> String = { "" },
+        cond: () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (cond()) return
+            Thread.sleep(20)
+        }
+        error("Zeitueberschreitung beim Warten auf Bedingung: ${diag()}")
+    }
+
+    @Test
+    fun resendFailedMailKeepsSameId() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("resend")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        // Ohne Verbindung schlaegt sendMail fehl
+        core.sendMail("DL2XYZ", "Betreff", "Inhalt")
+        awaitCond { core.mails.value.firstOrNull()?.state == MailState.FAILED }
+        val failedId = core.mails.value.first().id
+
+        // Jetzt verbinden und mit gleicher ID erneut senden
+        core.connectLink()
+        awaitCond(diag = { "link=${core.link.value}, status=${core.mailStatus.value}" }) {
+            core.link.value == LinkState.Ready
+        }
+        core.resendMail(failedId)
+        awaitCond {
+            core.mails.value.firstOrNull()?.state == MailState.SENDING &&
+                link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB-2") }
+        }
+        assertEquals(1, core.mails.value.size)
+        assertEquals(failedId, core.mails.value.first().id)
+
+        // Erneutes Aufrufen waehrend SENDING hat keine Wirkung
+        val sabmBefore = link.txFrames.count { it.type == "SABM" }
+        core.resendMail(failedId)
+        delay(80)
+        assertEquals(sabmBefore, link.txFrames.count { it.type == "SABM" })
+
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun notificationsOnlyInBackgroundAndRespectBroadcastToggle() = runBlocking {
+        val link = FakeRadioLink()
+        var foreground = true
+        val notices = CopyOnWriteArrayList<Pair<String, String>>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("notify")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            notifier = { title, text -> notices.add(title to text) },
+            isForeground = { foreground },
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.HAMNET,
+                notifyBroadcasts = false,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond(diag = { "link=${core.link.value}, status=${core.mailStatus.value}" }) {
+            core.link.value == LinkState.Ready
+        }
+
+        // Im Vordergrund: Rundruf loest nichts aus
+        link.injectRx(
+            ui(parseCall("DL2XYZ"), Address("BEACON"), Broadcast.info("DL2XYZ", "Hallo 1").toByteArray()),
+        )
+        awaitCond { core.broadcasts.value.size == 1 }
+        assertTrue(notices.isEmpty())
+
+        // Im Hintergrund, aber Rundruf-Schalter aus: weiter keine Benachrichtigung
+        foreground = false
+        link.injectRx(
+            ui(parseCall("DL2XYZ"), Address("BEACON"), Broadcast.info("DL2XYZ", "Hallo 2").toByteArray()),
+        )
+        awaitCond { core.broadcasts.value.size == 2 }
+        assertTrue(notices.isEmpty())
+
+        // Schalter an: Rundruf benachrichtigt im Hintergrund
+        core.saveSettings(core.settings.value.copy(notifyBroadcasts = true))
+        delay(50)
+        link.injectRx(
+            ui(parseCall("DL2XYZ"), Address("BEACON"), Broadcast.info("DL2XYZ", "Hallo 3").toByteArray()),
+        )
+        awaitCond { notices.any { it.first == "Rundruf von DL2XYZ" && it.second == "Hallo 3" } }
+
+        // Eingehende Chat-Verbindung simuliert ueber Ax25Station
+        var remoteConn: Ax25Connection? = null
+        var activeSender: MailSender? = null
+        val remoteStation = Ax25Station(
+            localAddresses = listOf(parseCall("DL3AAA")),
+            transmit = { frames -> frames.forEach { link.injectRx(it) } },
+            listener = object : Ax25Listener {
+                override fun connected(conn: Ax25Connection, incoming: Boolean) {
+                    remoteConn = conn
+                }
+                override fun data(conn: Ax25Connection, bytes: ByteArray) {
+                    activeSender?.onData(bytes)
+                }
+                override fun disconnected(conn: Ax25Connection, reason: String) {}
+            },
+        )
+        val chatJob = launch(Dispatchers.Default) {
+            // Rahmen von core an remoteStation weiterleiten
+            var idx = 0
+            while (isActive) {
+                while (idx < link.txFrames.size) {
+                    val f = link.txFrames[idx++]
+                    if (f.src == parseCall("DL1ABC-1") || f.src == Address("DL1ABC", SMTP_SSID)) {
+                        remoteStation.onFrame(f, System.currentTimeMillis())
+                    }
+                }
+                delay(15)
+            }
+        }
+        val conn = remoteStation.connect(parseCall("DL1ABC-1"), parseCall("DL3AAA"))
+        awaitCond { remoteConn != null }
+        val remoteChat = ChatSession("DL3AAA", "pc", "DL1ABC-1", { remoteStation.send(conn, it) })
+        remoteChat.sendHello()
+        remoteChat.sendChat("Servus aus der Luft")
+        awaitCond { notices.any { it.first == "Chat von DL3AAA" && it.second == "Servus aus der Luft" } }
+
+        // Vordergrund wieder aktiv -> keine Benachrichtigung mehr
+        foreground = true
+        val countBefore = notices.size
+        remoteChat.sendChat("Im Vordergrund")
+        awaitCond { core.messages.value.any { it.text == "Im Vordergrund" } }
+        assertEquals(countBefore, notices.size)
+
+        // Mail-Zustellung im Hintergrund ueber die bestehende Verbindung
+        foreground = false
+        val smtpSender = MailSender("DL3AAA") { remoteStation.send(conn, it) }
+        activeSender = smtpSender
+        smtpSender.sendMail(Mail("DL3AAA", "DL1ABC-1", "Testbetreff", "Mailtext", "msg-notify-1"), resume = false)
+        awaitCond(diag = { "notices=$notices, mails=${core.mails.value}, status=${core.mailStatus.value}" }) {
+            notices.any { it.first == "Neue Mail von DL3AAA" && it.second == "Testbetreff" }
+        }
+
+        chatJob.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun digipeaterPathAppliedToForwarderAndCustomChat() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("digi")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                forwarderPath = "DB0AAA, DB0BBB-1",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond(diag = { "link=${core.link.value}, status=${core.mailStatus.value}" }) {
+            core.link.value == LinkState.Ready
+        }
+
+        // MAILQ nutzt Weg zum Forwarder
+        core.fetchMail()
+        awaitCond(diag = {
+            "link=${core.link.value}, status=${core.mailStatus.value}, tx=${link.txFrames.size}, mon=${core.monitor.value}"
+        }) { link.txFrames.any { it.type == "UI" && it.dst == parseCall("DL4QB-2") } }
+        val mailqFrame = link.txFrames.first { it.type == "UI" && it.dst == parseCall("DL4QB-2") }
+        assertEquals(listOf(parseCall("DB0AAA"), parseCall("DB0BBB-1")), mailqFrame.digis)
+
+        // Rundruf nutzt Weg zum Forwarder
+        core.sendBroadcast("Testrundruf")
+        awaitCond { link.txFrames.any { it.type == "UI" && it.dst == Address("BEACON") } }
+        val bcFrame = link.txFrames.first { it.type == "UI" && it.dst == Address("BEACON") }
+        assertEquals(listOf(parseCall("DB0AAA"), parseCall("DB0BBB-1")), bcFrame.digis)
+
+        // Chat zum Forwarder nutzt Weg zum Forwarder
+        core.openChat("DL4QB-2")
+        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB-2") } }
+        val fwdSabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL4QB-2") }
+        assertEquals(listOf(parseCall("DB0AAA"), parseCall("DB0BBB-1")), fwdSabm.digis)
+
+        // Chat zu anderer Station mit eigenem Weg
+        core.openChat("DL2XYZ", "DB0CCC-2")
+        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL2XYZ") } }
+        val chatSabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL2XYZ") }
+        assertEquals(listOf(parseCall("DB0CCC-2")), chatSabm.digis)
+
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun beaconTimingFormatPathTxLockAndCleanStop() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("beacon")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60L,
+            beaconIntervalMs = 120L,
+        )
+        // Funk mit txAllowed = false: Bake darf nicht gesendet werden
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                forwarderPath = "DB0AAA",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = false,
+                beaconEnabled = true,
+            ),
+        )
+        core.connectLink()
+        awaitCond(diag = { "link=${core.link.value}, status=${core.mailStatus.value}" }) {
+            core.link.value == LinkState.Ready
+        }
+        delay(180)
+        assertEquals(0, link.txFrames.size)
+
+        // Senden erlauben: Bake erscheint mit exaktem Text und Weg
+        core.saveSettings(core.settings.value.copy(txAllowed = true))
+        awaitCond { link.txFrames.count { it.type == "UI" && it.dst == Address("BEACON") } >= 2 }
+        val beacons = link.txFrames.filter { it.type == "UI" && it.dst == Address("BEACON") }
+        assertEquals("GNOS/1 BEACON DL1ABC-1 QRV mobil", beacons[0].info.toString(Charsets.UTF_8))
+        assertEquals(parseCall("DL1ABC-1"), beacons[0].src)
+        assertEquals(listOf(parseCall("DB0AAA")), beacons[0].digis)
+
+        // Trennen beendet den Timer sauber
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        val countAfterStop = link.txFrames.size
+        delay(220)
+        assertEquals(countAfterStop, link.txFrames.size)
+        scope.cancel()
+    }
+
+    @Test
+    fun chatFileRespectsTxLockAndMaxSize() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("chatfile")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = false,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        // Ohne Sende-Erlaubnis darf keine Datei gesendet werden
+        core.sendChatFile("DL2XYZ", "test.bin", byteArrayOf(1, 2, 3))
+        awaitCond { core.messages.value.any { it.file?.state == FileTransferState.FAILED } }
+        assertEquals(0, link.txFrames.size)
+
+        // Uebergrosse Datei (> 50.000 Byte) wird sofort abgelehnt
+        core.saveSettings(core.settings.value.copy(txAllowed = true))
+        core.sendChatFile("DL2XYZ", "gross.bin", ByteArray(MAX_CHAT_FILE_BYTES + 1))
+        awaitCond {
+            core.messages.value.any {
+                it.file?.name == "gross.bin" && it.file?.state == FileTransferState.FAILED
+            }
+        }
+        assertEquals(0, link.txFrames.size)
+
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun mheardCapturesRxFramesAndBatchesPersistence() = runBlocking {
+        val dir = tempFolder.newFolder("mheard_core")
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(dir),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            mheardSaveDelayMs = 250L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = false,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        // Eigenes Rufzeichen (exakt) wird ausgelassen; andere SSID wird erfasst
+        link.injectRx(ui(parseCall("DL1ABC-1"), Address("BEACON"), "GNOS/1 BEACON DL1ABC-1".toByteArray()))
+        link.injectRx(ui(parseCall("DL1ABC-2"), Address("BEACON"), "Test-Bake".toByteArray()))
+
+        // Bake ueber Digipeater: nur DB0AAA hat cBit=true (wiederholt), DB0BBB hat cBit=false
+        val repeated = Address("DB0AAA", 0, cBit = true)
+        val unrepeated = Address("DB0BBB", 0, cBit = false)
+        link.injectRx(
+            ui(
+                parseCall("DL4QB-2"),
+                Address("BEACON"),
+                "GNOS/1 BEACON DL4QB-2 QRV".toByteArray(),
+                digis = listOf(repeated, unrepeated),
+            ),
+        )
+        // Zweiter Rahmen von DL4QB-2 ohne Bake und direkt: Anzahl steigt, Bakentext bleibt
+        link.injectRx(sabm(parseCall("DL4QB-2"), parseCall("DL9ZZZ")))
+
+        // GNOS/1 MHEARD-Zeile anderer Station wird nicht uebernommen
+        link.injectRx(
+            ui(
+                parseCall("DL2XYZ"),
+                Address("BEACON"),
+                "GNOS/1 MHEARD DL9AAA 10".toByteArray(),
+            ),
+        )
+
+        awaitCond { core.mheard.value.size == 3 }
+        val ukwDl4qb = core.mheard.value.first { it.call == "DL4QB-2" && it.medium == MHeardMedium.UKW }
+        assertEquals(2, ukwDl4qb.count)
+        assertEquals("", ukwDl4qb.path)
+        assertEquals("GNOS/1 BEACON DL4QB-2 QRV", ukwDl4qb.beaconText)
+
+        val dl2xyz = core.mheard.value.first { it.call == "DL2XYZ" }
+        assertEquals("", dl2xyz.beaconText)
+        assertTrue(core.mheard.value.none { it.call == "DL9AAA" })
+        assertTrue(core.mheard.value.none { it.call == "DL1ABC-1" })
+        assertTrue(core.mheard.value.any { it.call == "DL1ABC-2" })
+
+        // Nach Buendelungs-Verzoegerung ist die Datei gespeichert
+        val mheardFile = java.io.File(dir, "mheard.dat")
+        awaitCond { mheardFile.isFile && Store(dir).loadMHeard().size == 3 }
+
+        // Wechsel auf HAMNET: gleicher Absender ergibt eigenen HAMNET-Eintrag
+        core.saveSettings(core.settings.value.copy(interfaceType = InterfaceType.HAMNET))
+        awaitCond { core.link.value == LinkState.Closed }
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        link.injectRx(
+            ui(
+                parseCall("DL4QB-2"),
+                Address("BEACON"),
+                "HAMNET Bake".toByteArray(),
+                digis = listOf(Address("DB0HAM", 1, cBit = true)),
+            ),
+        )
+        awaitCond { core.mheard.value.size == 4 }
+        val hamnetDl4qb = core.mheard.value.first { it.call == "DL4QB-2" && it.medium == MHeardMedium.HAMNET }
+        assertEquals("DB0HAM-1", hamnetDl4qb.path)
+        assertEquals("HAMNET Bake", hamnetDl4qb.beaconText)
+
+        // Trennen sichert gepufferte Aenderungen sofort, keine Aussendung
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        assertEquals(4, Store(dir).loadMHeard().size)
+        assertEquals(0, link.txFrames.size)
+
+        // Leeren loescht Liste und Datei
+        core.clearMHeard()
+        awaitCond { core.mheard.value.isEmpty() && Store(dir).loadMHeard().isEmpty() }
+        scope.cancel()
+    }
+
+    @Test
+    fun selectMailCandidatesFiltersByMediumAgeOwnBaseForwarderAndGnos() = runBlocking {
+        val dir = tempFolder.newFolder("candidates")
+        val nowMs = 2_000_000_000L
+        val store = Store(dir)
+        store.saveMHeard(
+            listOf(
+                MHeardEntry("DL2AAA-1", MHeardMedium.UKW, nowMs - 10_000L, isGnos = true),
+                MHeardEntry("DL2BBB-1", MHeardMedium.UKW, nowMs - 20_000L, isGnos = true),
+                MHeardEntry("DL2CCC-1", MHeardMedium.UKW, nowMs - 30_000L, isGnos = true),
+                MHeardEntry("DL2DDD-1", MHeardMedium.UKW, nowMs - 40_000L, isGnos = true),
+                // Ausgeschlossen: anderes Medium, zu alt, eigenes Grundrufzeichen, Forwarder, kein GNOS
+                MHeardEntry("DL3HAM-1", MHeardMedium.HAMNET, nowMs - 5_000L, isGnos = true),
+                MHeardEntry("DL3OLD-1", MHeardMedium.UKW, nowMs - 31 * 60_000L, isGnos = true),
+                MHeardEntry("DL1ABC-5", MHeardMedium.UKW, nowMs - 5_000L, isGnos = true),
+                MHeardEntry("DL4QB-2", MHeardMedium.UKW, nowMs - 5_000L, isGnos = true),
+                MHeardEntry("DL3NON-1", MHeardMedium.UKW, nowMs - 5_000L, isGnos = false),
+            ),
+        )
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = store,
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            clockMs = { nowMs },
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = true,
+                beaconEnabled = false,
+            ),
+        )
+        val candidates = core.selectMailCandidates("DL4QB-2", nowMs)
+        assertEquals(listOf("DL2AAA-1", "DL2BBB-1", "DL2CCC-1"), candidates)
+        scope.cancel()
+    }
+
+    @Test
+    fun mailFallbackTriesThreeSabmsAndHandsOverToNewestHeardGnosStation() = runBlocking {
+        val dir = tempFolder.newFolder("mail_fallback")
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(dir),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            ax25Params = Ax25Params(t1Ms = 200L, txOverheadMs = 0L, baud = 0),
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                forwarderPath = "DB0DIG",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = true,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        // Nicht-GNOS-Station, aeltere GNOS-Station (DL3BBB) und neueste GNOS-Station (DL2AAA)
+        link.injectRx(ui(parseCall("DL9NON"), Address("BEACON"), "APRS Test".toByteArray()))
+        link.injectRx(ui(parseCall("DL3BBB"), Address("BEACON"), "GNOS/1 BEACON DL3BBB".toByteArray()))
+        delay(20)
+        link.injectRx(ui(parseCall("DL2AAA"), Address("BEACON"), "GNOS/1 BEACON DL2AAA".toByteArray()))
+        awaitCond { core.mheard.value.size == 3 }
+
+        // Gegenstelle DL2AAA nimmt Mails ueber ChatSession an und quittiert mit MAILOK
+        var receivedMail: Mail? = null
+        val statuses = mutableListOf<String>()
+        val statusJob = scope.launch { core.mailStatus.collect { if (it.isNotEmpty()) statuses.add(it) } }
+        var remoteConn: Ax25Connection? = null
+        lateinit var remoteStation: Ax25Station
+        var remoteFeeder: LineFeeder? = null
+        var remoteMailRx: MercuryMailReceiver? = null
+        remoteStation = Ax25Station(
+            localAddresses = listOf(parseCall("DL2AAA")),
+            params = Ax25Params(t1Ms = 200L, txOverheadMs = 0L, baud = 0),
+            transmit = { frames -> frames.forEach { link.injectRx(it) } },
+            listener = object : Ax25Listener {
+                override fun connected(conn: Ax25Connection, incoming: Boolean) {
+                    remoteConn = conn
+                    val sendBytes: (ByteArray) -> Unit = { bytes -> remoteStation.send(conn, bytes) }
+                    val rx = MercuryMailReceiver("DL2AAA", sendBytes, baseCalls = setOf("DL9ZZZ")).apply {
+                        onMail = { mail -> receivedMail = mail }
+                    }
+                    remoteMailRx = rx
+                    remoteFeeder = LineFeeder()
+                    sendBytes("GNOS/1 HELLO DL2AAA relais caps=zlib,box\n".toByteArray())
+                }
+
+                override fun data(conn: Ax25Connection, bytes: ByteArray) {
+                    remoteFeeder?.feed(bytes) { line ->
+                        if (line.startsWith("GNOS/1 MAIL ")) {
+                            remoteMailRx?.mail(line.removePrefix("GNOS/1 MAIL "))
+                        }
+                    }
+                }
+
+                override fun disconnected(conn: Ax25Connection, reason: String) {
+                    if (remoteConn == conn) remoteConn = null
+                }
+            },
+        )
+        // Alle von der App gesendeten Rahmen mitschneiden und DL2AAA-Rahmen zustellen
+        val forwardedCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val pumpRemote = scope.launch {
+            while (isActive) {
+                while (forwardedCount.get() < link.txFrames.size) {
+                    val idx = forwardedCount.getAndIncrement()
+                    val frame = link.txFrames[idx]
+                    if (frame.dst == parseCall("DL2AAA")) {
+                        remoteStation.onFrame(frame, System.currentTimeMillis())
+                    }
+                }
+                remoteStation.tick(System.currentTimeMillis())
+                delay(20)
+            }
+        }
+
+        core.sendMail("DL9ZZZ", "Ersatzweg", "Hallo ueber Ersatzstation")
+        awaitCond(timeoutMs = 15_000) {
+            core.mails.value.any { it.subject == "Ersatzweg" && it.state == MailState.SENT }
+        }
+
+        val mail = core.mails.value.first { it.subject == "Ersatzweg" }
+        assertEquals("DL2AAA", mail.forwardedVia)
+        assertEquals("an DL2AAA zur Weiterleitung übergeben", mailStateLabel(mail))
+        assertEquals("DL9ZZZ", receivedMail?.to)
+        assertEquals(mail.id, receivedMail?.msgid)
+
+        val txDecoded = link.txFrames
+        val forwarderSabms = txDecoded.filter { it.type == "SABM" && it.dst == parseCall("DL4QB-2") }
+        assertEquals(3, forwarderSabms.size)
+        assertTrue(forwarderSabms.all { it.digis.map { d -> d.toString() } == listOf("DB0DIG") })
+
+        val candidateSabms = txDecoded.filter { it.type == "SABM" && it.dst == parseCall("DL2AAA") }
+        assertTrue(candidateSabms.isNotEmpty())
+        assertTrue(candidateSabms.all { it.digis.isEmpty() })
+        assertTrue(statuses.any { it.contains("DL4QB-2 nicht erreichbar, versuche DL2AAA") })
+
+        pumpRemote.cancel()
+        statusJob.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun noFallbackWhenReachableForwarderRefusesTheMail() = runBlocking {
+        val dir = tempFolder.newFolder("mail_refused")
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val params = Ax25Params(t1Ms = 200L, txOverheadMs = 0L, baud = 0)
+        val core = RealCore(
+            store = Store(dir),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            ax25Params = params,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = true,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        link.injectRx(ui(parseCall("DL2AAA"), Address("BEACON"), "GNOS/1 BEACON DL2AAA".toByteArray()))
+        awaitCond { core.mheard.value.size == 1 }
+
+        // Der Forwarder antwortet auf SABM und lehnt die Mail ab
+        lateinit var forwarder: Ax25Station
+        val feeder = LineFeeder()
+        var refused = false
+        forwarder = Ax25Station(
+            localAddresses = listOf(parseCall("DL4QB-2")),
+            params = params,
+            transmit = { frames -> frames.forEach { link.injectRx(it) } },
+            listener = object : Ax25Listener {
+                private var conn: Ax25Connection? = null
+                override fun connected(conn: Ax25Connection, incoming: Boolean) {
+                    this.conn = conn
+                    forwarder.send(conn, "GNOS/1 HELLO DL4QB-2 test caps=zlib,box\n".toByteArray())
+                }
+
+                override fun data(conn: Ax25Connection, bytes: ByteArray) {
+                    feeder.feed(bytes) { line ->
+                        if (line.startsWith("GNOS/1 MAIL ") && !refused) {
+                            refused = true
+                            forwarder.send(conn, "GNOS/1 MAILERR bm8\n".toByteArray())
+                        }
+                    }
+                }
+
+                override fun disconnected(conn: Ax25Connection, reason: String) = Unit
+            },
+        )
+        var handled = 0
+        val pump = scope.launch {
+            while (isActive) {
+                while (handled < link.txFrames.size) {
+                    val frame = link.txFrames[handled++]
+                    if (frame.dst == parseCall("DL4QB-2")) forwarder.onFrame(frame, System.currentTimeMillis())
+                }
+                forwarder.tick(System.currentTimeMillis())
+                delay(20)
+            }
+        }
+
+        core.sendMail("DL9ZZZ", "Abgelehnt", "Text")
+        awaitCond(timeoutMs = 15_000) {
+            core.mails.value.any { it.subject == "Abgelehnt" && it.state == MailState.FAILED }
+        }
+        assertTrue(refused)
+        assertEquals(0, link.txFrames.count { it.type == "SABM" && it.dst == parseCall("DL2AAA") })
+
+        pump.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun mailFallbackRespectsTxLock() = runBlocking {
+        val dir = tempFolder.newFolder("mail_txlock")
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(dir),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = false,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        link.injectRx(ui(parseCall("DL2AAA"), Address("BEACON"), "GNOS/1 BEACON DL2AAA".toByteArray()))
+        awaitCond { core.mheard.value.size == 1 }
+
+        core.sendMail("DL9ZZZ", "Gesperrt", "Darf nicht senden")
+        awaitCond { core.mails.value.any { it.subject == "Gesperrt" && it.state == MailState.FAILED } }
+        assertEquals(0, link.txFrames.size)
+        assertTrue(core.mailStatus.value.contains("Senden gesperrt"))
+
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+}

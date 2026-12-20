@@ -1,0 +1,445 @@
+package de.gnos.mobile.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.rememberSliderState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import de.gnos.mobile.core.AppSettings
+import de.gnos.mobile.core.InterfaceType
+import de.gnos.mobile.core.defaultCivAddress
+import de.gnos.mobile.core.isRadio
+import de.gnos.mobile.core.usesCiv
+import de.gnos.mobile.radio.RadioService
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    currentSettings: AppSettings,
+    onSave: (AppSettings) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val hasSavedCallsign = currentSettings.callsign.isNotBlank()
+
+    if (hasSavedCallsign) {
+        BackHandler(onBack = onClose)
+    }
+
+    var callsign by rememberSaveable { mutableStateOf(currentSettings.callsign) }
+    var forwarder by rememberSaveable { mutableStateOf(currentSettings.forwarder) }
+    var forwarderPath by rememberSaveable { mutableStateOf(currentSettings.forwarderPath) }
+    var interfaceName by rememberSaveable { mutableStateOf(currentSettings.interfaceType.name) }
+    var txAllowed by rememberSaveable { mutableStateOf(currentSettings.txAllowed) }
+    var notifyBroadcasts by rememberSaveable { mutableStateOf(currentSettings.notifyBroadcasts) }
+    var beaconEnabled by rememberSaveable { mutableStateOf(currentSettings.beaconEnabled) }
+    var txLevelPercent by rememberSaveable { mutableIntStateOf(currentSettings.txLevelPercent) }
+    var txDelayText by rememberSaveable { mutableStateOf(currentSettings.txDelayMs.toString()) }
+    var civBaudText by rememberSaveable { mutableStateOf(currentSettings.civBaud.toString()) }
+    var civAddressText by rememberSaveable {
+        mutableStateOf(currentSettings.civAddress.toString(16).uppercase().padStart(2, '0'))
+    }
+    var hamnetHost by rememberSaveable { mutableStateOf(currentSettings.hamnetHost) }
+    var hamnetPortText by rememberSaveable { mutableStateOf(currentSettings.hamnetPort.toString()) }
+    val hamnetKeyState = rememberTextFieldState(initialText = currentSettings.hamnetKey)
+    var showHamnetKey by rememberSaveable { mutableStateOf(false) }
+
+    val sliderState = rememberSliderState(
+        value = txLevelPercent.toFloat(),
+        trackRange = 1f..100f,
+    )
+
+    val selectedInterface = InterfaceType.entries.firstOrNull { it.name == interfaceName }
+        ?: InterfaceType.HAMNET
+
+    val normCall = normalizeCallsign(callsign)
+    // SSID -7 ist der Mail-Eingang und als eigenes Rufzeichen nicht waehlbar
+    val ssidReserved = normCall.endsWith("-7")
+    val callValid = normCall.isNotEmpty() && isValidCallsign(normCall) && !ssidReserved
+    val normFwd = normalizeCallsign(forwarder)
+    val fwdValid = normFwd.isEmpty() || isValidCallsign(normFwd)
+    val parsedFwdPath = parseDigiPath(forwarderPath)
+    val fwdPathValid = parsedFwdPath != null
+
+    val txDelayVal = txDelayText.trim().toIntOrNull()
+    val txDelayValid = !selectedInterface.isRadio() || (txDelayVal != null && txDelayVal in 0..5000)
+
+    val civBaudVal = civBaudText.trim().toIntOrNull()
+    val civBaudValid = !selectedInterface.usesCiv() || (civBaudVal != null && civBaudVal in 300..115200)
+
+    val civAddressVal = parseHexByte(civAddressText)
+    val civAddrValid = !selectedInterface.usesCiv() || civAddressVal != null
+
+    val hamnetPortVal = hamnetPortText.trim().toIntOrNull()
+    val hamnetValid = selectedInterface != InterfaceType.HAMNET ||
+        (hamnetHost.trim().isNotEmpty() && hamnetPortVal != null && hamnetPortVal in 1..65535)
+
+    val allValid = callValid && fwdValid && fwdPathValid && txDelayValid && civBaudValid && civAddrValid && hamnetValid
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "Einstellungen",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
+
+        if (!hasSavedCallsign) {
+            Text(
+                text = "Bitte zuerst ein eigenes Rufzeichen eintragen. Ohne Rufzeichen ist Verbinden gesperrt.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        OutlinedTextField(
+            value = callsign,
+            onValueChange = { callsign = it.uppercase() },
+            label = { Text("Eigenes Rufzeichen (mit SSID)") },
+            placeholder = { Text("z. B. DL1ABC oder DL1ABC-1") },
+            isError = !callValid,
+            supportingText = if (!callValid) {
+                { Text(if (ssidReserved) "-7 ist für die Mail reserviert, bitte eine andere SSID" else "3–6 Zeichen (A–Z, 0–9), optional -0 bis -15") }
+            } else {
+                null
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = forwarder,
+            onValueChange = { forwarder = it.uppercase() },
+            label = { Text("Mail-Forwarder") },
+            isError = !fwdValid,
+            supportingText = if (!fwdValid) {
+                { Text("3–6 Zeichen (A–Z, 0–9), optional -0 bis -15") }
+            } else {
+                null
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = forwarderPath,
+            onValueChange = { forwarderPath = it.uppercase() },
+            label = { Text("Weg zum Forwarder (optional, max. 2 Rufzeichen)") },
+            placeholder = { Text("z. B. DB0AAA, DB0BBB-1") },
+            isError = !fwdPathValid,
+            supportingText = if (!fwdPathValid) {
+                { Text("0 bis 2 gültige Rufzeichen, durch Komma getrennt") }
+            } else {
+                null
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Text(
+            text = "Schnittstelle",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            InterfaceType.entries.forEach { type ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = selectedInterface == type,
+                            onClick = {
+                                if (interfaceName != type.name) {
+                                    interfaceName = type.name
+                                    // Adressfeld auf die Vorgabe des Geraets setzen (danach frei aenderbar)
+                                    civAddressText = type.defaultCivAddress()
+                                        .toString(16).uppercase().padStart(2, '0')
+                                }
+                            },
+                            role = Role.RadioButton,
+                        )
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = selectedInterface == type,
+                        onClick = null,
+                    )
+                    Text(
+                        text = interfaceLabel(type),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Senden über Funk erlauben",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = "Aus = nur Empfang",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = txAllowed,
+                onCheckedChange = { txAllowed = it },
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Bake senden (alle 15 min)",
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = beaconEnabled,
+                onCheckedChange = { beaconEnabled = it },
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Benachrichtigung bei Rundrufen",
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = notifyBroadcasts,
+                onCheckedChange = { notifyBroadcasts = it },
+            )
+        }
+
+        if (selectedInterface == InterfaceType.DIGIRIG) {
+            Text(
+                text = "Bitte \"Nicht stören\" einschalten: Systemtöne auf dem USB-Audio " +
+                    "können den Sender tasten.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        if (selectedInterface == InterfaceType.IC7300) {
+            Text(
+                text = "nur KW/6 m/4 m, kein 2 m",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (selectedInterface == InterfaceType.IC7300 || selectedInterface == InterfaceType.IC705) {
+            Text(
+                text = "nicht am Gerät erprobt",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        if (selectedInterface.isRadio()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "NF-Sendepegel: $txLevelPercent %",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Slider(
+                    state = sliderState,
+                    onValueChange = {
+                        sliderState.value = it
+                        txLevelPercent = it.roundToInt().coerceIn(1, 100)
+                    },
+                )
+            }
+
+            OutlinedTextField(
+                value = txDelayText,
+                onValueChange = { txDelayText = it },
+                label = { Text("TX-Delay (ms)") },
+                isError = !txDelayValid,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        if (selectedInterface.usesCiv()) {
+            OutlinedTextField(
+                value = civBaudText,
+                onValueChange = { civBaudText = it },
+                label = { Text("CI-V-Baudrate") },
+                isError = !civBaudValid,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = civAddressText,
+                onValueChange = { civAddressText = it.uppercase() },
+                label = { Text("CI-V-Adresse (Hex, z. B. 88)") },
+                isError = !civAddrValid,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        if (selectedInterface == InterfaceType.HAMNET) {
+            OutlinedTextField(
+                value = hamnetHost,
+                onValueChange = { hamnetHost = it },
+                label = { Text("HAMNET-Host") },
+                isError = hamnetHost.trim().isEmpty(),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = hamnetPortText,
+                onValueChange = { hamnetPortText = it },
+                label = { Text("HAMNET-Port") },
+                isError = hamnetPortVal == null || hamnetPortVal !in 1..65535,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedSecureTextField(
+                state = hamnetKeyState,
+                label = { Text("HAMNET-Schlüssel") },
+                textObfuscationMode = if (showHamnetKey) {
+                    TextObfuscationMode.Visible
+                } else {
+                    TextObfuscationMode.Hidden
+                },
+                trailingIcon = {
+                    TextButton(onClick = { showHamnetKey = !showHamnetKey }) {
+                        Text(if (showHamnetKey) "Verbergen" else "Zeigen")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        HorizontalDivider()
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedButton(
+                onClick = { RadioService.openBatteryOptimizationDialog(context) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Akku-Optimierung abschalten")
+            }
+            Text(
+                text = "Empfohlen, damit Android den Funkdienst im Hintergrund nicht beendet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            if (hasSavedCallsign) {
+                OutlinedButton(onClick = onClose) {
+                    Text("Abbrechen")
+                }
+            }
+            Button(
+                enabled = allValid,
+                onClick = {
+                    onSave(
+                        AppSettings(
+                            callsign = normCall,
+                            forwarder = normFwd.ifEmpty { currentSettings.forwarder },
+                            forwarderPath = parsedFwdPath?.joinToString(",") ?: "",
+                            interfaceType = selectedInterface,
+                            txAllowed = txAllowed,
+                            notifyBroadcasts = notifyBroadcasts,
+                            beaconEnabled = beaconEnabled,
+                            txLevelPercent = txLevelPercent.coerceIn(1, 100),
+                            txDelayMs = txDelayVal ?: currentSettings.txDelayMs,
+                            civBaud = civBaudVal ?: currentSettings.civBaud,
+                            civAddress = civAddressVal ?: currentSettings.civAddress,
+                            hamnetHost = hamnetHost.trim(),
+                            hamnetPort = hamnetPortVal ?: currentSettings.hamnetPort,
+                            hamnetKey = hamnetKeyState.text.toString(),
+                        )
+                    )
+                    onClose()
+                },
+            ) {
+                Text("Speichern")
+            }
+        }
+    }
+}
+
+private fun parseHexByte(raw: String): Int? {
+    val clean = raw.trim().removePrefix("0x").removePrefix("0X")
+    if (clean.isEmpty() || clean.length > 2) return null
+    val value = clean.toIntOrNull(16) ?: return null
+    return value.takeIf { it in 0..255 }
+}

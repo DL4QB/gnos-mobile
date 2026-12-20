@@ -1,0 +1,672 @@
+package de.gnos.mobile.ui
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import de.gnos.mobile.core.AppSettings
+import de.gnos.mobile.core.BroadcastMessage
+import de.gnos.mobile.core.ChatFileInfo
+import de.gnos.mobile.core.ChatMessage
+import de.gnos.mobile.core.Conversation
+import de.gnos.mobile.core.FileTransferState
+import de.gnos.mobile.core.MAX_CHAT_FILE_BYTES
+import de.gnos.mobile.core.PeerState
+import de.gnos.mobile.core.isRadio
+
+@Composable
+fun ChatScreen(
+    settings: AppSettings,
+    conversations: List<Conversation>,
+    messages: List<ChatMessage>,
+    broadcasts: List<BroadcastMessage>,
+    onOpenChat: (peer: String, via: String) -> Unit,
+    onCloseChat: (String) -> Unit,
+    onSendChat: (peer: String, text: String) -> Unit,
+    onSendChatFile: (peer: String, filename: String, data: ByteArray) -> Unit,
+    onCancelChatFile: (transferId: String) -> Unit,
+    onReadSharedFile: (storedName: String) -> ByteArray?,
+    onSendBroadcast: (text: String) -> Unit,
+    pendingPeer: String? = null,
+    onPendingPeerHandled: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Chat, 1 = Rundruf
+    var selectedPeer by rememberSaveable { mutableStateOf<String?>(null) }
+    var newPeerInput by rememberSaveable { mutableStateOf("") }
+    var newPeerViaInput by rememberSaveable { mutableStateOf("") }
+    var newPeerError by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatInput by rememberSaveable { mutableStateOf("") }
+    var broadcastInput by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(pendingPeer) {
+        if (pendingPeer != null) {
+            subTab = 0
+            selectedPeer = pendingPeer
+            onPendingPeerHandled()
+        }
+    }
+
+    val hasCallsign = settings.callsign.isNotBlank()
+
+    if (subTab == 0 && selectedPeer != null) {
+        val peer = selectedPeer!!
+        val convState = conversations.firstOrNull { it.peer == peer }?.state ?: PeerState.DISCONNECTED
+        val peerMessages = messages.filter { it.peer == peer }
+        BackHandler { selectedPeer = null }
+        ChatDetailView(
+            peer = peer,
+            state = convState,
+            messages = peerMessages,
+            input = chatInput,
+            hasCallsign = hasCallsign,
+            isRadio = settings.interfaceType.isRadio(),
+            onInputChange = { chatInput = it },
+            onBack = { selectedPeer = null },
+            onConnect = { onOpenChat(peer, "") },
+            onDisconnect = { onCloseChat(peer) },
+            onSend = {
+                onSendChat(peer, chatInput)
+                chatInput = ""
+            },
+            onSendFile = { filename, data -> onSendChatFile(peer, filename, data) },
+            onCancelFile = onCancelChatFile,
+            onReadSharedFile = onReadSharedFile,
+            modifier = modifier,
+        )
+        return
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(12.dp),
+    ) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            SegmentedButton(
+                selected = subTab == 0,
+                onClick = { subTab = 0 },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            ) {
+                Text("Chat (1:1)")
+            }
+            SegmentedButton(
+                selected = subTab == 1,
+                onClick = { subTab = 1 },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+            ) {
+                Text("Rundruf")
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        if (subTab == 0) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                OutlinedTextField(
+                    value = newPeerInput,
+                    onValueChange = {
+                        newPeerInput = it.uppercase()
+                        newPeerError = null
+                    },
+                    label = { Text("Neues Rufzeichen") },
+                    isError = newPeerError != null,
+                    supportingText = newPeerError?.let { err -> { Text(err) } },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = {
+                        val norm = normalizeCallsign(newPeerInput)
+                        val parsedVia = parseDigiPath(newPeerViaInput)
+                        if (!isValidCallsign(norm)) {
+                            newPeerError = "Ungültiges Rufzeichen"
+                        } else if (parsedVia == null) {
+                            newPeerError = "Ungültiger Digipeater-Weg (max. 2)"
+                        } else {
+                            newPeerInput = ""
+                            newPeerViaInput = ""
+                            newPeerError = null
+                            onOpenChat(norm, parsedVia.joinToString(","))
+                            selectedPeer = norm
+                        }
+                    },
+                    enabled = hasCallsign && newPeerInput.isNotBlank(),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Text("Öffnen")
+                }
+            }
+
+            OutlinedTextField(
+                value = newPeerViaInput,
+                onValueChange = {
+                    newPeerViaInput = it.uppercase()
+                    newPeerError = null
+                },
+                label = { Text("Digipeater-Weg (optional, max. 2)") },
+                placeholder = { Text("z. B. DB0AAA, DB0BBB-1") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            if (conversations.isEmpty()) {
+                Text(
+                    text = "Noch keine Unterhaltungen.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(conversations, key = { it.peer }) { conv ->
+                        ConversationListItem(
+                            conversation = conv,
+                            onClick = { selectedPeer = conv.peer },
+                        )
+                    }
+                }
+            }
+        } else {
+            BroadcastView(
+                broadcasts = broadcasts,
+                input = broadcastInput,
+                hasCallsign = hasCallsign,
+                onInputChange = { broadcastInput = it },
+                onSend = {
+                    onSendBroadcast(broadcastInput)
+                    broadcastInput = ""
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConversationListItem(
+    conversation: Conversation,
+    onClick: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = conversation.peer,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "${peerStateLabel(conversation.state)} • ${formatDateTime(conversation.lastTimeMs)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (conversation.lastText.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = conversation.lastText,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatDetailView(
+    peer: String,
+    state: PeerState,
+    messages: List<ChatMessage>,
+    input: String,
+    hasCallsign: Boolean,
+    isRadio: Boolean,
+    onInputChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onSend: () -> Unit,
+    onSendFile: (filename: String, data: ByteArray) -> Unit,
+    onCancelFile: (transferId: String) -> Unit,
+    onReadSharedFile: (storedName: String) -> ByteArray?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var pendingRadioFile by remember { mutableStateOf<PickedFileResult.Ok?>(null) }
+    var filePickError by remember { mutableStateOf<String?>(null) }
+    var pendingSaveFile by remember { mutableStateOf<ChatFileInfo?>(null) }
+
+    val openDocLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        when (val res = readPickedDocument(context, uri, MAX_CHAT_FILE_BYTES)) {
+            is PickedFileResult.Error -> filePickError = res.reason
+            is PickedFileResult.Ok -> {
+                if (isRadio) {
+                    pendingRadioFile = res
+                } else {
+                    onSendFile(res.name, res.data)
+                }
+            }
+        }
+    }
+
+    val saveDocLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*"),
+    ) { uri ->
+        val file = pendingSaveFile
+        pendingSaveFile = null
+        if (uri == null || file == null) return@rememberLauncherForActivityResult
+        val bytes = onReadSharedFile(file.storedName)
+        val ok = bytes != null && saveBytesToUri(context, uri, bytes)
+        Toast.makeText(
+            context,
+            if (ok) "Gespeichert: ${file.name}" else "Speichern fehlgeschlagen",
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    filePickError?.let { err ->
+        AlertDialog(
+            onDismissRequest = { filePickError = null },
+            title = { Text("Datei nicht auswählbar") },
+            text = { Text(err) },
+            confirmButton = {
+                TextButton(onClick = { filePickError = null }) { Text("OK") }
+            },
+        )
+    }
+
+    pendingRadioFile?.let { picked ->
+        AlertDialog(
+            onDismissRequest = { pendingRadioFile = null },
+            title = { Text("Datei über Funk senden?") },
+            text = {
+                Text(
+                    "Datei: ${picked.name} (${formatBytes(picked.data.size)})\n" +
+                        "Geschätzte Dauer bei 2400 Baud (ca. 100 Byte/s): " +
+                        "${estimateRadioDuration(picked.data.size)}.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRadioFile = null
+                        onSendFile(picked.name, picked.data)
+                    },
+                ) { Text("Senden") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRadioFile = null }) { Text("Abbrechen") }
+            },
+        )
+    }
+
+    val listState = rememberLazyListState()
+    // Auch beim Oeffnen der Tastatur ans Ende, sonst verdeckt sie die letzten Zeilen
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(messages.size, keyboardOpen) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(onClick = onBack) {
+                Text("Zurück")
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = peer,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = peerStateLabel(state),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (state == PeerState.CONNECTED) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            if (state == PeerState.DISCONNECTED) {
+                OutlinedButton(onClick = onConnect, enabled = hasCallsign) {
+                    Text("Verbinden")
+                }
+            } else {
+                OutlinedButton(onClick = onDisconnect) {
+                    Text("Trennen")
+                }
+            }
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(messages) { msg ->
+                val file = msg.file
+                if (file != null) {
+                    FileTransferBubble(
+                        sender = if (msg.outgoing) "Ich" else msg.peer,
+                        file = file,
+                        timeMs = msg.timeMs,
+                        outgoing = msg.outgoing,
+                        onCancel = { onCancelFile(file.transferId) },
+                        onSaveAs = {
+                            pendingSaveFile = file
+                            saveDocLauncher.launch(file.name)
+                        },
+                        onShare = {
+                            if (!shareBytes(context, file.name, storedName = file.storedName)) {
+                                Toast.makeText(context, "Teilen nicht möglich", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    )
+                } else {
+                    MessageBubble(
+                        sender = if (msg.outgoing) "Ich" else msg.peer,
+                        text = msg.text,
+                        timeMs = msg.timeMs,
+                        outgoing = msg.outgoing,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                onClick = { openDocLauncher.launch(arrayOf("*/*")) },
+                enabled = hasCallsign,
+            ) {
+                Text("Datei")
+            }
+            OutlinedTextField(
+                value = input,
+                onValueChange = onInputChange,
+                label = { Text("Nachricht") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = onSend,
+                enabled = hasCallsign && input.isNotBlank(),
+            ) {
+                Text("Senden")
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileTransferBubble(
+    sender: String,
+    file: ChatFileInfo,
+    timeMs: Long,
+    outgoing: Boolean,
+    onCancel: () -> Unit,
+    onSaveAs: () -> Unit,
+    onShare: () -> Unit,
+) {
+    val alignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart
+    val containerColor = if (outgoing) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = alignment,
+    ) {
+        Surface(
+            color = containerColor,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "$sender • ${formatTime(timeMs)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "${file.name} (${formatBytes(file.size)})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (file.state == FileTransferState.TRANSFERRING) {
+                    val progress = if (file.total > 0) {
+                        (file.transferred.toFloat() / file.total.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "${file.transferred} / ${file.total} B",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (file.detail.isNotBlank()) {
+                    Text(
+                        text = file.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (file.state == FileTransferState.FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                if (file.state == FileTransferState.TRANSFERRING) {
+                    OutlinedButton(onClick = onCancel) {
+                        Text("Abbrechen")
+                    }
+                } else if (!outgoing && file.state == FileTransferState.DONE && file.storedName.isNotBlank()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onSaveAs) {
+                            Text("Speichern unter")
+                        }
+                        OutlinedButton(onClick = onShare) {
+                            Text("Teilen")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BroadcastView(
+    broadcasts: List<BroadcastMessage>,
+    input: String,
+    hasCallsign: Boolean,
+    onInputChange: (String) -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(broadcasts.size) {
+        if (broadcasts.isNotEmpty()) {
+            listState.animateScrollToItem(broadcasts.lastIndex)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(broadcasts) { msg ->
+                MessageBubble(
+                    sender = msg.from,
+                    text = msg.text,
+                    timeMs = msg.timeMs,
+                    outgoing = msg.outgoing,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = onInputChange,
+                label = { Text("Rundruf") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = onSend,
+                enabled = hasCallsign && input.isNotBlank(),
+            ) {
+                Text("Senden")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(
+    sender: String,
+    text: String,
+    timeMs: Long,
+    outgoing: Boolean,
+) {
+    val alignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart
+    val containerColor = if (outgoing) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = alignment,
+    ) {
+        Surface(
+            color = containerColor,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                Text(
+                    text = "$sender • ${formatTime(timeMs)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}

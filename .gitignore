@@ -1,0 +1,18 @@
+.gradle/
+build/
+*/build/
+.cxx/
+local.properties
+dist/
+*.wav
+# Signaturschluessel und Zugangsdaten niemals ins Repository
+*.jks
+*.keystore
+keystore.properties
+*.apk
+*.aab
+.idea/
+*.iml
+.kotlin/
+captures/
+__pycache__/
