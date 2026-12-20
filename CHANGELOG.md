@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.1.1
+
+- Testversion zur Prüfung der In-App-Aktualisierung von 1.1.0 auf 1.1.1.
+  Funktionsumfang und Verhalten entsprechen 1.1.0.
+
 ## 1.1.0
 
 - Die App meldet eine neue Version auf GitHub und installiert sie mit einem Tipp; Groesse und
