@@ -3,57 +3,111 @@
 **Packet-Radio-Post, Chat und Monitor auf dem Android-Handy** – der schlanke mobile Ableger von
 [gnos-ng](https://github.com/DL4QB/gnos-ng), für Funkamateure.
 
-<img src="docs/img/bedienung-06-chat.png" width="320" alt="Chat in gnos mobile">
-
 > ## ⬇ [App herunterladen (gnos-mobile.apk)](https://github.com/DL4QB/gnos-mobile/releases/latest/download/gnos-mobile.apk)
 >
 > Sie sitzen am PC? Dann scannen Sie dieses Bild mit der Kamera Ihres Handys:
 >
 > <img src="docs/img/qr-download.png" width="200" alt="QR-Code zum Download">
 >
-> Zum ersten Mal? Dann folgen Sie einfach der Anleitung unten Schritt für Schritt.
-> Sie brauchen keinen Play Store.
+> **So geht es:** 1. [Installieren](#installation-schritt-für-schritt) → 2. [Funkgerät anschließen](#funkgerät-anschließen)
+> → 3. [Einrichten](#erste-einrichtung). Sie brauchen keinen Play Store, nur ein Android-Handy ab Android 8.
 
-## Inhalt
+## Installation, Schritt für Schritt
 
-1. [Was die App kann](#was-die-app-kann)
-2. [Was Sie brauchen](#was-sie-brauchen)
-3. [Begriffe kurz erklärt](#begriffe-kurz-erklärt)
-4. [Installation, Schritt für Schritt](#installation-schritt-für-schritt)
-5. [Funkgerät anschließen](#funkgerät-anschließen)
-6. [Erste Einrichtung](#erste-einrichtung)
-7. [Bedienung](#bedienung)
-8. [Meine erste Nachricht](#meine-erste-nachricht)
-9. [HAMNET (freiwillig)](#hamnet-freiwillig)
-10. [Updates installieren](#updates-installieren)
-11. [Hilfe, wenn etwas nicht klappt](#hilfe-wenn-etwas-nicht-klappt)
-12. [Für Entwickler](#für-entwickler)
-13. [Lizenz und Kontakt](#lizenz-und-kontakt)
+Die Bilder stammen von einem Samsung-Handy mit Android 13. Auf anderen Handys sehen die Fenster
+etwas anders aus, die Reihenfolge ist dieselbe. Tippen Sie immer auf das, was **rot eingerahmt** ist.
 
-## Was die App kann
+### 1. Datei herunterladen
 
-| Funktion | So sieht es aus |
-|---|---|
-| **Postfach:** Mail schreiben, senden, abholen. Anhänge bis 50 kB. | <img src="docs/img/bedienung-01-postfach.png" width="160"> |
-| **Chat 1:1:** schreiben und Dateien bis 50 kB senden und empfangen. | <img src="docs/img/bedienung-06-chat.png" width="160"> |
-| **Rundruf:** Nachricht an alle, die zuhören. | <img src="docs/img/bedienung-07-rundruf.png" width="160"> |
-| **MHeard:** Liste der Stationen, die Ihr Handy selbst gehört hat. | <img src="docs/img/bedienung-08-mheard.png" width="160"> |
-| **Monitor:** alles, was gesendet und empfangen wird. | <img src="docs/img/bedienung-09-monitor.png" width="160"> |
+Tippen Sie auf dem Handy auf
+[**App herunterladen**](https://github.com/DL4QB/gnos-mobile/releases/latest/download/gnos-mobile.apk).
+Oder öffnen Sie die **Kamera**, halten Sie sie auf den QR-Code oben und tippen Sie auf den Link, der
+erscheint.
 
-Außerdem:
+Chrome fragt: **„Die Datei könnte schädlich sein“**. Tippen Sie auf **„Trotzdem herunterladen“**.
+Diese Frage kommt bei jeder App, die nicht aus dem Play Store stammt.
 
-- **Bake:** Die App meldet sich alle 15 Minuten mit Ihrem Rufzeichen und dem Zusatz „QRV mobil“
-  (abschaltbar).
-- **Ausweichstation:** Antwortet Ihr Mail-Forwarder nicht, gibt die App die Mail an die zuletzt
-  gehörte andere gnos-Station, die sie weiterleitet.
-- **Abgebrochene Mails** werden beim nächsten Versuch fortgesetzt, und fehlgeschlagene können Sie
-  mit „Erneut senden“ noch einmal schicken.
-- **Benachrichtigungen** bei neuer Post, absichtlich ohne Ton (ein Ton könnte das Funkgerät auf
-  Sendung schalten).
-- **Digipeater-Wege** mit bis zu zwei Digipeatern.
+<img src="docs/img/install-01-trotzdem-laden.png" width="320">
 
-**Was die App nicht kann:** keine Bilder-Pinnwand, keine BBS-Verwaltung, kein MeshCom, keine
-Kurzwelle über Mercury. Dafür gibt es das vollständige [gnos am PC](https://github.com/DL4QB/gnos-ng).
+### 2. Die heruntergeladene Datei antippen
+
+Oben erscheint kurz **„Datei heruntergeladen“**. Tippen Sie dort auf **„Öffnen“**.
+
+Schon verschwunden? Tippen Sie in Chrome oben rechts auf die **drei Punkte**, dann auf
+**„Downloads“** und dort auf **gnos-mobile.apk**.
+
+<img src="docs/img/install-02-datei-antippen.png" width="320">
+
+### 3. Liste „Öffnen mit“: Paketinstallation
+
+Jetzt fragt das Handy, womit es die Datei öffnen soll. Nehmen Sie **„Paketinstallation“** **(1)**,
+das ist das Bild mit dem **Android-Männchen**. Tippen Sie danach auf **„Nur diesmal“** **(2)**.
+Kommt schon nach dem ersten Tippen das nächste Fenster, ist das auch richtig.
+
+<img src="docs/img/install-03-oeffnen-mit.png" width="320">
+
+In Ihrer Liste stehen vielleicht andere Apps (im Bild grau). **Nehmen Sie keine davon.** Erscheint
+gar keine Liste, machen Sie einfach mit Schritt 4 weiter.
+
+### 4. Meldung von Chrome: „Einstellungen“
+
+Chrome darf noch keine Apps installieren. Tippen Sie auf **„Einstellungen“**.
+
+<img src="docs/img/install-04-blockiert.png" width="320">
+
+### 5. Lange Liste: bei „Chrome“ einschalten
+
+Es erscheint eine lange Liste mit vielen Apps. Suchen Sie **„Chrome“** (die Liste ist nach dem
+Alphabet sortiert). Tippen Sie **nur** auf den Schalter rechts neben **Chrome**.
+
+<img src="docs/img/install-05-chrome-einschalten.png" width="320">
+
+> Stand in der Meldung aus Schritt 4 oben ein anderer Name, zum Beispiel „Samsung Internet“ oder
+> „Eigene Dateien“? Dann schalten Sie **diese** App ein.
+
+### 6. „Installieren“ antippen
+
+Das Fenster erscheint von selbst. Tippen Sie auf **„Installieren“**.
+
+<img src="docs/img/install-06-installieren.png" width="320">
+
+Erscheint es nicht, drücken Sie die **Zurück-Taste** und tippen Sie noch einmal auf die Datei
+(Schritt 2).
+
+### 7. Google Play Protect: „App scannen“
+
+Google kennt die App noch nicht. Das ist **keine** Virusmeldung. Tippen Sie auf **„App scannen“**
+und warten Sie kurz.
+
+<img src="docs/img/install-07-play-protect.png" width="320">
+
+### 8. Noch einmal „Installieren“
+
+Es steht dort **„Diese App ist anscheinend sicher“**. Tippen Sie auf **„Installieren“**.
+
+<img src="docs/img/install-07b-sicher.png" width="320">
+
+### 9. Fertig: „Öffnen“
+
+**„App wurde installiert.“** Tippen Sie auf **„Öffnen“**. Die App hat ein Bild mit einem
+**Funkmast** und heißt **gnos mobile**.
+
+<img src="docs/img/install-08-fertig.png" width="320">
+
+### 10. Zur Sicherheit: Chrome wieder sperren
+
+Öffnen Sie **Einstellungen → Apps**, tippen Sie oben rechts auf die **drei Punkte**, dann auf
+**„Spezieller Zugriff“** und **„Unbekannte Apps installieren“**. Schalten Sie den Schalter bei
+**Chrome** wieder aus.
+
+Weiter geht es mit [Funkgerät anschließen](#funkgerät-anschließen) und
+[Erste Einrichtung](#erste-einrichtung).
+
+> **Ab 2027:** Google führt weltweit eine
+> [Prüfung der Entwickler](https://developer.android.com/developer-verification) ein. Apps wie
+> diese verlangen dann möglicherweise eine zusätzliche Freigabe auf dem Handy, nach
+> Presseberichten mit Neustart und einem Tag Wartezeit. Folgen Sie in diesem Fall den Hinweisen auf
+> Ihrem Handy.
 
 ## Was Sie brauchen
 
@@ -88,83 +142,6 @@ Kurzwelle über Mercury. Dafür gibt es das vollständige [gnos am PC](https://g
 | **Rufzeichen mit SSID** | Ihr Rufzeichen plus eine Zahl, z. B. `DL0XYZ-5`. So lassen sich mehrere Geräte unterscheiden. |
 | **Forwarder** | Die Station, die Ihre Mail annimmt und weiterleitet. Voreingestellt ist `DL4QB-2`. |
 | **HAMNET** | Das Datennetz der Funkamateure. Für die App **nicht nötig**. |
-
-## Installation, Schritt für Schritt
-
-Die Bilder stammen von einem Samsung-Handy mit Android 13. Auf anderen Handys sehen die Fenster
-etwas anders aus, die Schritte sind dieselben.
-
-### 1. Datei herunterladen
-
-Tippen Sie auf dem Handy auf
-[**App herunterladen**](https://github.com/DL4QB/gnos-mobile/releases/latest/download/gnos-mobile.apk)
-(oder scannen Sie den QR-Code oben). Meldet der Browser, dass die Datei schädlich sein könnte,
-tippen Sie auf **„Trotzdem herunterladen / Download anyway“**. Diese Meldung kommt bei Apps, die
-nicht aus dem Play Store stammen.
-
-**Das sehen Sie danach:** Der Download ist fertig.
-
-### 2. Datei öffnen
-
-Öffnen Sie die App **„Eigene Dateien“** (bei anderen Handys „Dateien“), dann **„Downloads“**, und
-tippen Sie auf **gnos-mobile.apk**.
-
-<img src="docs/img/install-03-datei-oeffnen.png" width="320">
-
-> **Klappt nicht?** Fragt das Handy „Öffnen mit“, wählen Sie **„Paketinstallation“**.
-
-**Das sehen Sie danach:** ein Fenster, das die Installation noch blockiert.
-
-### 3. „Einstellungen“ antippen
-
-Android erlaubt Apps von außerhalb des Play Stores erst, wenn Sie zustimmen. Tippen Sie auf
-**„Einstellungen“**.
-
-<img src="docs/img/install-04-blockiert.png" width="320">
-
-**Das sehen Sie danach:** eine Liste mit Apps oder direkt ein Schalter.
-
-### 4. Erlaubnis einschalten
-
-Suchen Sie in der Liste **„Eigene Dateien“** (die App, mit der Sie die Datei geöffnet haben) und
-schalten Sie den Schalter rechts ein.
-
-<img src="docs/img/install-05-erlauben.png" width="320">
-
-**Das sehen Sie danach:** Das Installationsfenster aus Schritt 5 erscheint von selbst. Falls nicht,
-gehen Sie mit der Zurück-Taste zu „Downloads“ und tippen Sie noch einmal auf **gnos-mobile.apk**.
-
-### 5. „Installieren“ antippen
-
-<img src="docs/img/install-06-installieren.png" width="320">
-
-### 6. Warnung von Google Play Protect
-
-Play Protect kennt die App noch nicht, weil sie nicht aus dem Play Store kommt. Das ist **keine**
-Virusmeldung. Tippen Sie auf **„App scannen“**. Google prüft dann die Datei.
-
-<img src="docs/img/install-07-play-protect.png" width="320">
-
-Nach kurzer Zeit steht dort **„Diese App ist anscheinend sicher“**. Tippen Sie auf
-**„Installieren“**.
-
-<img src="docs/img/install-07b-sicher.png" width="320">
-
-**Das sehen Sie danach:** „App wurde installiert.“ Tippen Sie auf **„Öffnen“**. Das Symbol mit dem
-Funkmast finden Sie außerdem in Ihrer App-Übersicht.
-
-<img src="docs/img/install-08-fertig.png" width="320">
-
-### 7. Zur Sicherheit: Erlaubnis wieder ausschalten
-
-Gehen Sie noch einmal in dieselbe Liste (*Einstellungen → Apps → Spezieller Zugriff → Unbekannte
-Apps installieren*) und schalten Sie den Schalter bei „Eigene Dateien“ wieder aus.
-
-> **Ab 2027:** Google führt weltweit eine
-> [Prüfung der Entwickler](https://developer.android.com/developer-verification) ein. Apps wie
-> diese verlangen dann möglicherweise eine zusätzliche Freigabe auf dem Handy, nach
-> Presseberichten mit Neustart und einem Tag Wartezeit. Folgen Sie in diesem Fall den Hinweisen auf
-> Ihrem Handy.
 
 ## Funkgerät anschließen
 
@@ -420,6 +397,31 @@ Dann oben auf **„Verbinden“**.
 
 <img src="docs/img/start-05-verbinden.png" width="320">
 
+## Was die App kann
+
+| Funktion | So sieht es aus |
+|---|---|
+| **Postfach:** Mail schreiben, senden, abholen. Anhänge bis 50 kB. | <img src="docs/img/bedienung-01-postfach.png" width="160"> |
+| **Chat 1:1:** schreiben und Dateien bis 50 kB senden und empfangen. | <img src="docs/img/bedienung-06-chat.png" width="160"> |
+| **Rundruf:** Nachricht an alle, die zuhören. | <img src="docs/img/bedienung-07-rundruf.png" width="160"> |
+| **MHeard:** Liste der Stationen, die Ihr Handy selbst gehört hat. | <img src="docs/img/bedienung-08-mheard.png" width="160"> |
+| **Monitor:** alles, was gesendet und empfangen wird. | <img src="docs/img/bedienung-09-monitor.png" width="160"> |
+
+Außerdem:
+
+- **Bake:** Die App meldet sich alle 15 Minuten mit Ihrem Rufzeichen und dem Zusatz „QRV mobil“
+  (abschaltbar).
+- **Ausweichstation:** Antwortet Ihr Mail-Forwarder nicht, gibt die App die Mail an die zuletzt
+  gehörte andere gnos-Station, die sie weiterleitet.
+- **Abgebrochene Mails** werden beim nächsten Versuch fortgesetzt, und fehlgeschlagene können Sie
+  mit „Erneut senden“ noch einmal schicken.
+- **Benachrichtigungen** bei neuer Post, absichtlich ohne Ton (ein Ton könnte das Funkgerät auf
+  Sendung schalten).
+- **Digipeater-Wege** mit bis zu zwei Digipeatern.
+
+**Was die App nicht kann:** keine Bilder-Pinnwand, keine BBS-Verwaltung, kein MeshCom, keine
+Kurzwelle über Mercury. Dafür gibt es das vollständige [gnos am PC](https://github.com/DL4QB/gnos-ng).
+
 ## Updates installieren
 
 Laden Sie die neue Version über **denselben Link** und installieren Sie sie einfach **über die alte**.
@@ -432,7 +434,7 @@ Wer automatisch nach neuen Versionen suchen möchte, kann die kostenlose App
 ## Hilfe, wenn etwas nicht klappt
 
 **Die Datei lässt sich nicht installieren.**
-Haben Sie den Schalter aus Schritt 4 eingeschaltet? Ist der Download vollständig? Hat Ihr Handy
+Haben Sie in [Schritt 5](#5-lange-liste-bei-chrome-einschalten) den Schalter bei **Chrome** eingeschaltet? Ist der Download vollständig? Hat Ihr Handy
 mindestens Android 8? Laden Sie die Datei sonst noch einmal.
 
 **Es kommt eine Warnung. Ist das gefährlich?**
