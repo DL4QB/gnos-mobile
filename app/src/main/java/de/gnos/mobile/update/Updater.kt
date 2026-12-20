@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
-import android.content.pm.ResolveInfo
 import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -248,35 +247,34 @@ object Updater {
             return
         }
 
-        val intent = buildSystemInstallIntent(activity, apkFile)
-        if (intent == null) {
-            Log.w(USER_AGENT, "No system package installer resolved for APK install")
-            _state.update {
-                it.copy(
-                    installing = false,
-                    manualDownloadOffered = true,
-                    bannerError = "Android-Paketinstaller nicht gefunden. Öffnen Sie die Installationshilfe.",
-                )
+        val intents = buildSystemInstallIntents(activity, apkFile)
+        var lastError: Exception? = null
+        for (intent in intents) {
+            try {
+                activity.getSharedPreferences(INSTALL_PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt(KEY_PENDING_VERSION, targetVersion).commit()
+                systemInstallerLaunched = true
+                launchedTargetVersion = targetVersion
+                activity.startActivity(intent)
+                return
+            } catch (e: ActivityNotFoundException) {
+                lastError = e
+                systemInstallerLaunched = false
+                launchedTargetVersion = null
+                activity.getSharedPreferences(INSTALL_PREFS, Context.MODE_PRIVATE)
+                    .edit().remove(KEY_PENDING_VERSION).apply()
+            } catch (e: SecurityException) {
+                Log.w(USER_AGENT, "Permission error starting package installer", e)
+                failSystemLaunch(activity, "Android hat die Installation nicht erlaubt.")
+                return
+            } catch (e: Exception) {
+                Log.w(USER_AGENT, "Unexpected error starting package installer", e)
+                failSystemLaunch(activity, "Installation konnte nicht gestartet werden.")
+                return
             }
-            return
         }
-
-        try {
-            activity.getSharedPreferences(INSTALL_PREFS, Context.MODE_PRIVATE)
-                .edit().putInt(KEY_PENDING_VERSION, targetVersion).commit()
-            systemInstallerLaunched = true
-            launchedTargetVersion = targetVersion
-            activity.startActivity(intent)
-        } catch (e: ActivityNotFoundException) {
-            Log.w(USER_AGENT, "Could not start package installer", e)
-            failSystemLaunch(activity, "Android-Installationsdialog konnte nicht geöffnet werden.")
-        } catch (e: SecurityException) {
-            Log.w(USER_AGENT, "Permission error starting package installer", e)
-            failSystemLaunch(activity, "Android hat die Installation nicht erlaubt.")
-        } catch (e: Exception) {
-            Log.w(USER_AGENT, "Unexpected error starting package installer", e)
-            failSystemLaunch(activity, "Installation konnte nicht gestartet werden.")
-        }
+        Log.w(USER_AGENT, "No system package installer available", lastError)
+        failSystemLaunch(activity, "Android-Paketinstaller nicht gefunden. Öffnen Sie die Installationshilfe.")
     }
 
     private fun failSystemLaunch(context: Context, message: String) {
@@ -339,57 +337,30 @@ object Updater {
      * Entfernt eine zwischengespeicherte Update-APK (z. B. nach erfolgreichem Update).
      */
     fun cleanupCachedApk(context: Context) {
-        runCatching {
+        try {
             val file = updateApkFile(context)
             if (file.exists()) {
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                 context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 file.delete()
             }
+        } catch (_: Exception) {
+            // Aufraeumen darf den Ablauf nicht abbrechen
         }
     }
 
-    private fun buildSystemInstallIntent(context: Context, apkFile: File): Intent? {
+    private fun buildSystemInstallIntents(context: Context, apkFile: File): List<Intent> {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-        val pm = context.packageManager
-
-        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+        fun viewFor(pkg: String?): Intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, APK_MIME_TYPE)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (pkg != null) setPackage(pkg)
         }
-        val viewHandlers = querySystemActivitiesCompat(pm, viewIntent)
-        val preferredView = pickPackageInstaller(viewHandlers)
-        if (preferredView != null) {
-            viewIntent.setClassName(preferredView.activityInfo.packageName, preferredView.activityInfo.name)
-            return viewIntent
-        }
-
-        @Suppress("DEPRECATION")
-        val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-            setDataAndType(uri, APK_MIME_TYPE)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        val installHandlers = querySystemActivitiesCompat(pm, installIntent)
-        val preferredInstall = pickPackageInstaller(installHandlers) ?: return null
-        installIntent.setClassName(preferredInstall.activityInfo.packageName, preferredInstall.activityInfo.name)
-        return installIntent
-    }
-
-    private fun pickPackageInstaller(handlers: List<ResolveInfo>): ResolveInfo? {
-        if (handlers.isEmpty()) return null
-        return handlers.firstOrNull {
-            it.activityInfo.packageName.contains("packageinstaller", ignoreCase = true)
-        } ?: handlers.first()
-    }
-
-    private fun querySystemActivitiesCompat(pm: PackageManager, intent: Intent): List<ResolveInfo> {
-        val flags = PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(flags.toLong()))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.queryIntentActivities(intent, flags)
-        }
+        return listOf(
+            viewFor("com.google.android.packageinstaller"),
+            viewFor("com.android.packageinstaller"),
+            viewFor(null),
+        )
     }
 
     @Synchronized

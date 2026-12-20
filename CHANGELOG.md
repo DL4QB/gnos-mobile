@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.1.6
+
+- Start des System-Paketinstallers vereinfacht (ohne `<queries>`, `queryIntentActivities` und
+  veraltetes `ACTION_INSTALL_PACKAGE`), damit Play Protect die App sauber bewertet
+
 ## 1.1.5
 
 - In-App-Update startet direkt den Android-System-Paketinstaller statt einer eigenen
