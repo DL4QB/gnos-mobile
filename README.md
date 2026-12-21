@@ -155,7 +155,8 @@ Weiter geht es mit [Funkgerät anschließen](#funkgerät-anschließen) und
 | **Rufzeichen mit SSID** | Ihr Rufzeichen plus eine Zahl, z. B. `DL0XYZ-5`. So lassen sich mehrere Geräte unterscheiden. |
 | **Forwarder** | Die Station, die Ihre Mail annimmt und weiterleitet. Voreingestellt ist `DL4QB-2`. |
 | **HAMNET** | Das Datennetz der Funkamateure. Für die App **nicht nötig**. |
-| **Convers** | Konferenz-Kanal über eine bestehende Funkverbindung (wie ein Gruppenchat). |
+| **Convers** | Konferenz-Kanal; die App verbindet sich über `DL4QB-2` direkt zum Convers-Raum und Kanal 262. |
+| **Media** | Bilder-Pinnwand: auf Funk die letzten 2 Bilder, per HAMNET alle – nur auf Knopfdruck. |
 | **Nachholen** | Rundrufe der letzten 24 Stunden von der Server-Mailbox abholen. |
 
 ## Funkgerät anschließen
@@ -259,6 +260,8 @@ Bei einer direkten Verbindung lassen Sie **„Weg zum Forwarder“** leer. Wenn 
 über Digipeater erreichen, tragen Sie hier deren Rufzeichen in der Reihenfolge des Funkwegs ein.
 Erlaubt sind bis zu zwei Rufzeichen, getrennt durch ein Komma oder Leerzeichen, zum Beispiel
 `DL1ABC-1, DL2XYZ-2`. Verwenden Sie die Rufzeichen für Ihren tatsächlichen Funkweg.
+Der Digipeater-Weg für den **1:1-Chat** (Vorgabe `DL4QB-2`) wird separat im Chat-Bereich gesetzt
+und kann dort jederzeit überschrieben werden.
 
 <img src="docs/img/setup-03-forwarder-steht-schon.png" width="320">
 
@@ -336,7 +339,9 @@ Etwas ändern? Oben rechts auf das **Zahnrad** tippen.
 ## Bedienung
 
 Die Bilder zeigen oben „HAMNET“. Mit Funkgerät steht dort zum Beispiel „IC-7100“, sonst ist alles
-gleich. Die Rufzeichen in den Bildern sind Beispiele.
+gleich. Die Rufzeichen in den Bildern sind Beispiele. Einige Bilder zeigen die Oberfläche älterer
+Versionen; die neueren Schaltflächen und Bereiche (z. B. **Gesendet**, **Convers**, **Media**,
+Verbindungsliste mit farblicher Hervorhebung) sind im Text beschrieben.
 
 ### Monitor
 
@@ -495,7 +500,8 @@ Sobald ein Funkgerät angekreuzt ist, sind die HAMNET-Felder gar nicht zu sehen.
 
 **Oder umgekehrt:** Sie benutzen die App **nur mit HAMNET**, ganz ohne Funkgerät und Kabel. Das
 Handy braucht dafür eine Verbindung ins HAMNET (über WLAN oder HAMNET-VPN). Die App nutzt immer nur
-**eines**: Funk **oder** HAMNET.
+**eines**: Funk **oder** HAMNET. Ist die App per HAMNET verbunden, dürfen im Bereich **Media**
+mit **„Alle abholen“** alle Bilder der Media-Pinnwand geholt werden (auf Funk nur die letzten 2).
 
 So richten Sie HAMNET ein (Zahnrad oben rechts):
 
