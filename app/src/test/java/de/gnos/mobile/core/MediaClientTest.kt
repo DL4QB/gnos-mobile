@@ -23,7 +23,7 @@ class MediaClientTest {
             "has_body" to true,
         )
 
-    private fun feedIncomingBundle(client: MediaClient, sent: MutableList<String>, key: String, payload: ByteArray) {
+    private fun feedIncomingBundle(client: MediaClient, sent: MutableList<String>, key: String, payload: ByteArray): MediaClient.Result? {
         val sha = Imgsync.sha256Hex(payload)
         client.onLine("BUNDLE $key ${payload.size} $sha")
         assertTrue(sent.last().startsWith("GNOS/1 IMGSYNC RESUME $key "))
@@ -33,7 +33,7 @@ class MediaClientTest {
             client.onLine("CHUNK $key $pos ${Imgsync.b64UrlEncode(payload.copyOfRange(pos, end))}")
             pos = end
         }
-        client.onLine("BEND $key")
+        return client.onLine("BEND $key")
     }
 
     private fun serveImage(client: MediaClient, sent: MutableList<String>, id: String, body: ByteArray): MediaClient.Result? {
@@ -179,5 +179,26 @@ class MediaClientTest {
         val res = c2.onLine("BEND img:$id")
         assertNotNull(res)
         assertFalse(res!!.ok)
+    }
+
+    @Test
+    fun tombstonesAreReportedAndDeletedImagesAreNotFetched() {
+        val gone = ByteArray(50) { 7 }
+        val goneId = Imgsync.imageId(gone)
+        val listPayload = Imgsync.packJson(
+            mapOf(
+                "headers" to listOf(header(goneId, "DL2AAA", 1000.0, "Geloescht", gone.size)),
+                "tombstones" to listOf(mapOf("id" to goneId, "deleted_at" to 1001.0)),
+            ),
+        )
+        val sent = mutableListOf<String>()
+        val client = MediaClient(null, 2, emptySet(), "DL1ABC-1", 1000.0) { sent.add(it) }
+        client.start()
+        val result = feedIncomingBundle(client, sent, "list", listPayload) ?: client.takeResult()
+        assertNotNull(result)
+        assertTrue(result!!.ok)
+        assertTrue(result.items.isEmpty())
+        assertEquals(setOf(goneId), result.deletedIds)
+        assertTrue(sent.none { it.startsWith("GNOS/1 IMGSYNC GET ") })
     }
 }

@@ -1022,18 +1022,31 @@ class RealCore(
         if (result.ok) {
             val active = openSettings ?: _settings.value
             val keepMax = if (active.interfaceType == InterfaceType.HAMNET) Store.MAX_MEDIA else 2
+            val previous = _media.value.items
+            val removed = previous.count { it.info.id in result.deletedIds }
             val merged = LinkedHashMap<String, MediaImage>()
             for (item in result.items) {
-                merged[item.info.id] = MediaImage(item.info, item.data)
+                if (item.info.id !in result.deletedIds) {
+                    merged[item.info.id] = MediaImage(item.info, item.data)
+                }
             }
-            for (item in _media.value.items) {
-                if (item.info.id !in merged) merged[item.info.id] = item
+            for (item in previous) {
+                if (item.info.id !in result.deletedIds && item.info.id !in merged) {
+                    merged[item.info.id] = item
+                }
             }
             val list = merged.values.sortedByDescending { it.info.timeMs }.take(keepMax)
-            if (list.isNotEmpty() || _media.value.items.isNotEmpty()) {
+            if (list.isNotEmpty() || previous.isNotEmpty()) {
                 store.saveMedia(list)
             }
-            _media.value = MediaUiState(items = list, busy = false, status = result.message)
+            val added = result.items.count { it.info.id !in result.deletedIds }
+            val status = when {
+                added > 0 && removed > 0 -> "$added Bild(er) abgeholt, $removed gelöscht."
+                added > 0 -> result.message
+                removed > 0 -> "$removed gelöschte(s) Bild(er) entfernt."
+                else -> result.message
+            }
+            _media.value = MediaUiState(items = list, busy = false, status = status)
         } else {
             _media.update { it.copy(busy = false, status = "Media fehlgeschlagen: ${result.message}") }
         }

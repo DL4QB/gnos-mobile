@@ -1,5 +1,16 @@
 # Aenderungen
 
+## 1.3.4
+
+- Neue Mail: Empfaengerfeld ist leer (kein vorbelegtes `DL4QB-2`); als grauer Hinweis steht nur
+  das Grundrufzeichen ohne SSID
+
+## 1.3.3
+
+- **Media:** Auf CSL/Server geloeschte Bilder werden beim naechsten "Abholen"/"Alle abholen"
+  auch auf dem Handy entfernt (Tombstones der IMGSYNC-Liste)
+- **Kopfbereich:** gnos-ng-Logo und Schriftzug deutlich groesser und praesenter
+
 ## 1.3.2
 
 - **Media auf Funk:** "Abholen" holt die letzten 2 Bilder statt nur eines (nur auf Knopfdruck,

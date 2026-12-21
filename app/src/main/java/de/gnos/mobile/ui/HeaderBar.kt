@@ -65,18 +65,19 @@ fun HeaderBar(
                 Image(
                     painter = painterResource(id = R.drawable.ic_gnos_ng_logo),
                     contentDescription = "gnos-ng Logo",
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(36.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = "gnos-ng",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
                     text = "  mobile",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

@@ -133,6 +133,7 @@ fun MailboxScreen(
             hasCallsign = settings.callsign.isNotBlank(),
             isRadio = settings.interfaceType.isRadio(),
             to = draftTo,
+            recipientPlaceholder = settings.forwarder.substringBefore('-'),
             subject = draftSubject,
             body = draftBody,
             attachment = draftAttachment,
@@ -200,9 +201,6 @@ fun MailboxScreen(
             Button(
                 onClick = {
                     if (replying) resetDraft()
-                    if (draftTo.isBlank()) {
-                        draftTo = settings.forwarder
-                    }
                     composing = true
                 },
                 enabled = settings.callsign.isNotBlank(),
@@ -517,6 +515,7 @@ private fun MailComposeView(
     hasCallsign: Boolean,
     isRadio: Boolean,
     to: String,
+    recipientPlaceholder: String,
     subject: String,
     body: String,
     attachment: Attachment?,
@@ -622,6 +621,11 @@ private fun MailComposeView(
             value = to,
             onValueChange = { onToChange(it.uppercase()) },
             label = { Text("An") },
+            placeholder = {
+                if (recipientPlaceholder.isNotBlank()) {
+                    Text(recipientPlaceholder, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f))
+                }
+            },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )

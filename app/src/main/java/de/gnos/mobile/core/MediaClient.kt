@@ -25,6 +25,7 @@ internal class MediaClient(
         val ok: Boolean,
         val items: List<Item>,
         val message: String,
+        val deletedIds: Set<String> = emptySet(),
     )
 
     private enum class Phase {
@@ -45,6 +46,7 @@ internal class MediaClient(
     private var outgoing: Outgoing? = null
     private var pendingHeaders: ArrayDeque<Imgsync.Header> = ArrayDeque()
     private var waitingHeader: Imgsync.Header? = null
+    private var tombstones: Set<String> = emptySet()
     private val fetched = ArrayList<Item>()
     private var lastResult: Result? = null
 
@@ -202,17 +204,23 @@ internal class MediaClient(
         } catch (e: Exception) {
             return fail("Bildliste unlesbar: ${e.message ?: "Fehler"}")
         }
+        tombstones = try {
+            Imgsync.parseTombstoneIds(payload)
+        } catch (_: Exception) {
+            emptySet()
+        }
         val images = headers.filter { it.hasBody && it.mime.startsWith("image/") && it.size > 0 }
             .sortedByDescending { it.created }
         val limited = if (fetchMax != null) images.take(fetchMax) else images
-        val todo = limited.filter { it.id !in existingIds }
+        val todo = limited.filter { it.id !in existingIds && it.id !in tombstones }
         if (todo.isEmpty()) {
             phase = Phase.DONE
-            return Result(
-                true,
-                emptyList(),
-                if (images.isEmpty()) "Kein Bild in Media vorhanden." else "Keine neuen Bilder.",
-            )
+            val msg = when {
+                tombstones.isNotEmpty() -> "Keine neuen Bilder."
+                images.isEmpty() -> "Kein Bild in Media vorhanden."
+                else -> "Keine neuen Bilder."
+            }
+            return Result(true, emptyList(), msg, tombstones)
         }
         pendingHeaders = ArrayDeque(todo)
         return requestNextOrFinish()
@@ -226,6 +234,7 @@ internal class MediaClient(
                 true,
                 fetched.toList(),
                 if (fetched.isEmpty()) "Keine neuen Bilder." else "${fetched.size} Bild(er) abgeholt.",
+                tombstones,
             )
         }
         waitingHeader = next

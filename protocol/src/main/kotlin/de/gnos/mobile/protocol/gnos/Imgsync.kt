@@ -156,6 +156,21 @@ object Imgsync {
         return out
     }
 
+
+    /** Liefert die IDs der Tombstones aus einer Listen-Antwort. */
+    @Suppress("UNCHECKED_CAST")
+    fun parseTombstoneIds(listPayload: ByteArray): Set<String> {
+        val obj = unpackJson(listPayload)
+        val raw = obj["tombstones"] as? List<Any?> ?: return emptySet()
+        val out = LinkedHashSet<String>()
+        for (item in raw) {
+            val map = item as? Map<String, Any?> ?: continue
+            val id = (map["id"] as? String)?.lowercase() ?: continue
+            if (ID_RE.matches(id)) out.add(id)
+        }
+        return out
+    }
+
     fun chooseLatestImage(headers: List<Header>): Header? =
         headers.filter { it.hasBody && it.mime.startsWith("image/") && it.size > 0 }
             .maxByOrNull { it.created }

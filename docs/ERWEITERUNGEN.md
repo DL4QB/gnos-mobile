@@ -136,7 +136,8 @@ und holt fehlende mit `GET <id>` (Bundle mit Pruefsumme). "Bild senden" komprimi
 hoechstens 6144 Byte WebP (640x480, adaptiv 480x360/320x240/..., Qualitaets-Binaersuche) und
 schiebt Header und Rumpf per `IMGSYNC BUNDLE push`/`img:<id>`. Lokal liegen die Bilder in
 `media/index.dat` + `media/<id>.bin` (auf Funk hoechstens die letzten 2, per HAMNET alle; keine
-Datenbank), keine automatische Uebertragung.
+Datenbank), keine automatische Uebertragung. Beim Abholen werden auch die Tombstones der
+Server-Liste ausgewertet und lokal geloeschte Bilder auf dem Handy entfernt.
 
 ## 12. Weitere Aenderungen 1.3.0
 - gnos-ng-Logo im Kopfbereich.

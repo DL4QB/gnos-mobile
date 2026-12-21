@@ -452,6 +452,9 @@ Der Hauptbereich **„Media“** zeigt Bilder aus der Media-Pinnwand der Server-
   letzten 2 Bilder erhalten (Dateiablage, keine Datenbank).
 - **Per HAMNET verbunden:** Der Knopf heißt **„Alle abholen“**; dann dürfen **alle** Bilder aus
   Media geholt werden (auch hier nur auf Knopfdruck, vorhandene werden übersprungen).
+- **Gelöschte Bilder:** Wurde ein Bild auf CSL/der Server-Mailbox gelöscht, entfernt der nächste
+  Druck auf „Abholen“/„Alle abholen“ es auch auf dem Handy (die Löschmarkierungen der Media-Liste
+  werden dabei mit ausgewertet).
 - **„Bild senden“** wählt ein Bild vom Handy, komprimiert es **lokal auf höchstens 6 KB** (WebP,
   max. 640×480, bei Bedarf kleiner) und überträgt es in die Media-Pinnwand. Eine optionale
   Beschriftung wird mitgesendet.
@@ -470,7 +473,9 @@ Jede Station, die Ihr Handy gehört hat. **(1)** Chat öffnen, **(2)** Mail schr
 1. Verbinden Sie die App (oben **„Verbinden“**), bis **„Verbunden“** erscheint. Beim Funkbetrieb muss
    das Funkgerät auf der Frequenz Ihres Forwarders stehen.
 2. Tippen Sie auf **„Postfach“** und dann auf **„Neue Mail“**.
-3. Bei **„An“** steht schon Ihr Forwarder (`DL4QB-2`). Für den ersten Versuch lassen Sie das so.
+3. Bei **„An“** tragen Sie das Rufzeichen der Gegenstelle ein, für den ersten Versuch Ihren
+   Forwarder (z. B. `DL4QB-2`). Das Feld ist leer; als grauer Hinweis steht dort nur das
+   Grundrufzeichen ohne SSID (z. B. `DL4QB`).
 4. Betreff: `test Meine erste Nachricht`
 5. Text: `Hallo, das ist mein erster Versuch. 73`
 6. Tippen Sie auf **„Senden“**.
