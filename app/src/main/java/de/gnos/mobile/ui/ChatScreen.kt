@@ -94,7 +94,7 @@ fun ChatScreen(
     var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Chat, 1 = Rundruf, 2 = Convers
     var selectedPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var newPeerInput by rememberSaveable { mutableStateOf("") }
-    var newPeerViaInput by rememberSaveable { mutableStateOf("DL4QB-2") }
+    var newPeerViaInput by rememberSaveable { mutableStateOf("") }
     var newPeerError by rememberSaveable { mutableStateOf<String?>(null) }
     var chatInput by rememberSaveable { mutableStateOf("") }
     var broadcastInput by rememberSaveable { mutableStateOf("") }
@@ -246,7 +246,7 @@ fun ChatScreen(
                     newPeerError = null
                 },
                 label = { Text("Digipeater-Weg (optional, max. 2)") },
-                placeholder = { Text("z. B. DB0AAA, DB0BBB-1") },
+                placeholder = { Text("DL4QB-2") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

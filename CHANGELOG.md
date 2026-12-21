@@ -1,5 +1,14 @@
 # Aenderungen
 
+## 1.3.6
+
+- Update wieder ueber Browser-Download und System-Paketinstallation: Selbst-Installer-Rechte
+  (`REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`) entfernt, damit Google Play
+  Protect die App nicht mehr als schaedliche App einstuft; alte APK-Dateien werden weiterhin
+  vorher aufgeraeumt
+- 1:1-Chat: kein fest vorbelegter Digipeater-Weg mehr (`DL4QB-2` nur noch als grauer Hinweis);
+  der Nutzer kann ihn bei Bedarf selbst eintragen
+
 ## 1.3.5
 
 - Icom IC-9700 als Funkgeraet ergaenzt: CI-V-Adresse A2, 19200 Bd, CP210x CAT-Port A,

@@ -71,7 +71,6 @@ private const val BROADCAST_SYNC_HELLO_TIMEOUT_MS = 30_000L
 private const val BROADCAST_SYNC_ANSWER_TIMEOUT_MS = 300_000L
 private const val BROADCAST_SYNC_CLOSE_DELAY_MS = 1_500L
 private const val CONVERS_INVITE_TIMEOUT_MS = 60_000L
-private const val DEFAULT_CHAT_PATH = "DL4QB-2"
 private const val CONVERS_ROOM_CALL_SUFFIX = "-11"
 private const val CONVERS_ROOM_CHANNEL = "262"
 private const val MEDIA_HELLO_TIMEOUT_MS = 30_000L
@@ -326,26 +325,16 @@ class RealCore(
         scope.launch {
             val name = normalize(peer) ?: return@launch
             val parsedVia = if (via.isBlank()) {
-                val override = peerPaths[name]
-                val default = defaultChatVia()
-                if (name == normalize(_settings.value.forwarder)) {
-                    peerPaths.remove(name)
-                    null
-                } else if (override != null) {
-                    override
-                } else if (default.isNotEmpty()) {
-                    peerPaths[name] = default
-                    default
-                } else {
-                    null
-                }
+                // Kein fest vorbelegter Weg: nur ein vom Nutzer gesetzter Weg wird verwendet.
+                peerPaths.remove(name)
+                null
             } else {
                 parsePath(via) ?: run {
                     addMessage(name, false, "*** Ungültiger Digipeater-Weg: $via")
                     return@launch
                 }
             }
-            if (parsedVia != null && via.isNotBlank()) {
+            if (parsedVia != null) {
                 peerPaths[name] = parsedVia
             }
             openedPeers[name] = System.currentTimeMillis()
@@ -1297,7 +1286,7 @@ class RealCore(
         val via = viaOverride ?: peerPaths[peer] ?: if (peer == normalize(_settings.value.forwarder)) {
             forwarderVia()
         } else {
-            defaultChatVia()
+            emptyList()
         }
         val conn = try {
             current.connect(parseCall(peer), own, via, connectRetry = connectRetry)
@@ -2595,11 +2584,6 @@ class RealCore(
 
     private fun forwarderVia(): List<Address> = parsePath(_settings.value.forwarderPath) ?: emptyList()
 
-    private fun defaultChatVia(): List<Address> {
-        val active = openSettings ?: _settings.value
-        if (!active.interfaceType.isRadio()) return emptyList()
-        return parsePath(DEFAULT_CHAT_PATH) ?: emptyList()
-    }
 
     private fun parsePath(raw: String): List<Address>? {
         val tokens = raw.split(',', ' ', '\t', '\r', '\n')

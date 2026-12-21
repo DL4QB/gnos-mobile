@@ -20,7 +20,7 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 | | |
 |---|---|
 | **Postfach** | Mails schreiben, senden, abholen – mit Anhängen bis 50 kB. Gesendete Mails im eigenen Ordner. |
-| **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Der Funkweg `DL4QB-2` ist schon vorbereitet und lässt sich ändern. |
+| **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Einen Digipeater-Weg (z. B. `DL4QB-2`) kann man bei Bedarf eintragen. |
 | **Rundruf** | Eine Nachricht an alle, die zuhören. Verpasste Rundrufe holt die App auf Wunsch von der Server-Mailbox nach. |
 | **Convers** | Der Konferenz-Kanal: ein Tipp, und die App verbindet sich über `DL4QB-2` direkt in Kanal 262. |
 | **Media** | Bilder anschauen und senden: auf Funk die letzten 2 Bilder, per HAMNET alle – immer nur auf Knopfdruck. |
@@ -28,7 +28,7 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 
 Dazu: **Bake** automatisch alle 15 Minuten, **Benachrichtigungen** für Post, Chat und Rundruf,
 **Ausweichstation** bei nicht erreichbarem Forwarder, **fortsetzbare Mails** und ein
-**In-App-Update** ohne Browser.
+**Update-Hinweis** mit sicherem Download über den Browser.
 
 ## Was Sie brauchen
 
@@ -268,8 +268,9 @@ Eine Mail schreiben:
 ### Chat (1:1)
 
 Im Bereich **Chat** oben **„Chat“** wählen, das Rufzeichen der Gegenstelle eintragen und
-**„Öffnen“** tippen. Das Feld **Digipeater-Weg** ist mit **`DL4QB-2`** vorbelegt und wird auf Funk
-genutzt; Sie können es jederzeit durch ein anderes Rufzeichen ersetzen.
+**„Öffnen“** tippen. Das Feld **Digipeater-Weg** ist leer; **`DL4QB-2`** steht nur als grauer
+Hinweis darin. Nur wenn Sie einen Digipeater-Weg brauchen, tippen Sie ihn dort ein (z. B.
+`DL4QB-2` oder zwei Rufzeichen mit Komma).
 
 Darunter zeigen die **Verbindungen** alle bisherigen Gegenstellen. **Laufende Verbindungen sind
 farblich hervorgehoben** und mit ● markiert, getrennte bleiben sichtbar.
@@ -277,8 +278,8 @@ farblich hervorgehoben** und mit ● markiert, getrennte bleiben sichtbar.
 <img src="docs/img/bedienung-06-chat.png" width="320">
 
 Im Chat können Sie schreiben, **Dateien** bis 50 kB senden und empfangen sowie die Verbindung
-trennen. Ein Tipp auf **Chat** bei einer Station in **MHeard** verbindet sofort – auf Funk über
-`DL4QB-2`.
+trennen. Ein Tipp auf **Chat** bei einer Station in **MHeard** verbindet sofort (ohne festen
+Digipeater-Weg).
 
 ### Rundruf
 
@@ -372,20 +373,27 @@ Funk nur die letzten 2).
 
 ## Updates installieren
 
-Die App sucht selbst nach neuen Versionen; oben erscheint dann ein Hinweis. **Ein Browser ist
-nicht nötig:**
+Die App sucht selbst nach neuen Versionen; oben erscheint dann ein Hinweis.
 
-1. **„Aktualisieren“** antippen. Ist eine Funkverbindung aktiv, wird sie vorher getrennt.
-2. **Einmalig freigeben:**
-   - **„Unbekannte Apps installieren“:** im Hinweis auf **„Erlauben“** tippen, bei **gnos mobile**
-     einschalten, mit **Zurück** in die App.
-   - **„Alle Dateien lesen und schreiben“** (ab Android 11): auf **„Erlauben“** tippen, für
-     **gnos mobile** einschalten, zurück. Damit werden alte gnos-APK-Dateien aufgeräumt.
-3. **„Android installiert …“** abwarten – das kann bis zu einer Minute dauern. Die App danach
-   einfach wieder öffnen; Einstellungen und Nachrichten bleiben erhalten.
+1. **„Aktualisieren“** antippen. Ist eine Funkverbindung aktiv, wird sie vorher getrennt; alte
+   gnos-APK-Dateien werden aufgeräumt. Dafür fragt Android ab Version 11 **einmalig** nach
+   **„Alle Dateien lesen und schreiben“** – auf **„Erlauben“** tippen und für **gnos mobile**
+   einschalten.
+2. Der offizielle Download öffnet sich **im Browser**. Tippen Sie auf **„Trotzdem herunterladen“**
+   (Chrome-Hinweis bei Apps außerhalb des Play Store).
+3. Öffnen Sie die heruntergeladene Datei (`gnos-mobile-<Version>.apk`) über die
+   Download-Benachrichtigung oder **Chrome → drei Punkte → Downloads**. Wählen Sie
+   **„Paketinstallation“** (falls gefragt) und **„Aktualisieren“**.
+   - Falls Android **„Unbekannte Apps installieren“** für **Chrome** verlangt: einmal erlauben
+     (Einstellungen → Apps → drei Punkte → Spezieller Zugriff).
+   - **Google Play Protect** prüft die unbekannte App; tippen Sie bei Bedarf auf **„App scannen“**
+     und danach auf **„Installieren“**. Die Wartezeit kann bis zu einer Minute dauern.
+4. Die App danach wieder öffnen; Einstellungen und Nachrichten bleiben erhalten.
 
-Klappt etwas nicht, zeigt die App **„Browser“** als Rückfall: Dann die APK im Browser laden, in
-Chrome antippen, **Paketinstallation** wählen und **Aktualisieren** bestätigen.
+> **Warum nicht direkt in der App installieren?** Apps, die andere Apps selbst installieren
+> dürfen, stufen Googles Play-Protect-Scanner leicht als „schädliche App“ ein. Deshalb läuft die
+> Installation sauber über den Browser und die Android-Paketinstallation; so bleibt gnos mobile für
+> Play Protect unauffällig.
 
 > **Ältere Versionen bis 1.1.14** öffnen beim Aktualisieren noch den Browser – dann einfach wie
 > oben im Rückfall beschrieben vorgehen. **Version 1.0.0:** Die neue APK einmal wie bei der ersten
@@ -397,12 +405,12 @@ suchen“ ausschalten. Mit **„Nach neuer Version suchen“** prüfen Sie dann 
 
 ## Hilfe, wenn etwas nicht klappt
 
-**Die Datei lässt sich nicht installieren.** Beim Update die Freigaben aus
-[Schritt 2](#updates-installieren) erteilt? Beim Browser-Weg den Schalter bei Chrome gesetzt? Ist
-die Datei vollständig geladen? Hat das Handy Android 8 oder neuer?
+**Die Datei lässt sich nicht installieren.** Ist der Schalter bei **Chrome** unter „Unbekannte Apps
+installieren“ eingeschaltet? Ist die Datei vollständig geladen? Hat das Handy Android 8 oder neuer?
+Laden Sie die Datei sonst noch einmal.
 
-**Das Update scheint zu hängen.** „Android installiert …“ kann bis zu einer Minute dauern – bitte
-warten und die App nicht schließen.
+**Das Update scheint zu hängen.** Die Play-Protect-Prüfung kann bis zu einer Minute dauern –
+bitte warten und den Dialog nicht schließen.
 
 **Es kommt eine Warnung. Ist das gefährlich?** Die Warnung kommt bei allen Apps außerhalb des Play
 Store. Laden Sie gnos mobile nur von dieser Seite.

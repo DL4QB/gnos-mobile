@@ -210,7 +210,7 @@ fun GnosApp(
                             2 -> MHeardScreen(
                                 entries = mheard,
                                 onOpenChat = { peer ->
-                                    // Chat aus MHeard sofort verbinden (Weg standardmaessig DL4QB-2)
+                                    // Chat aus MHeard sofort verbinden (ohne festen Digipeater-Weg)
                                     core.openChat(peer, "")
                                     pendingChatPeer = peer
                                     mainTab = 1

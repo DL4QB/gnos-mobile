@@ -1268,7 +1268,7 @@ class RealCoreTest {
     }
 
     @Test
-    fun defaultChatPathUsesDl4qb2OnRadioAndCanBeOverridden() = runBlocking {
+    fun chatWithoutViaHasNoDigipeaterUntilUserEntersOne() = runBlocking {
         val link = FakeRadioLink()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
         val core = RealCore(
@@ -1294,7 +1294,7 @@ class RealCoreTest {
         core.sendChat("DL2XYZ", "Hallo")
         awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL2XYZ") } }
         val sabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL2XYZ") }
-        assertEquals(listOf(parseCall("DL4QB-2")), sabm.digis)
+        assertEquals(emptyList<de.gnos.mobile.protocol.Address>(), sabm.digis)
 
         core.openChat("DL3AAA", "DB0CCC")
         awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL3AAA") } }
