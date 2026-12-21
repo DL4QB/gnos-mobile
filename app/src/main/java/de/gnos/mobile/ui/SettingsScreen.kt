@@ -85,6 +85,7 @@ fun SettingsScreen(
     var interfaceName by rememberSaveable { mutableStateOf(currentSettings.interfaceType.name) }
     var txAllowed by rememberSaveable { mutableStateOf(currentSettings.txAllowed) }
     var notifyBroadcasts by rememberSaveable { mutableStateOf(currentSettings.notifyBroadcasts) }
+    var notifySounds by rememberSaveable { mutableStateOf(currentSettings.notifySounds) }
     var updateCheck by rememberSaveable { mutableStateOf(currentSettings.updateCheck) }
     val updateState by Updater.state.collectAsState()
     var rxLevelPercent by rememberSaveable { mutableIntStateOf(currentSettings.rxLevelPercent) }
@@ -268,13 +269,36 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Benachrichtigungen (Post, Chat, Rundruf)",
+                text = "Benachrichtigungen (Post, Chat, Rundruf, Convers)",
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
             )
             Switch(
                 checked = notifyBroadcasts,
                 onCheckedChange = { notifyBroadcasts = it },
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Töne bei neuen Nachrichten",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = "Dezent und je Nachrichtenart verschieden (Chat, Rundruf, Convers, Post)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = notifySounds && notifyBroadcasts,
+                onCheckedChange = { notifySounds = it },
+                enabled = notifyBroadcasts,
             )
         }
 
@@ -557,6 +581,7 @@ fun SettingsScreen(
                             interfaceType = selectedInterface,
                             txAllowed = txAllowed,
                             notifyBroadcasts = notifyBroadcasts,
+                            notifySounds = notifySounds,
                             beaconEnabled = true,
                             updateCheck = updateCheck,
                             rxLevelPercent = rxLevelPercent.coerceIn(1, 200),

@@ -1,5 +1,23 @@
 # Aenderungen
 
+## 1.3.21
+
+- Hinweistoene laufen ueber die Medienlautstaerke statt ueber die
+  Benachrichtigungslautstaerke; damit sind sie auch bei "Nicht stoeren" oder
+  stummgeschaltetem Benachrichtigungs-Stream hoerbar
+- Bei erkanntem USB-Audio bleiben die Toene weiterhin auf dem Telefonlautsprecher
+
+## 1.3.20
+
+- Convers: Bei offener Tastatur bleiben Eingabefeld und geschriebener Text sichtbar
+  (die Umschalter Chat/Rundruf/Convers werden wie die Hauptumschalter ausgeblendet,
+  damit das Eingabefeld nicht zusammengedrueckt wird)
+- Dezente, gut wahrnehmbare Hinweistoene bei neuen Nachrichten: unterschiedliche
+  Tonfolgen fuer Chat, Rundruf, Convers und Post; sie spielen auch bei geoeffneter App
+- Bei erkanntem USB-Audio (Digirig/Funkgeraet) werden die Toene auf den
+  Telefonlautsprecher umgeleitet; abschaltbar unter Einstellungen ->
+  **Toene bei neuen Nachrichten**
+
 ## 1.3.18
 
 - Rundruf und Convers: Nachrichten werden je Absender in eigener Farbe dargestellt

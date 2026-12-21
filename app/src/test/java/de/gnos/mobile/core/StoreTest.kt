@@ -26,6 +26,7 @@ class StoreTest {
             interfaceType = InterfaceType.IC7100,
             txAllowed = true,
             notifyBroadcasts = true,
+            notifySounds = false,
             beaconEnabled = false,
             rxLevelPercent = 145,
             txLevelPercent = 73,
@@ -384,5 +385,6 @@ class StoreTest {
         val loaded = Store(dir).loadSettings()
         assertTrue(loaded.txAllowed)
         assertTrue(loaded.notifyBroadcasts)
+        assertTrue(loaded.notifySounds)
     }
 }

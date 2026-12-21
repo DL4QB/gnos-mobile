@@ -112,14 +112,15 @@ class RadioService : Service() {
                 "Neue Post",
                 NotificationManager.IMPORTANCE_DEFAULT,
             )
-            channel.description = "Eingehende Mails, Chat-Nachrichten und Rundrufe (ohne Ton)"
-            // Strikte Vorgabe: kein Ton, da USB-Audio sonst den Sender tastet
+            channel.description = "Eingehende Mails, Chat-, Rundruf- und Convers-Nachrichten " +
+                "(Anzeige und Vibration; die Hinweistoene spielt die App)"
+            // Kanal bleibt ohne Systemton; die App spielt eigene, dezente Toene
             channel.setSound(null, null)
             channel.enableVibration(true)
             manager.createNotificationChannel(channel)
         }
 
-        /** Zeigt eine Benachrichtigung ohne Ton (nur Anzeige und Vibration). */
+        /** Zeigt eine Benachrichtigung ohne Systemton (Anzeige und Vibration; Ton spielt die App). */
         fun notifyPost(context: Context, title: String, text: String) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(

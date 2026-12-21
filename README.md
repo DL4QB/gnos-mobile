@@ -26,9 +26,9 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 | **Media** | Bilder anschauen und senden: auf Funk die letzten 2 Bilder, per HAMNET alle – immer nur auf Knopfdruck. |
 | **MHeard & Monitor** | Wer ist zu hören? Und was geht gerade über den Äther? |
 
-Dazu: **Bake** automatisch alle 15 Minuten, **Benachrichtigungen** für Post, Chat und Rundruf,
-**Ausweichstation** bei nicht erreichbarem Forwarder, **fortsetzbare Mails** und ein
-**In-App-Update** ohne Browser.
+Dazu: **Bake** automatisch alle 15 Minuten, **Benachrichtigungen und dezente Hinweistöne** für
+Post, Chat, Rundruf und Convers, **Ausweichstation** bei nicht erreichbarem Forwarder,
+**fortsetzbare Mails** und ein **In-App-Update** ohne Browser.
 
 ## Was Sie brauchen
 
@@ -213,6 +213,10 @@ Nach unten wischen und bei **„Schnittstelle“** Ihr Funkgerät antippen: **Di
   **Senden nur mit Amateurfunkgenehmigung!**
 - **Bake:** läuft automatisch alle 15 Minuten.
 - **Benachrichtigungen:** für Post, Chat, Convers und Rundruf – standardmäßig an.
+- **Töne bei neuen Nachrichten:** dezente, unterschiedliche Tonfolgen für Chat, Rundruf,
+  Convers und Post – standardmäßig an; sie laufen über die Medienlautstärke, damit sie auch
+  bei „Nicht stören“ hörbar sind, und bei angeschlossenem USB-Audio über den
+  Telefonlautsprecher.
 - **NF-Sendepegel / TX-Delay:** Vorgaben **50 %** und **600 ms** passen meist.
 - **CI-V/CAT:** bei Icom Baudrate (19200) und Adresse (88 IC-7100, 94 IC-7300, A4 IC-705,
   A2 IC-9700), bei Yaesu FT-991A **4800 Bd**.

@@ -145,6 +145,9 @@ fun ChatScreen(
     }
 
     val hasCallsign = settings.callsign.isNotBlank()
+    // Bei offener Tastatur wird der Platz knapp: Umschalter ausblenden, damit
+    // Eingabefeld und Text nicht abgeschnitten werden (wie die Hauptumschalter).
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     if (subTab == 0 && selectedPeer != null) {
         val peer = selectedPeer!!
@@ -179,31 +182,33 @@ fun ChatScreen(
             .fillMaxSize()
             .padding(12.dp),
     ) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = subTab == 0,
-                onClick = { subTab = 0 },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-            ) {
-                Text("Chat")
+        if (!keyboardOpen) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = subTab == 0,
+                    onClick = { subTab = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                ) {
+                    Text("Chat")
+                }
+                SegmentedButton(
+                    selected = subTab == 1,
+                    onClick = { subTab = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                ) {
+                    Text("Rundruf")
+                }
+                SegmentedButton(
+                    selected = subTab == 2,
+                    onClick = { subTab = 2 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                ) {
+                    Text(if (convers.pendingInvite != null || convers.active) "Convers●" else "Convers")
+                }
             }
-            SegmentedButton(
-                selected = subTab == 1,
-                onClick = { subTab = 1 },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-            ) {
-                Text("Rundruf")
-            }
-            SegmentedButton(
-                selected = subTab == 2,
-                onClick = { subTab = 2 },
-                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-            ) {
-                Text(if (convers.pendingInvite != null || convers.active) "Convers●" else "Convers")
-            }
-        }
 
-        Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp))
+        }
 
         if (subTab == 0) {
             Row(

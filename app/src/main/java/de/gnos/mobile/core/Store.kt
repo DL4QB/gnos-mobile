@@ -48,6 +48,7 @@ class Store(private val dir: File) {
             interfaceType = iface,
             txAllowed = map["txAllowed"]?.toBooleanStrictOrNull() ?: defaults.txAllowed,
             notifyBroadcasts = map["notifyBroadcasts"]?.toBooleanStrictOrNull() ?: defaults.notifyBroadcasts,
+            notifySounds = map["notifySounds"]?.toBooleanStrictOrNull() ?: defaults.notifySounds,
             beaconEnabled = map["beaconEnabled"]?.toBooleanStrictOrNull() ?: defaults.beaconEnabled,
             updateCheck = map["updateCheck"]?.toBooleanStrictOrNull() ?: defaults.updateCheck,
             rxLevelPercent = (map["rxLevelPercent"]?.toIntOrNull() ?: defaults.rxLevelPercent).coerceIn(1, 200),
@@ -69,6 +70,7 @@ class Store(private val dir: File) {
             appendLine("interfaceType=${escape(settings.interfaceType.name)}")
             appendLine("txAllowed=${settings.txAllowed}")
             appendLine("notifyBroadcasts=${settings.notifyBroadcasts}")
+            appendLine("notifySounds=${settings.notifySounds}")
             appendLine("beaconEnabled=${settings.beaconEnabled}")
             appendLine("updateCheck=${settings.updateCheck}")
             appendLine("rxLevelPercent=${settings.rxLevelPercent}")

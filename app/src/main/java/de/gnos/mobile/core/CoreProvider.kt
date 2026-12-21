@@ -39,6 +39,7 @@ object CoreProvider {
             override fun stop() = RadioService.stop(app)
         },
         notifier = { title, text -> RadioService.notifyPost(app, title, text) },
+        tone = { kind -> MessageTonePlayer.play(app, kind) },
         isForeground = { foreground },
     )
 

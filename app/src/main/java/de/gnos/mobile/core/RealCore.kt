@@ -125,6 +125,7 @@ class RealCore(
     private val scope: CoroutineScope =
         CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1)),
     private val notifier: PostNotifier = PostNotifier { _, _ -> },
+    private val tone: (MessageTone) -> Unit = {},
     private val isForeground: () -> Boolean = { false },
     private val beaconInitialDelayMs: Long = BEACON_INITIAL_DELAY_MS,
     private val beaconIntervalMs: Long = BEACON_INTERVAL_MS,
@@ -316,6 +317,7 @@ class RealCore(
                 forwarder = settings.forwarder,
                 forwarderPath = settings.forwarderPath,
                 notifyBroadcasts = settings.notifyBroadcasts,
+                notifySounds = settings.notifySounds,
                 beaconEnabled = settings.beaconEnabled,
             ) == settings
             if (!same) {
@@ -684,8 +686,11 @@ class RealCore(
         } else {
             "Keine neuen Rundrufe ($target)"
         }
-        if (added > 0 && _settings.value.notifyBroadcasts && !isForeground()) {
-            notifier.notify("Rundrufe nachgeholt", "$added neue Rundrufe von $target")
+        if (added > 0) {
+            playTone(MessageTone.BROADCAST)
+            if (_settings.value.notifyBroadcasts && !isForeground()) {
+                notifier.notify("Rundrufe nachgeholt", "$added neue Rundrufe von $target")
+            }
         }
         session.bcsyncTimeoutJob?.cancel()
         session.bcsyncTimeoutJob = null
@@ -794,7 +799,9 @@ class RealCore(
         if (trimmed.isEmpty()) return
         val privMatch = Regex("^\\*privat\\*\\s*(.+?)>\\s?(.*)$").find(trimmed)
         if (privMatch != null) {
-            addConversLine(ConversLineKind.PRIV, privMatch.groupValues[1], "*privat* ${privMatch.groupValues[1]}> ${privMatch.groupValues[2]}")
+            val privNick = privMatch.groupValues[1]
+            addConversLine(ConversLineKind.PRIV, privNick, "*privat* $privNick> ${privMatch.groupValues[2]}")
+            if (!isOwnCallsignBase(privNick)) playTone(MessageTone.CONVERS)
             return
         }
         if (trimmed.startsWith("***")) {
@@ -803,9 +810,11 @@ class RealCore(
         }
         val bracketed = Regex("^\\[([^\\]]+)\\]\\s+([^>]{1,25})>\\s?(.*)$").find(trimmed)
         if (bracketed != null) {
-            addConversLine(ConversLineKind.MSG, bracketed.groupValues[2], bracketed.groupValues[3])
+            val roomNick = bracketed.groupValues[2]
+            addConversLine(ConversLineKind.MSG, roomNick, bracketed.groupValues[3])
+            if (!isOwnCallsignBase(roomNick)) playTone(MessageTone.CONVERS)
             if (_settings.value.notifyBroadcasts && !isForeground()) {
-                notifier.notify("Convers ${bracketed.groupValues[1]}", "${bracketed.groupValues[2]}: ${bracketed.groupValues[3]}")
+                notifier.notify("Convers ${bracketed.groupValues[1]}", "$roomNick: ${bracketed.groupValues[3]}")
             }
             return
         }
@@ -814,6 +823,7 @@ class RealCore(
             val nick = msgMatch.groupValues[1].trim()
             val body = msgMatch.groupValues[2]
             addConversLine(ConversLineKind.MSG, nick, body)
+            if (!isOwnCallsignBase(nick)) playTone(MessageTone.CONVERS)
             if (_settings.value.notifyBroadcasts && !isForeground()) {
                 notifier.notify("Convers $conversChannel", "$nick: $body")
             }
@@ -1462,6 +1472,7 @@ class RealCore(
                         onConversRoomLine(session, text)
                     } else {
                         addMessage(peer, false, text)
+                        playTone(MessageTone.CHAT)
                         if (_settings.value.notifyBroadcasts && !isForeground()) {
                             notifier.notify("Chat von $peer", text)
                         }
@@ -1501,6 +1512,7 @@ class RealCore(
                         detail = "Empfangen",
                         storedName = storedName,
                     )
+                    playTone(MessageTone.CHAT)
                     if (!isForeground()) {
                         notifier.notify("Datei von ${session.peer}", "${file.filename} (${file.size} Byte)")
                     }
@@ -1967,6 +1979,7 @@ class RealCore(
         )
         saveMails(listOf(item) + _mails.value)
         setMailStatus("Neue Mail von ${mail.from}")
+        playTone(MessageTone.MAIL)
         if (_settings.value.notifyBroadcasts && !isForeground()) {
             notifier.notify("Neue Mail von ${mail.from}", mail.subject.ifBlank { "(kein Betreff)" })
         }
@@ -2100,6 +2113,7 @@ class RealCore(
             }
             if (!repeat) {
                 addBroadcast(BroadcastMessage(info.call, false, shown, now))
+                playTone(MessageTone.BROADCAST)
                 if (_settings.value.notifyBroadcasts && !isForeground()) {
                     notifier.notify("Rundruf von ${info.call}", shown)
                 }
@@ -2252,6 +2266,18 @@ class RealCore(
             roomMode = conversRoomMode,
             connecting = conversConnecting,
         )
+    }
+
+    /** Kurzer Hinweiston, sofern Benachrichtigungen und Toene eingeschaltet sind. */
+    private fun playTone(kind: MessageTone) {
+        if (!_settings.value.notifyBroadcasts || !_settings.value.notifySounds) return
+        tone(kind)
+    }
+
+    private fun isOwnCallsignBase(call: String): Boolean {
+        val own = _settings.value.callsign.trim().uppercase().substringBefore("-")
+        val other = call.trim().uppercase().substringBefore("-")
+        return own.isNotEmpty() && own == other
     }
 
     private fun setConversStatus(text: String) {
@@ -2486,6 +2512,7 @@ class RealCore(
                 pendingInviteSession = session
                 scheduleInviteTimeout(inv)
                 publishConvers("$nick lädt zu Convers $channel ein.")
+                playTone(MessageTone.CONVERS)
                 if (!isForeground()) notifier.notify("Convers-Einladung von $nick", "Kanal $channel")
             }
 
@@ -2536,6 +2563,7 @@ class RealCore(
                         pendingInviteSession = session
                         scheduleInviteTimeout(inv)
                         publishConvers("$nick möchte Convers $channel starten.")
+                        playTone(MessageTone.CONVERS)
                         if (!isForeground()) notifier.notify("Convers-Einladung von $nick", "Kanal $channel")
                     }
                     return
@@ -2557,6 +2585,7 @@ class RealCore(
                 val text = parts.drop(2).joinToString(" ")
                 if (conversMembers.add(nick)) publishConvers()
                 addConversLine(ConversLineKind.MSG, nick, text)
+                if (!isOwnCallsignBase(nick)) playTone(MessageTone.CONVERS)
                 if (_settings.value.notifyBroadcasts && !isForeground()) {
                     notifier.notify("Convers $channel", "$nick: $text")
                 }

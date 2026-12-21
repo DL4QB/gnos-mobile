@@ -53,8 +53,10 @@ data class AppSettings(
     val interfaceType: InterfaceType = InterfaceType.HAMNET,
     /** Senden ueber Funk (PTT) erlaubt. Aus = nur Empfang (Standard an). */
     val txAllowed: Boolean = true,
-    /** Benachrichtigungen bei Post, 1:1-Chat und Rundruf (Standard an). */
+    /** Benachrichtigungen bei Post, 1:1-Chat, Rundruf und Convers (Standard an). */
     val notifyBroadcasts: Boolean = true,
+    /** Dezente Hinweistoene bei neuen Nachrichten (Standard an). */
+    val notifySounds: Boolean = true,
     /** Periodische Bake alle 15 Minuten senden (Standard an). */
     val beaconEnabled: Boolean = true,
     /** Beim Oeffnen automatisch nach neuen Versionen suchen (Standard an). */

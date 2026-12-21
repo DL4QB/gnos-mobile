@@ -204,6 +204,7 @@ class RealCoreTest {
         val link = FakeRadioLink()
         var foreground = true
         val notices = CopyOnWriteArrayList<Pair<String, String>>()
+        val tones = CopyOnWriteArrayList<MessageTone>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
         val core = RealCore(
             store = Store(tempFolder.newFolder("notify")),
@@ -211,6 +212,7 @@ class RealCoreTest {
             keepAlive = NO_KEEP_ALIVE,
             scope = scope,
             notifier = { title, text -> notices.add(title to text) },
+            tone = { kind -> tones.add(kind) },
             isForeground = { foreground },
             beaconInitialDelayMs = 60_000L,
             beaconIntervalMs = 60_000L,
@@ -235,6 +237,7 @@ class RealCoreTest {
         )
         awaitCond { core.broadcasts.value.size == 1 }
         assertTrue(notices.isEmpty())
+        assertTrue(tones.isEmpty())
 
         // Im Hintergrund, aber Rundruf-Schalter aus: weiter keine Benachrichtigung
         foreground = false
@@ -243,6 +246,7 @@ class RealCoreTest {
         )
         awaitCond { core.broadcasts.value.size == 2 }
         assertTrue(notices.isEmpty())
+        assertTrue(tones.isEmpty())
 
         // Schalter an: Rundruf benachrichtigt im Hintergrund
         core.saveSettings(core.settings.value.copy(notifyBroadcasts = true))
@@ -251,6 +255,7 @@ class RealCoreTest {
             ui(parseCall("DL2XYZ"), Address("BEACON"), Broadcast.info("DL2XYZ", "Hallo 3").toByteArray()),
         )
         awaitCond { notices.any { it.first == "Rundruf von DL2XYZ" && it.second == "Hallo 3" } }
+        awaitCond { tones.contains(MessageTone.BROADCAST) }
 
         // Eingehende Chat-Verbindung simuliert ueber Ax25Station
         var remoteConn: Ax25Connection? = null
@@ -288,12 +293,13 @@ class RealCoreTest {
         remoteChat.sendChat("Servus aus der Luft")
         awaitCond { notices.any { it.first == "Chat von DL3AAA" && it.second == "Servus aus der Luft" } }
 
-        // Vordergrund wieder aktiv -> keine Benachrichtigung mehr
+        // Vordergrund wieder aktiv -> keine Benachrichtigung mehr, aber Ton
         foreground = true
         val countBefore = notices.size
         remoteChat.sendChat("Im Vordergrund")
         awaitCond { core.messages.value.any { it.text == "Im Vordergrund" } }
         assertEquals(countBefore, notices.size)
+        awaitCond { tones.contains(MessageTone.CHAT) }
 
         // Mail-Zustellung im Hintergrund ueber die bestehende Verbindung
         foreground = false
