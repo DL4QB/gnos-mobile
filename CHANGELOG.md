@@ -1,5 +1,9 @@
 # Aenderungen
 
+## 1.1.19
+
+- Testversion zur Pruefung des Update-Ablaufs auf dem Geraet (Funktionsumfang wie 1.1.18).
+
 ## 1.1.18
 
 - Anleitung fuer das In-App-Update ohne Browser ueberarbeitet (einmalige Freigabe
