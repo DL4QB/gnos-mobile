@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.3.1
+
+- Convers-Ansicht und Rundruf scrollen jetzt zuverlaessig zur neuesten Zeile unten
+  (umgekehrte Liste mit fester Verankerung am Ende); kein manuelles Scrollen mehr noetig
+
 ## 1.3.0
 
 - **Convers direkt:** Reiter verbindet sich automatisch (und per Knopf) ueber DL4QB-2 mit dem

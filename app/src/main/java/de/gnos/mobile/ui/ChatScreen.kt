@@ -668,7 +668,7 @@ private fun BroadcastView(
     val listState = rememberLazyListState()
     LaunchedEffect(broadcasts.size, broadcasts.lastOrNull()?.timeMs) {
         if (broadcasts.isNotEmpty()) {
-            listState.scrollToItem(broadcasts.lastIndex)
+            listState.scrollToItem(0)
         }
     }
 
@@ -691,12 +691,13 @@ private fun BroadcastView(
         Spacer(Modifier.height(6.dp))
         LazyColumn(
             state = listState,
+            reverseLayout = true,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(broadcasts) { msg ->
+            items(broadcasts.asReversed()) { msg ->
                 MessageBubble(
                     sender = if (msg.synced) "↺ ${msg.from}" else msg.from,
                     text = msg.text,
@@ -743,9 +744,9 @@ private fun ConversView(
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
-    LaunchedEffect(state.lines.size) {
+    LaunchedEffect(state.lines.size, state.lines.lastOrNull()?.timeMs) {
         if (state.lines.isNotEmpty()) {
-            listState.animateScrollToItem(state.lines.lastIndex)
+            listState.scrollToItem(0)
         }
     }
 
@@ -800,10 +801,11 @@ private fun ConversView(
 
             LazyColumn(
                 state = listState,
+                reverseLayout = true,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(state.lines) { line -> ConversLineRow(line) }
+                items(state.lines.asReversed()) { line -> ConversLineRow(line) }
             }
 
             Spacer(Modifier.height(8.dp))
