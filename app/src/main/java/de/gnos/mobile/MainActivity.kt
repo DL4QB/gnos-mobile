@@ -70,6 +70,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        Updater.onAppResumed(applicationContext)
+        Updater.resumeAfterPermission(applicationContext, core)
+    }
+
     override fun onStop() {
         CoreProvider.setForeground(false)
         super.onStop()

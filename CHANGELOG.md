@@ -1,5 +1,17 @@
 # Aenderungen
 
+## 1.1.15
+
+- In-App-Update wieder direkt in der App: laedt die neue APK mit Fortschritt, prueft
+  Groesse, SHA-256, Paketname und Version und installiert sie ueber eine
+  PackageInstaller-Sitzung; vorher wird wie gewohnt die Funkverbindung getrennt
+- Wartet geduldig auf Androids Play-Protect-Pruefung (kann auf Geraeten mit defektem
+  Play-Protect-Dialog bis zu einer Minute dauern) und bricht nicht mehr vorzeitig ab;
+  Status und Abbrechen-Knopf im Hinweisstreifen, Browser-Download bleibt als Rueckfall
+- Einmalige Freigabe "Unbekannte Apps installieren" fuer gnos mobile wird bei Bedarf
+  direkt aus dem Hinweisstreifen heraus geoeffnet und das Update danach automatisch
+  fortgesetzt
+
 ## 1.1.14
 
 - Testversion zur zweiten Prüfung des Update-Ablaufs (Funktionsumfang wie 1.1.13).

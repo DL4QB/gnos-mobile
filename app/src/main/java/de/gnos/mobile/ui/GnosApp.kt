@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.gnos.mobile.core.GnosCore
 import de.gnos.mobile.radio.LinkState
+import de.gnos.mobile.update.UpdatePhase
 import de.gnos.mobile.update.UpdateUiState
 import de.gnos.mobile.update.Updater
 
@@ -102,6 +103,7 @@ fun GnosApp(
                 UpdateBanner(
                     state = updateState,
                     onUpdate = { onUpdateClick() },
+                    onBrowser = { Updater.openBrowserDownload(context, it) },
                     onDismiss = { Updater.dismissBanner() },
                 )
 
@@ -242,17 +244,21 @@ fun GnosApp(
 private fun UpdateBanner(
     state: UpdateUiState,
     onUpdate: () -> Unit,
+    onBrowser: (de.gnos.mobile.core.UpdateInfo) -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (state.bannerDismissed) return
     val info = state.available
     val error = state.bannerError
+    val phase = state.phase
+    val context = LocalContext.current
 
-    val show = info != null || state.disconnecting || error != null
+    val show = info != null || phase != UpdatePhase.IDLE || error != null
     if (!show) return
 
-    val bgColor = if (error != null) GnosTheme.colors.errBg else MaterialTheme.colorScheme.primaryContainer
-    val textColor = if (error != null) GnosTheme.colors.err else MaterialTheme.colorScheme.onPrimaryContainer
+    val hasError = error != null && phase == UpdatePhase.IDLE
+    val bgColor = if (hasError) GnosTheme.colors.errBg else MaterialTheme.colorScheme.primaryContainer
+    val textColor = if (hasError) GnosTheme.colors.err else MaterialTheme.colorScheme.onPrimaryContainer
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -267,9 +273,18 @@ private fun UpdateBanner(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val message = when {
-                    error != null -> error
-                    state.disconnecting -> "Trenne Verbindung …"
-                    state.browserOpened && info != null -> "Download von gnos-mobile-${info.versionName}.apk im Browser gestartet. Tippen Sie auf die Datei → Paketinstallation → Aktualisieren."
+                    phase == UpdatePhase.NEEDS_PERMISSION ->
+                        "Bitte erlauben Sie gnos mobile, Updates zu installieren."
+                    phase == UpdatePhase.DISCONNECTING -> "Trenne Verbindung …"
+                    phase == UpdatePhase.DOWNLOADING -> {
+                        val percent = state.downloadPercent
+                        if (percent != null) "Lade Update herunter … $percent %" else "Lade Update herunter …"
+                    }
+                    phase == UpdatePhase.INSTALLING ->
+                        "Android installiert … das kann bis zu einer Minute dauern."
+                    phase == UpdatePhase.BROWSER_OPENED && info != null ->
+                        "Download von ${Updater.apkFileName(info)} im Browser gestartet. Tippen Sie auf die Datei → Paketinstallation → Aktualisieren."
+                    hasError -> error ?: ""
                     info != null -> "Neue Version ${info.versionName} ist da"
                     else -> ""
                 }
@@ -281,15 +296,40 @@ private fun UpdateBanner(
                         .weight(1f)
                         .padding(end = 8.dp),
                 )
-                if (!state.disconnecting) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (info != null) {
-                            Button(onClick = onUpdate) {
-                                Text(if (state.browserOpened) "Nochmal laden" else "Aktualisieren")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    when (phase) {
+                        UpdatePhase.NEEDS_PERMISSION -> {
+                            Button(onClick = { Updater.openInstallPermissionSettings(context) }) {
+                                Text("Erlauben")
                             }
                         }
-                        TextButton(onClick = onDismiss) {
-                            Text("Später")
+                        UpdatePhase.DISCONNECTING,
+                        UpdatePhase.DOWNLOADING,
+                        UpdatePhase.INSTALLING -> {
+                            TextButton(onClick = { Updater.cancelUpdate(context) }) {
+                                Text("Abbrechen")
+                            }
+                        }
+                        else -> {
+                            if (info != null) {
+                                Button(onClick = onUpdate) {
+                                    Text(
+                                        when {
+                                            error != null -> "Erneut versuchen"
+                                            phase == UpdatePhase.BROWSER_OPENED -> "Nochmal laden"
+                                            else -> "Aktualisieren"
+                                        }
+                                    )
+                                }
+                                if (hasError) {
+                                    TextButton(onClick = { onBrowser(info) }) {
+                                        Text("Browser")
+                                    }
+                                }
+                            }
+                            TextButton(onClick = onDismiss) {
+                                Text("Später")
+                            }
                         }
                     }
                 }

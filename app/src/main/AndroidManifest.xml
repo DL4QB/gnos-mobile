@@ -13,6 +13,8 @@
     <!-- Voraussetzung fuer den Diensttyp connectedDevice ohne USB-Berechtigung -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:allowBackup="false"
@@ -37,6 +39,10 @@
             android:name=".radio.RadioService"
             android:exported="false"
             android:foregroundServiceType="microphone|connectedDevice" />
+
+        <receiver
+            android:name=".update.InstallReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".update.ReplacedReceiver"

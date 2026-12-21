@@ -458,7 +458,7 @@ fun SettingsScreen(
         )
         OutlinedButton(
             onClick = { Updater.checkNow(context) },
-            enabled = !updateState.checking,
+            enabled = !updateState.checking && !updateState.busy,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("Nach neuer Version suchen")
