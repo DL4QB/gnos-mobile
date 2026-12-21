@@ -289,7 +289,8 @@ Digipeater-Weg).
 
 <img src="docs/img/bedienung-07-rundruf.png" width="320">
 
-Text schreiben und **Senden** – die neueste Zeile steht immer sofort unten sichtbar. Über HAMNET
+Text schreiben und **Senden** – die neueste Zeile steht immer sofort unten sichtbar. Nachrichten
+verschiedener Absender erscheinen in eigenen Farben (wie in der PC-Oberfläche). Über HAMNET
 kann die Gegenstation einen Rundruf auch auf Funk aussenden.
 
 **Rundrufe nachholen:** Beim Verbinden (kurz nachdem „Verbunden“ erscheint) und jederzeit per
@@ -304,8 +305,9 @@ mit dem Convers-Raum (`DL4QB-11`) und meldet sich automatisch im Ping-Pong-Kanal
 Sobald die Schnittstelle verbunden ist, startet das beim Öffnen des Reiters von selbst; der Knopf
 **„Convers verbinden (Kanal 262)“** startet erneut.
 
-Einfach in die Eingabezeile schreiben. Die neueste Zeile steht immer unten; **„Verlassen“** oder
-`/quit` beendet die Verbindung. Nützliche Befehle:
+Einfach in die Eingabezeile schreiben. Nachrichten verschiedener Teilnehmer erscheinen in eigenen
+Farben. Die neueste Zeile steht immer unten; **„Verlassen“** oder `/quit` beendet die Verbindung.
+Nützliche Befehle:
 
 | Befehl | Wirkung |
 |---|---|

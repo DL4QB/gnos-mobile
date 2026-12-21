@@ -4,20 +4,24 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,8 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import de.gnos.mobile.core.AppSettings
 import de.gnos.mobile.core.BroadcastMessage
@@ -540,9 +547,20 @@ private fun ChatDetailView(
 
         Spacer(Modifier.height(8.dp))
 
+        OutlinedTextField(
+            value = input,
+            onValueChange = onInputChange,
+            label = { Text("Nachricht") },
+            placeholder = { Text("Text eingeben …") },
+            singleLine = false,
+            minLines = 1,
+            maxLines = 5,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedButton(
@@ -551,13 +569,6 @@ private fun ChatDetailView(
             ) {
                 Text("Datei")
             }
-            OutlinedTextField(
-                value = input,
-                onValueChange = onInputChange,
-                label = { Text("Nachricht") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
             Button(
                 onClick = onSend,
                 enabled = hasCallsign && input.isNotBlank(),
@@ -703,6 +714,7 @@ private fun BroadcastView(
                     text = msg.text,
                     timeMs = msg.timeMs,
                     outgoing = msg.outgoing,
+                    stationKey = msg.from,
                 )
             }
         }
@@ -918,6 +930,7 @@ private fun ConversLineRow(line: ConversLine) {
             text = line.text,
             timeMs = line.timeMs,
             outgoing = line.outgoing,
+            stationKey = line.nick,
         )
     }
 }
@@ -928,13 +941,17 @@ private fun MessageBubble(
     text: String,
     timeMs: Long,
     outgoing: Boolean,
+    stationKey: String? = null,
 ) {
     val alignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart
-    val containerColor = if (outgoing) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
+    val station = if (outgoing) null else stationColor(stationKey)
+    val containerColor = when {
+        outgoing -> MaterialTheme.colorScheme.primaryContainer
+        station != null -> station.bg
+        else -> MaterialTheme.colorScheme.surfaceVariant
     }
+    val headStyle = MaterialTheme.typography.labelSmall
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     Box(
         modifier = Modifier.fillMaxWidth(),
@@ -945,16 +962,33 @@ private fun MessageBubble(
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.widthIn(max = 320.dp),
         ) {
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                Text(
-                    text = "$sender • ${formatTime(timeMs)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+                if (station != null) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(station.border),
+                    )
+                }
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    color = station?.fg ?: muted,
+                                    fontWeight = if (station != null) FontWeight.SemiBold else FontWeight.Normal,
+                                ),
+                            ) { append(sender) }
+                            withStyle(SpanStyle(color = muted)) { append(" • ${formatTime(timeMs)}") }
+                        },
+                        style = headStyle,
+                    )
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
     }

@@ -1,5 +1,15 @@
 # Aenderungen
 
+## 1.3.18
+
+- Rundruf und Convers: Nachrichten werden je Absender in eigener Farbe dargestellt
+  (farbiger Hintergrund, linke Farbkante und farbiger Absender wie in gnos-ng)
+
+## 1.3.17
+
+- 1:1-Chat: Nachrichtenfeld jetzt ueber die volle Breite und mehrzeilig (bis 5 Zeilen,
+  waechst mit dem Text); Datei- und Senden-Knopf stehen darunter
+
 ## 1.3.16
 
 - **Beenden**-Knopf in der Kopfzeile leicht rot hinterlegt und rot umrandet, damit er

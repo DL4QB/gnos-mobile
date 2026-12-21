@@ -72,6 +72,42 @@ data class GnosExtraColors(
     val monFake: Color = HudMonFake,
 )
 
+// Stationsfarben .stn-c0 .. .stn-c9 aus gnos-ng (pages-extra.css, [data-ui="hud"])
+@Immutable
+data class StationColor(
+    val fg: Color,
+    val bg: Color,
+    val border: Color,
+)
+
+private val StationPalette = listOf(
+    StationColor(Color(0xFF5CE1FF), Color(0x172BE3FF), Color(0xFF2BE3FF)),
+    StationColor(Color(0xFF48F0E0), Color(0x1748F0E0), Color(0xFF36D8C8)),
+    StationColor(Color(0xFF7AA6FF), Color(0x177AA6FF), Color(0xFF5E8EF5)),
+    StationColor(Color(0xFFBD93FF), Color(0x17BD93FF), Color(0xFFA675F5)),
+    StationColor(Color(0xFFE58BFF), Color(0x17E58BFF), Color(0xFFCF6EEB)),
+    StationColor(Color(0xFFFFC14D), Color(0x17FFC14D), Color(0xFFF0AC30)),
+    StationColor(Color(0xFFFFAA5C), Color(0x17FFAA5C), Color(0xFFED9140)),
+    StationColor(Color(0xFF66C7FF), Color(0x1766C7FF), Color(0xFF4BB5F2)),
+    StationColor(Color(0xFF9E9EFF), Color(0x179E9EFF), Color(0xFF8080F5)),
+    StationColor(Color(0xFF33E6CC), Color(0x1733E6CC), Color(0xFF25CCAE)),
+)
+
+/** Stabile Farbnummer aus dem Grundrufzeichen, gleiche FNV-1a-Zuordnung wie in gnos-ng. */
+internal fun stationColorIndex(call: String?): Int? {
+    val base = call?.trim()?.uppercase()?.substringBefore("-").orEmpty()
+    if (base.isEmpty()) return null
+    var h = 2166136261u
+    for (ch in base) {
+        h = (h xor ch.code.toUInt()) * 16777619u
+    }
+    return (h % 10u).toInt()
+}
+
+/** Stationsfarbe fuer einen Absender; null bei leerem Rufzeichen. */
+fun stationColor(call: String?): StationColor? =
+    stationColorIndex(call)?.let { StationPalette[it] }
+
 val LocalGnosColors = staticCompositionLocalOf { GnosExtraColors() }
 
 object GnosTheme {
