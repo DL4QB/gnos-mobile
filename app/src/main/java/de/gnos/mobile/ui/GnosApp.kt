@@ -53,13 +53,14 @@ fun GnosApp(
     val broadcasts by core.broadcasts.collectAsState()
     val broadcastStatus by core.broadcastStatus.collectAsState()
     val convers by core.convers.collectAsState()
+    val media by core.media.collectAsState()
     val mails by core.mails.collectAsState()
     val mailStatus by core.mailStatus.collectAsState()
     val mheard by core.mheard.collectAsState()
     val updateState by Updater.state.collectAsState()
     val context = LocalContext.current
 
-    var mainTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Postfach, 1 = Chat/Rundruf, 2 = MHeard
+    var mainTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Postfach, 1 = Chat/Rundruf, 2 = MHeard, 3 = Media
     var showSettings by rememberSaveable { mutableStateOf(settings.callsign.isBlank()) }
     var monitorExpanded by rememberSaveable { mutableStateOf(false) }
     var pendingChatPeer by rememberSaveable { mutableStateOf<String?>(null) }
@@ -136,23 +137,30 @@ fun GnosApp(
                                 SegmentedButton(
                                     selected = mainTab == 0,
                                     onClick = { mainTab = 0 },
-                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
                                 ) {
                                     Text("Postfach")
                                 }
                                 SegmentedButton(
                                     selected = mainTab == 1,
                                     onClick = { mainTab = 1 },
-                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
                                 ) {
-                                    Text("Chat/Rundruf")
+                                    Text("Chat")
                                 }
                                 SegmentedButton(
                                     selected = mainTab == 2,
                                     onClick = { mainTab = 2 },
-                                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
                                 ) {
                                     Text("MHeard")
+                                }
+                                SegmentedButton(
+                                    selected = mainTab == 3,
+                                    onClick = { mainTab = 3 },
+                                    shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
+                                ) {
+                                    Text("Media")
                                 }
                             }
                         }
@@ -178,6 +186,7 @@ fun GnosApp(
                                 broadcasts = broadcasts,
                                 broadcastStatus = broadcastStatus,
                                 convers = convers,
+                                linkReady = linkState is LinkState.Ready,
                                 onOpenChat = { peer, via -> core.openChat(peer, via) },
                                 onCloseChat = { core.closeChat(it) },
                                 onSendChat = { peer, text -> core.sendChat(peer, text) },
@@ -192,13 +201,16 @@ fun GnosApp(
                                 onCancelConversRequest = { core.cancelConversRequest() },
                                 onSendConvers = { core.sendConvers(it) },
                                 onLeaveConvers = { core.leaveConvers() },
+                                onStartConversRoom = { core.startConversRoom() },
                                 pendingPeer = pendingChatPeer,
                                 onPendingPeerHandled = { pendingChatPeer = null },
                                 modifier = Modifier.weight(1f),
                             )
-                            else -> MHeardScreen(
+                            2 -> MHeardScreen(
                                 entries = mheard,
                                 onOpenChat = { peer ->
+                                    // Chat aus MHeard sofort verbinden (Weg standardmaessig DL4QB-2)
+                                    core.openChat(peer, "")
                                     pendingChatPeer = peer
                                     mainTab = 1
                                 },
@@ -207,6 +219,13 @@ fun GnosApp(
                                     mainTab = 0
                                 },
                                 onClear = { core.clearMHeard() },
+                                modifier = Modifier.weight(1f),
+                            )
+                            else -> MediaScreen(
+                                media = media,
+                                hasCallsign = settings.callsign.isNotBlank(),
+                                onFetch = { core.fetchLastMedia() },
+                                onUpload = { bytes, mime, text -> core.uploadMedia(bytes, mime, text) },
                                 modifier = Modifier.weight(1f),
                             )
                         }

@@ -42,6 +42,9 @@ class ChatSession(
     /** Rueckruf bei GNOS/1 BCSYNC (Argument nach "BCSYNC "). */
     var onBcsync: ((peer: String, arg: String) -> Unit)? = null
 
+    /** Rueckruf bei GNOS/1 IMGSYNC (Argument nach "IMGSYNC "). */
+    var onImgsync: ((peer: String, arg: String) -> Unit)? = null
+
     private val mailReceiver = MercuryMailReceiver(localCall, send).also {
         it.onMail = { mail -> onMail?.invoke(mail) }
     }
@@ -86,6 +89,7 @@ class ChatSession(
                 "FACK" -> onFileAck?.invoke(arg)
                 "CONVERS" -> onConvers?.invoke(peer, arg)
                 "BCSYNC" -> onBcsync?.invoke(peer, arg)
+                "IMGSYNC" -> onImgsync?.invoke(peer, arg)
                 else -> { /* unbekannte GNOS/1-Zeile ignorieren */ }
             }
         } else {

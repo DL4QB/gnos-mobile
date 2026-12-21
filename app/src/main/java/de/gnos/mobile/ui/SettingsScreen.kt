@@ -47,8 +47,11 @@ import de.gnos.mobile.core.InterfaceType
 import de.gnos.mobile.core.RxLevelInfo
 import de.gnos.mobile.core.RxLevelStatus
 import de.gnos.mobile.core.defaultCivAddress
+import de.gnos.mobile.core.defaultSerialBaud
 import de.gnos.mobile.core.isRadio
 import de.gnos.mobile.core.usesCiv
+import de.gnos.mobile.core.usesSerialPtt
+import de.gnos.mobile.core.usesYaesuCat
 import de.gnos.mobile.radio.RadioService
 import de.gnos.mobile.update.Updater
 import kotlin.math.roundToInt
@@ -80,7 +83,6 @@ fun SettingsScreen(
     var interfaceName by rememberSaveable { mutableStateOf(currentSettings.interfaceType.name) }
     var txAllowed by rememberSaveable { mutableStateOf(currentSettings.txAllowed) }
     var notifyBroadcasts by rememberSaveable { mutableStateOf(currentSettings.notifyBroadcasts) }
-    var beaconEnabled by rememberSaveable { mutableStateOf(currentSettings.beaconEnabled) }
     var updateCheck by rememberSaveable { mutableStateOf(currentSettings.updateCheck) }
     val updateState by Updater.state.collectAsState()
     var rxLevelPercent by rememberSaveable { mutableIntStateOf(currentSettings.rxLevelPercent) }
@@ -121,7 +123,7 @@ fun SettingsScreen(
     val txDelayValid = !selectedInterface.isRadio() || (txDelayVal != null && txDelayVal in 0..5000)
 
     val civBaudVal = civBaudText.trim().toIntOrNull()
-    val civBaudValid = !selectedInterface.usesCiv() || (civBaudVal != null && civBaudVal in 300..115200)
+    val civBaudValid = !selectedInterface.usesSerialPtt() || (civBaudVal != null && civBaudVal in 300..115200)
 
     val civAddressVal = parseHexByte(civAddressText)
     val civAddrValid = !selectedInterface.usesCiv() || civAddressVal != null
@@ -215,6 +217,7 @@ fun SettingsScreen(
                                     // Adressfeld auf die Vorgabe des Geraets setzen (danach frei aenderbar)
                                     civAddressText = type.defaultCivAddress()
                                         .toString(16).uppercase().padStart(2, '0')
+                                    civBaudText = type.defaultSerialBaud().toString()
                                 }
                             },
                             role = Role.RadioButton,
@@ -263,23 +266,7 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Bake senden (alle 15 min)",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = beaconEnabled,
-                onCheckedChange = { beaconEnabled = it },
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Benachrichtigung bei Rundrufen",
+                text = "Benachrichtigungen (Post, Chat, Rundruf)",
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
             )
@@ -311,6 +298,14 @@ fun SettingsScreen(
                 text = "nicht am Gerät erprobt",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        if (selectedInterface == InterfaceType.YAESU991A) {
+            Text(
+                text = "FT-991A: CAT 4800 Bd (Enhanced-Port), PTT über Standard-Port (DTR/RTS), am Gerät Datenmodus z. B. DATA-USB wählen.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
@@ -368,25 +363,27 @@ fun SettingsScreen(
             )
         }
 
-        if (selectedInterface.usesCiv()) {
+        if (selectedInterface.usesSerialPtt()) {
             OutlinedTextField(
                 value = civBaudText,
                 onValueChange = { civBaudText = it },
-                label = { Text("CI-V-Baudrate") },
+                label = { Text(if (selectedInterface.usesYaesuCat()) "CAT-Baudrate (FT-991A: 4800)" else "CI-V-Baudrate") },
                 isError = !civBaudValid,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            OutlinedTextField(
-                value = civAddressText,
-                onValueChange = { civAddressText = it.uppercase() },
-                label = { Text("CI-V-Adresse (Hex, z. B. 88)") },
-                isError = !civAddrValid,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (selectedInterface.usesCiv()) {
+                OutlinedTextField(
+                    value = civAddressText,
+                    onValueChange = { civAddressText = it.uppercase() },
+                    label = { Text("CI-V-Adresse (Hex, z. B. 88)") },
+                    isError = !civAddrValid,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         if (selectedInterface == InterfaceType.HAMNET) {
@@ -514,7 +511,7 @@ fun SettingsScreen(
                             interfaceType = selectedInterface,
                             txAllowed = txAllowed,
                             notifyBroadcasts = notifyBroadcasts,
-                            beaconEnabled = beaconEnabled,
+                            beaconEnabled = true,
                             updateCheck = updateCheck,
                             rxLevelPercent = rxLevelPercent.coerceIn(1, 200),
                             txLevelPercent = txLevelPercent.coerceIn(1, 100),

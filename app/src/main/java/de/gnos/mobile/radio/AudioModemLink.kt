@@ -508,6 +508,11 @@ class AudioModemLink(
                 baudRate = settings.civBaudRate,
                 device = settings.civDevice,
             )
+
+            PttMode.YAESU_SERIAL -> Yaesu991aPtt(
+                context = context,
+                baudRate = settings.civBaudRate,
+            )
         }
 
         internal fun formatHead(frame: ByteArray): String =

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Gehaeuse (dunkles Terminalfenster) -->
+    <path
+        android:fillColor="#1C2026"
+        android:strokeColor="#5A626E"
+        android:strokeWidth="1.6"
+        android:pathData="M8,2 L40,2 A6,6 0 0,1 46,8 L46,40 A6,6 0 0,1 40,46 L8,46 A6,6 0 0,1 2,40 L2,8 A6,6 0 0,1 8,2 Z" />
+    <!-- rote Titelleiste -->
+    <path
+        android:fillColor="#C82828"
+        android:pathData="M8,2 L40,2 A6,6 0 0,1 46,8 L46,13 L2,13 L2,8 A6,6 0 0,1 8,2 Z" />
+    <!-- drei Punkte -->
+    <path android:fillColor="#FFD250" android:pathData="M10,7.5 A2,2 0 1,0 10,11.5 A2,2 0 1,0 10,7.5" />
+    <path android:fillColor="#78DC78" android:pathData="M17,7.5 A2,2 0 1,0 17,11.5 A2,2 0 1,0 17,7.5" />
+    <path android:fillColor="#F0F0F0" android:pathData="M24,7.5 A2,2 0 1,0 24,11.5 A2,2 0 1,0 24,7.5" />
+    <!-- gruener Prompt >_ -->
+    <path
+        android:strokeColor="#50E678"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M10,22 L19,28 L10,34" />
+    <path
+        android:strokeColor="#50E678"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M22,34 L35,34" />
+</vector>

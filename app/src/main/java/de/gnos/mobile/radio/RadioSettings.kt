@@ -8,7 +8,10 @@ enum class PttMode {
     TONE_VOX,
 
     /** IC-7100/IC-7300/IC-705: CI-V-Befehl ueber USB-Seriell. */
-    CIV_SERIAL
+    CIV_SERIAL,
+
+    /** Yaesu FT-991A: CAT auf Enhanced-Port, PTT ueber Standard-Port (DTR/RTS). */
+    YAESU_SERIAL
 }
 
 /**

@@ -12,6 +12,7 @@ import de.gnos.mobile.protocol.gnos.FileReceiver
 import de.gnos.mobile.protocol.gnos.FileSendSession
 import de.gnos.mobile.protocol.gnos.FileSender
 import de.gnos.mobile.protocol.gnos.HELLO_CAPS
+import de.gnos.mobile.protocol.gnos.Imgsync
 import de.gnos.mobile.protocol.gnos.Mail
 import de.gnos.mobile.protocol.gnos.MAIL_RESUME_CAP
 import de.gnos.mobile.protocol.gnos.MailQuery
@@ -37,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -69,6 +71,13 @@ private const val BROADCAST_SYNC_HELLO_TIMEOUT_MS = 30_000L
 private const val BROADCAST_SYNC_ANSWER_TIMEOUT_MS = 300_000L
 private const val BROADCAST_SYNC_CLOSE_DELAY_MS = 1_500L
 private const val CONVERS_INVITE_TIMEOUT_MS = 60_000L
+private const val DEFAULT_CHAT_PATH = "DL4QB-2"
+private const val CONVERS_ROOM_CALL_SUFFIX = "-11"
+private const val CONVERS_ROOM_CHANNEL = "262"
+private const val MEDIA_HELLO_TIMEOUT_MS = 30_000L
+private const val MEDIA_ANSWER_TIMEOUT_MS = 180_000L
+private const val MEDIA_CLOSE_DELAY_MS = 1_500L
+const val MAX_MEDIA_BYTES = 6144
 
 /** Groesstes Info-Feld eines Rundrufs (bleibt FX.25-tauglich). */
 private const val MAX_BROADCAST_BYTES = 200
@@ -142,12 +151,19 @@ class RealCore(
 
     private val _convers = MutableStateFlow(ConversUiState(lines = store.loadConversLines()))
     override val convers: StateFlow<ConversUiState> = _convers.asStateFlow()
+
+    private val _media = MutableStateFlow(MediaUiState())
+    override val media: StateFlow<MediaUiState> = _media.asStateFlow()
+    private var mediaSession: Session? = null
+    private var mediaActive = false
     private var conversLines: List<ConversLine> = _convers.value.lines
     private var conversSession: Session? = null
     private var conversChannel = _convers.value.lines.lastOrNull()?.channel ?: ""
     private var conversNick = ""
     private var conversTopic = ""
     private var conversConfirmId: String? = null
+    private var conversRoomMode = false
+    private var conversConnecting = false
     private val conversMembers = LinkedHashSet<String>()
     private var pendingInvite: ConversInvite? = null
     private var pendingInviteSession: Session? = null
@@ -199,6 +215,16 @@ class RealCore(
 
         /** CONVERS-Zeile, die nach dem Verbindungsaufbau gesendet wird. */
         var pendingConversLine: String? = null
+
+        /** Direkte Verbindung zum Convers-Raum (Kanal 262). */
+        var conversRoom = false
+        var conversRoomEntered = false
+        var pendingConversRoom = false
+
+        /** Media-Abgleich (letztes Bild holen oder Bild hochladen). */
+        var mediaClient: MediaClient? = null
+        var mediaClientStarted = false
+        var mediaTimeoutJob: Job? = null
     }
 
     private val linkMutex = Mutex()
@@ -231,6 +257,9 @@ class RealCore(
     private var broadcastSyncActive = false
 
     init {
+        store.loadLastMedia()?.let { (info, data) ->
+            _media.value = MediaUiState(item = info, image = data)
+        }
         rebuildConversations()
     }
 
@@ -250,7 +279,6 @@ class RealCore(
 
             val used = openSettings
             if (used == null) {
-                if (!settings.beaconEnabled) stopBeaconLoop()
                 return@launch
             }
             // Sperre, Audio-Pegel, Forwarder, Weg, Benachrichtigung und Bake wirken sofort
@@ -268,9 +296,7 @@ class RealCore(
                 return@launch
             }
             openSettings = settings
-            if (!settings.beaconEnabled) {
-                stopBeaconLoop()
-            } else if (_link.value == LinkState.Ready && beaconJob == null) {
+            if (_link.value == LinkState.Ready && beaconJob == null) {
                 startBeaconLoop()
             }
         }
@@ -299,15 +325,26 @@ class RealCore(
         scope.launch {
             val name = normalize(peer) ?: return@launch
             val parsedVia = if (via.isBlank()) {
-                peerPaths.remove(name)
-                null
+                val override = peerPaths[name]
+                val default = defaultChatVia()
+                if (name == normalize(_settings.value.forwarder)) {
+                    peerPaths.remove(name)
+                    null
+                } else if (override != null) {
+                    override
+                } else if (default.isNotEmpty()) {
+                    peerPaths[name] = default
+                    default
+                } else {
+                    null
+                }
             } else {
                 parsePath(via) ?: run {
                     addMessage(name, false, "*** Ungültiger Digipeater-Weg: $via")
                     return@launch
                 }
             }
-            if (parsedVia != null) {
+            if (parsedVia != null && via.isNotBlank()) {
                 peerPaths[name] = parsedVia
             }
             openedPeers[name] = System.currentTimeMillis()
@@ -622,7 +659,7 @@ class RealCore(
         } else {
             "Keine neuen Rundrufe ($target)"
         }
-        if (added > 0 && !isForeground()) {
+        if (added > 0 && _settings.value.notifyBroadcasts && !isForeground()) {
             notifier.notify("Rundrufe nachgeholt", "$added neue Rundrufe von $target")
         }
         session.bcsyncTimeoutJob?.cancel()
@@ -641,6 +678,129 @@ class RealCore(
     }
 
     // ------------------------------------------------------------ Convers
+
+    override fun startConversRoom() {
+        scope.launch { startConversRoomInternal() }
+    }
+
+    private fun startConversRoomInternal() {
+        if (conversSession != null) {
+            setConversStatus("Convers ${conversChannel} ist bereits aktiv.")
+            return
+        }
+        if (conversConnecting) return
+        val own = ownAddress()
+        if (own == null) {
+            setConversStatus("Bitte zuerst ein Rufzeichen eintragen")
+            return
+        }
+        val current = transport
+        if (current == null || !current.isReady) {
+            setConversStatus("Schnittstelle nicht verbunden")
+            return
+        }
+        if (!current.mayTransmit) {
+            setConversStatus("Senden gesperrt")
+            return
+        }
+        val forwarder = normalize(_settings.value.forwarder) ?: normalize("DL4QB-2")
+        if (forwarder == null) {
+            setConversStatus("Kein Mail-Forwarder eingetragen")
+            return
+        }
+        val base = forwarder.substringBefore('-')
+        val roomCall = normalize("$base$CONVERS_ROOM_CALL_SUFFIX")
+        if (roomCall == null) {
+            setConversStatus("Kein Convers-Ziel")
+            return
+        }
+        val via = if (_settings.value.interfaceType.isRadio() && roomCall != forwarder) {
+            try {
+                listOf(de.gnos.mobile.protocol.parseCall(forwarder))
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+        val (session, problem) = ensureSession(roomCall, mailOnly = false, viaOverride = via, connectRetry = 2)
+        if (session == null) {
+            setConversStatus("Convers nicht möglich: $problem")
+            return
+        }
+        if (sessions.values.any { it !== session && it.conversRoom }) {
+            setConversStatus("Convers-Verbindung läuft bereits.")
+            return
+        }
+        session.conversRoom = true
+        session.mailOnly = false
+        conversConnecting = true
+        publishConvers("Verbinde mit Convers $roomCall (Kanal $CONVERS_ROOM_CHANNEL) …")
+        if (session.connected && session.chat != null) {
+            enterConversRoom(session, own.toString())
+            session.chat?.sendChat("/join $CONVERS_ROOM_CHANNEL")
+        } else {
+            session.pendingConversRoom = true
+        }
+    }
+
+    private fun enterConversRoom(session: Session, ownCall: String) {
+        clearInvite()
+        conversSession = session
+        conversRoomMode = true
+        conversConnecting = false
+        conversChannel = CONVERS_ROOM_CHANNEL
+        conversNick = Convers.normalizeNick(ownCall)
+        conversTopic = ""
+        conversConfirmId = null
+        conversMembers.clear()
+        conversMembers.add(conversNick)
+        conversLines = emptyList()
+        store.saveConversLines(emptyList())
+        publishConvers("Convers Kanal $CONVERS_ROOM_CHANNEL verbunden (${session.peer})")
+        addConversLine(ConversLineKind.INFO, "", "Convers $CONVERS_ROOM_CHANNEL über ${session.peer} verbunden.")
+    }
+
+    private fun onConversRoomLine(session: Session, text: String) {
+        if (conversSession !== session) return
+        val raw = text.trimEnd()
+        if (raw.isEmpty()) return
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return
+        val privMatch = Regex("^\\*privat\\*\\s*(.+?)>\\s?(.*)$").find(trimmed)
+        if (privMatch != null) {
+            addConversLine(ConversLineKind.PRIV, privMatch.groupValues[1], "*privat* ${privMatch.groupValues[1]}> ${privMatch.groupValues[2]}")
+            return
+        }
+        if (trimmed.startsWith("***")) {
+            addConversLine(ConversLineKind.INFO, "", trimmed.removePrefix("***").trimStart())
+            return
+        }
+        val bracketed = Regex("^\\[([^\\]]+)\\]\\s+([^>]{1,25})>\\s?(.*)$").find(trimmed)
+        if (bracketed != null) {
+            addConversLine(ConversLineKind.MSG, bracketed.groupValues[2], bracketed.groupValues[3])
+            if (_settings.value.notifyBroadcasts && !isForeground()) {
+                notifier.notify("Convers ${bracketed.groupValues[1]}", "${bracketed.groupValues[2]}: ${bracketed.groupValues[3]}")
+            }
+            return
+        }
+        val msgMatch = Regex("^([^>]{1,25})>\\s?(.*)$").find(trimmed)
+        if (msgMatch != null) {
+            val nick = msgMatch.groupValues[1].trim()
+            val body = msgMatch.groupValues[2]
+            addConversLine(ConversLineKind.MSG, nick, body)
+            if (_settings.value.notifyBroadcasts && !isForeground()) {
+                notifier.notify("Convers $conversChannel", "$nick: $body")
+            }
+            return
+        }
+        val colonMatch = Regex("^([A-Za-z0-9-]{3,12}):\\s?(.*)$").find(trimmed)
+        if (colonMatch != null) {
+            addConversLine(ConversLineKind.MSG, colonMatch.groupValues[1], colonMatch.groupValues[2])
+            return
+        }
+        addConversLine(ConversLineKind.INFO, "", trimmed)
+    }
 
     override fun startConvers(peer: String, channel: String) {
         scope.launch {
@@ -742,6 +902,130 @@ class RealCore(
 
     override fun leaveConvers() {
         scope.launch { leaveConversInternal("Convers verlassen.") }
+    }
+
+    // ------------------------------------------------------------ Media
+
+    override fun fetchLastMedia() {
+        scope.launch { startMediaTask(null) }
+    }
+
+    override fun uploadMedia(imageBytes: ByteArray, mime: String, text: String) {
+        scope.launch {
+            if (imageBytes.isEmpty()) {
+                setMediaStatus("Bild ist leer")
+                return@launch
+            }
+            if (imageBytes.size > MAX_MEDIA_BYTES) {
+                setMediaStatus("Bild zu groß (${imageBytes.size} > $MAX_MEDIA_BYTES Byte)")
+                return@launch
+            }
+            startMediaTask(MediaClient.UploadRequest(imageBytes, mime, text))
+        }
+    }
+
+    private fun setMediaStatus(text: String) {
+        _media.update { it.copy(busy = false, status = text) }
+    }
+
+    private fun startMediaTask(upload: MediaClient.UploadRequest?) {
+        if (mediaActive || mediaSession != null) {
+            setMediaStatus("Media-Abgleich läuft bereits.")
+            return
+        }
+        val own = ownAddress()
+        if (own == null) {
+            setMediaStatus("Bitte zuerst ein Rufzeichen eintragen")
+            return
+        }
+        val target = broadcastSyncTarget()
+        if (target == null) {
+            setMediaStatus("Kein Mail-Forwarder eingetragen")
+            return
+        }
+        val current = transport
+        if (current == null || !current.isReady) {
+            setMediaStatus("Schnittstelle nicht verbunden")
+            return
+        }
+        if (!current.mayTransmit) {
+            setMediaStatus("Senden gesperrt")
+            return
+        }
+        if (sessions.values.any { it.peer == target }) {
+            setMediaStatus("Verbindung zu $target läuft bereits")
+            return
+        }
+        val (session, problem) = ensureSession(target, mailOnly = true, connectRetry = 2)
+        if (session == null) {
+            setMediaStatus("Media nicht möglich: $problem")
+            return
+        }
+        session.mediaClient = MediaClient(
+            upload = upload,
+            sender = own.toString(),
+            createdSec = clockMs() / 1000.0,
+            send = { line -> session.chat?.sendLine(line) },
+        )
+        mediaSession = session
+        mediaActive = true
+        _media.update {
+            it.copy(
+                busy = true,
+                status = if (upload != null) "Bild wird gesendet …" else "Letztes Bild wird abgeholt …",
+            )
+        }
+        scheduleMediaTimeout(session, MEDIA_HELLO_TIMEOUT_MS)
+    }
+
+    private fun scheduleMediaTimeout(session: Session, delayMs: Long) {
+        session.mediaTimeoutJob?.cancel()
+        session.mediaTimeoutJob = scope.launch {
+            delay(delayMs)
+            if (session.mediaClient != null && sessions[session.conn.id] === session) {
+                failMedia(session, "Zeitüberschreitung")
+            }
+        }
+    }
+
+    private fun onImgsyncLine(session: Session, arg: String) {
+        val client = session.mediaClient ?: return
+        scheduleMediaTimeout(session, MEDIA_ANSWER_TIMEOUT_MS)
+        val result = client.onLine(arg) ?: client.takeResult()
+        if (result != null) {
+            finishMedia(session, result)
+        }
+    }
+
+    private fun finishMedia(session: Session, result: MediaClient.Result) {
+        session.mediaTimeoutJob?.cancel()
+        session.mediaTimeoutJob = null
+        session.mediaClient = null
+        session.mediaClientStarted = false
+        if (mediaSession === session) {
+            mediaSession = null
+            mediaActive = false
+        }
+        if (result.ok) {
+            val info = result.info
+            val data = result.data
+            if (info != null && data != null) {
+                _media.value = MediaUiState(item = info, image = data, busy = false, status = result.message)
+                store.saveLastMedia(info, data)
+            } else {
+                _media.update { it.copy(busy = false, status = result.message) }
+            }
+        } else {
+            _media.update { it.copy(busy = false, status = "Media fehlgeschlagen: ${result.message}") }
+        }
+        scope.launch {
+            delay(MEDIA_CLOSE_DELAY_MS)
+            if (sessions[session.conn.id] === session) close(session)
+        }
+    }
+
+    private fun failMedia(session: Session, message: String) {
+        finishMedia(session, MediaClient.Result(false, null, null, message))
     }
 
     override fun sendMail(to: String, subject: String, body: String) {
@@ -927,7 +1211,7 @@ class RealCore(
             if (transport == null) return
             _link.value = state
             if (state == LinkState.Ready) {
-                if (_settings.value.beaconEnabled && beaconJob == null) {
+                if (beaconJob == null) {
                     startBeaconLoop()
                 }
                 if (mailRetryJob == null) {
@@ -981,7 +1265,7 @@ class RealCore(
         val via = viaOverride ?: peerPaths[peer] ?: if (peer == normalize(_settings.value.forwarder)) {
             forwarderVia()
         } else {
-            emptyList()
+            defaultChatVia()
         }
         val conn = try {
             current.connect(parseCall(peer), own, via, connectRetry = connectRetry)
@@ -1021,13 +1305,27 @@ class RealCore(
                 setMailStatus("Post von ${session.peer} kommt …")
                 receiver.start()
             } else {
-                val helloCaps = if (session.bcsync != null) "caps=zlib,bcsync" else HELLO_CAPS
+                val helloCaps = when {
+                    session.bcsync != null -> "caps=zlib,bcsync"
+                    session.mediaClient != null -> Imgsync.HELLO_CAPS
+                    else -> HELLO_CAPS
+                }
                 val chat = ChatSession(conn.local.toString(), HOSTNAME, session.peer, send, helloCaps)
                 chat.onHello = { _, hello ->
                     session.peerCaps = hello.caps
                     if (!session.helloSent) {
                         session.helloSent = true
                         chat.sendHello()
+                    }
+                    val mediaClient = session.mediaClient
+                    if (mediaClient != null && !session.mediaClientStarted) {
+                        if (Imgsync.CAP in hello.caps) {
+                            session.mediaClientStarted = true
+                            mediaClient.start()
+                            scheduleMediaTimeout(session, MEDIA_ANSWER_TIMEOUT_MS)
+                        } else {
+                            failMedia(session, "${session.peer} unterstützt kein Media (imgsync)")
+                        }
                     }
                     val sync = session.bcsync
                     if (sync != null && !session.bcsyncStarted) {
@@ -1042,12 +1340,19 @@ class RealCore(
                     trySendPendingMail(session)
                 }
                 chat.onChat = { peer, text ->
-                    addMessage(peer, false, text)
-                    if (!isForeground()) notifier.notify("Chat von $peer", text)
+                    if (session.conversRoom) {
+                        onConversRoomLine(session, text)
+                    } else {
+                        addMessage(peer, false, text)
+                        if (_settings.value.notifyBroadcasts && !isForeground()) {
+                            notifier.notify("Chat von $peer", text)
+                        }
+                    }
                 }
                 chat.onMail = { receiveMail(it) }
                 chat.onConvers = { _, arg -> onConversLine(session, arg) }
                 chat.onBcsync = { _, arg -> onBcsyncLine(session, arg) }
+                chat.onImgsync = { _, arg -> onImgsyncLine(session, arg) }
                 val fileReceiver = FileReceiver(
                     send = send,
                     maxSize = MAX_CHAT_FILE_BYTES,
@@ -1114,6 +1419,12 @@ class RealCore(
                     session.pendingConversLine?.let { line ->
                         session.pendingConversLine = null
                         chat.sendLine(line)
+                    }
+                    if (session.conversRoom && !session.conversRoomEntered) {
+                        session.conversRoomEntered = true
+                        val ownCall = ownAddress()?.toString() ?: conn.local.toString()
+                        enterConversRoom(session, ownCall)
+                        chat.sendChat("/join $CONVERS_ROOM_CHANNEL")
                     }
                     session.queuedTexts.forEach { chat.sendChat(it) }
                     session.queuedTexts.clear()
@@ -1195,6 +1506,20 @@ class RealCore(
     }
 
     private fun dropped(session: Session, reason: String) {
+        session.mediaTimeoutJob?.cancel()
+        session.mediaTimeoutJob = null
+        if (session.mediaClient != null) {
+            val wasActive = mediaSession === session
+            session.mediaClient = null
+            session.mediaClientStarted = false
+            if (wasActive) {
+                mediaSession = null
+                mediaActive = false
+                _media.update {
+                    it.copy(busy = false, status = "Media fehlgeschlagen: $reason")
+                }
+            }
+        }
         session.bcsyncTimeoutJob?.cancel()
         session.bcsyncTimeoutJob = null
         if (session.bcsync != null) {
@@ -1207,10 +1532,17 @@ class RealCore(
             }
         }
         if (conversSession === session) {
+            val wasRoom = conversRoomMode
             clearConversActive()
             addConversLine(ConversLineKind.INFO, "", "Convers ${conversChannel} beendet: $reason")
-            publishConvers("Convers ${conversChannel} beendet: $reason")
+            publishConvers(if (wasRoom) "Convers ${conversChannel} beendet: $reason" else "Convers ${conversChannel} beendet: $reason")
+        } else if (session.conversRoom && conversConnecting) {
+            conversConnecting = false
+            publishConvers("Convers-Verbindung fehlgeschlagen: $reason")
         }
+        session.conversRoom = false
+        session.conversRoomEntered = false
+        session.pendingConversRoom = false
         if (pendingInviteSession === session) {
             clearInvite()
             publishConvers("Convers-Einladung abgebrochen: $reason")
@@ -1515,7 +1847,7 @@ class RealCore(
         )
         saveMails(listOf(item) + _mails.value)
         setMailStatus("Neue Mail von ${mail.from}")
-        if (!isForeground()) {
+        if (_settings.value.notifyBroadcasts && !isForeground()) {
             notifier.notify("Neue Mail von ${mail.from}", mail.subject.ifBlank { "(kein Betreff)" })
         }
     }
@@ -1785,6 +2117,8 @@ class RealCore(
             pendingInvite = pendingInvite,
             lines = conversLines.takeLast(Store.MAX_HISTORY),
             status = status,
+            roomMode = conversRoomMode,
+            connecting = conversConnecting,
         )
     }
 
@@ -1853,12 +2187,25 @@ class RealCore(
     private fun clearConversActive() {
         conversSession = null
         conversConfirmId = null
+        conversRoomMode = false
+        conversConnecting = false
         conversMembers.clear()
     }
 
     private fun leaveConversInternal(statusMessage: String) {
         val session = conversSession ?: return
         val channel = conversChannel
+        if (conversRoomMode) {
+            session.chat?.sendChat("/quit")
+            clearConversActive()
+            addConversLine(ConversLineKind.INFO, "", "Convers $channel verlassen.")
+            publishConvers(statusMessage)
+            scope.launch {
+                delay(1_000L)
+                if (sessions[session.conn.id] === session) close(session)
+            }
+            return
+        }
         val nick = conversNick
         session.chat?.sendLine(Convers.leaveLine(channel, nick))
         clearConversActive()
@@ -1881,6 +2228,18 @@ class RealCore(
         }
         val raw = text.trim()
         if (raw.isEmpty()) return
+        if (conversRoomMode) {
+            chat.sendChat(raw)
+            if (!raw.startsWith("/")) {
+                addConversLine(ConversLineKind.MSG, conversNick, raw, outgoing = true)
+            } else if (raw.startsWith("/me ")) {
+                val action = raw.removePrefix("/me ").trim()
+                if (action.isNotEmpty()) {
+                    addConversLine(ConversLineKind.ACTION, conversNick, "* $conversNick $action", outgoing = true)
+                }
+            }
+            return
+        }
         if (raw.startsWith("/")) {
             val cmd = raw.substring(1).substringBefore(' ').lowercase()
             val rest = raw.substringAfter(' ', "").trim()
@@ -2066,7 +2425,9 @@ class RealCore(
                 val text = parts.drop(2).joinToString(" ")
                 if (conversMembers.add(nick)) publishConvers()
                 addConversLine(ConversLineKind.MSG, nick, text)
-                if (!isForeground()) notifier.notify("Convers $channel", "$nick: $text")
+                if (_settings.value.notifyBroadcasts && !isForeground()) {
+                    notifier.notify("Convers $channel", "$nick: $text")
+                }
             }
 
             "ACTION" -> {
@@ -2191,7 +2552,6 @@ class RealCore(
     }
 
     private fun sendBeacon() {
-        if (!_settings.value.beaconEnabled) return
         val own = ownAddress() ?: return
         val current = transport ?: return
         if (!current.isReady) return
@@ -2202,6 +2562,12 @@ class RealCore(
     // ------------------------------------------------------------ Hilfen
 
     private fun forwarderVia(): List<Address> = parsePath(_settings.value.forwarderPath) ?: emptyList()
+
+    private fun defaultChatVia(): List<Address> {
+        val active = openSettings ?: _settings.value
+        if (!active.interfaceType.isRadio()) return emptyList()
+        return parsePath(DEFAULT_CHAT_PATH) ?: emptyList()
+    }
 
     private fun parsePath(raw: String): List<Address>? {
         val tokens = raw.split(',', ' ', '\t', '\r', '\n')

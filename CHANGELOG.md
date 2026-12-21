@@ -1,5 +1,24 @@
 # Aenderungen
 
+## 1.3.0
+
+- **Convers direkt:** Reiter verbindet sich automatisch (und per Knopf) ueber DL4QB-2 mit dem
+  Convers-Raum DL4QB-11 und meldet sich im Ping-Pong-Kanal 262 an (wie Weboberflaeche am PC);
+  Raum-/Ping-Pong-Zeilen werden angezeigt, Senden und /quit ueber die offene Raumverbindung
+- **gnos-ng-Logo** oben im Kopfbereich sichtbar
+- **1:1-Chat:** Digipeater-Weg mit DL4QB-2 vorbelegt und auf Funk standardmaessig genutzt
+  (ueberschreibbar); Liste "Verbindungen" mit farblicher Hervorhebung verbundener Stationen;
+  MHeard-Chat verbindet sofort ueber DL4QB-2
+- **Media:** neuer Reiter mit "Abholen" (nur letztes Bild, nur auf Knopfdruck, max. eines lokal),
+  "Bild senden" (lokale Kompression auf max. 6 KB WebP, 640x480 adaptiv) und Vorschau; Ablage in
+  Dateien (media_last.bin/media_last.dat), keine Datenbank; GNOS/1 IMGSYNC (LIST/GET, Push-Bundle)
+- **Rundruf:** neueste Zeile steht sofort unten sichtbar
+- **Einstellungen:** Bake-Schalter entfernt (Bake immer aktiv); Benachrichtigungen fuer Post,
+  1:1-Chat, Convers und Rundruf mit einem Schalter (Standard an); "Senden ueber Funk erlauben"
+  standardmaessig an; **Yaesu FT-991A** als Geraet (CAT 4800 Bd Enhanced, PTT Standard-Port
+  DTR/RTS) hinzugefuegt
+- **Postfach:** Knopf "Gesendet" mit eigener Ansicht der gesendeten Mails
+
 ## 1.2.0
 
 - **Rundruf nachholen:** Beim Verbinden der Schnittstelle (kurz nach "Verbunden", erster

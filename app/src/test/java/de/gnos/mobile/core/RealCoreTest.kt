@@ -1266,5 +1266,164 @@ class RealCoreTest {
         awaitCond { core.link.value == LinkState.Closed }
         scope.cancel()
     }
-}
 
+    @Test
+    fun defaultChatPathUsesDl4qb2OnRadioAndCanBeOverridden() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("chat_path")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = true,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        core.sendChat("DL2XYZ", "Hallo")
+        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL2XYZ") } }
+        val sabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL2XYZ") }
+        assertEquals(listOf(parseCall("DL4QB-2")), sabm.digis)
+
+        core.openChat("DL3AAA", "DB0CCC")
+        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL3AAA") } }
+        val overrideSabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL3AAA") }
+        assertEquals(listOf(parseCall("DB0CCC")), overrideSabm.digis)
+
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun conversRoomConnectsViaDl4qb2AndJoinsChannel262() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val params = Ax25Params(t1Ms = 200L, txOverheadMs = 0L, baud = 0)
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("convers_room")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            ax25Params = params,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = true,
+                beaconEnabled = false,
+            ),
+        )
+        val remoteLines = CopyOnWriteArrayList<String>()
+        val feeder = LineFeeder()
+        lateinit var remote: Ax25Station
+        var remoteConn: Ax25Connection? = null
+        remote = Ax25Station(
+            localAddresses = listOf(parseCall("DL4QB-11")),
+            params = params,
+            transmit = { frames -> frames.forEach { link.injectRx(it) } },
+            listener = object : Ax25Listener {
+                override fun connected(conn: Ax25Connection, incoming: Boolean) {
+                    remoteConn = conn
+                    remote.send(conn, "GNOS/1 HELLO DL4QB-11 convers caps=zlib,mailbox,room\n".toByteArray())
+                }
+                override fun data(conn: Ax25Connection, bytes: ByteArray) {
+                    feeder.feed(bytes) { line ->
+                        remoteLines.add(line)
+                        if (line == "GNOS/1 CHAT /join 262") {
+                            val hi = "GNOS/1 CHAT *** Convers #gnos auf DL4QB-11 - willkommen, DL1ABC-1\n" +
+                                "GNOS/1 CHAT DL2XYZ> Hallo Runde\n"
+                            remote.send(conn, hi.toByteArray(StandardCharsets.UTF_8))
+                        }
+                    }
+                }
+                override fun disconnected(conn: Ax25Connection, reason: String) {
+                    if (remoteConn === conn) remoteConn = null
+                }
+            },
+        )
+        var handled = 0
+        val pump = scope.launch {
+            while (isActive) {
+                while (handled < link.txFrames.size) {
+                    val frame = link.txFrames[handled++]
+                    if (frame.dst == parseCall("DL4QB-11")) {
+                        // Test-Digipeater: Rahmen ohne Via-Feld an die Gegenstelle geben
+                        val forwarded = Frame(frame.dst, frame.src, frame.control, frame.pid, frame.info)
+                        remote.onFrame(forwarded, System.currentTimeMillis())
+                    }
+                }
+                remote.tick(System.currentTimeMillis())
+                delay(20)
+            }
+        }
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        core.startConversRoom()
+        awaitCond(diag = { "tx=${link.txFrames.size}, lines=$remoteLines" }) {
+            link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB-11") }
+        }
+        val sabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL4QB-11") }
+        assertEquals(listOf(parseCall("DL4QB-2")), sabm.digis)
+        awaitCond(timeoutMs = 5000, diag = { "convers=${core.convers.value}, lines=$remoteLines" }) {
+            val c = core.convers.value
+            c.active && c.roomMode && c.channel == "262" &&
+                c.lines.any { it.kind == ConversLineKind.MSG && it.nick == "DL2XYZ" && it.text == "Hallo Runde" }
+        }
+        assertTrue(remoteLines.contains("GNOS/1 CHAT /join 262"))
+
+        core.sendConvers("Hallo zurück")
+        awaitCond { remoteLines.contains("GNOS/1 CHAT Hallo zurück") }
+        awaitCond {
+            core.convers.value.lines.any { it.outgoing && it.text == "Hallo zurück" }
+        }
+        core.leaveConvers()
+        awaitCond { remoteLines.contains("GNOS/1 CHAT /quit") }
+        awaitCond { !core.convers.value.active }
+
+        pump.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun mediaUploadRejectsOversizedImageWithoutConnection() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("media_size")),
+            links = { FakeRadioLink() },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        core.uploadMedia(ByteArray(MAX_MEDIA_BYTES + 1), "image/webp", "zu gross")
+        awaitCond { core.media.value.status.contains("zu groß") }
+        assertTrue(!core.media.value.busy)
+        scope.cancel()
+    }
+}

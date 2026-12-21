@@ -38,7 +38,7 @@ echo "1/4 Kotlin uebersetzen ..."
 "$KOTLINC" \
   "$SRC/Ax25.kt" "$SRC/BcCheck.kt" \
   "$GNS/Mail.kt" "$GNS/ChatSession.kt" "$GNS/Broadcast.kt" \
-  "$GNS/Bcsync.kt" "$GNS/Convers.kt" \
+  "$GNS/Bcsync.kt" "$GNS/Convers.kt" "$GNS/MiniJson.kt" "$GNS/Imgsync.kt" \
   "$GNS/MailSender.kt" "$GNS/MailReceiver.kt" "$GNS/MailQuery.kt" \
   "$GNS/MercuryMailReceiver.kt" "$GNS/MailResume.kt" \
   "$TEST/GnosTest.kt" \
@@ -72,6 +72,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 from gnos_ng import bccheck
 from gnos_ng import bcsync as bcsyncmod
 from gnos_ng import convers as conversmod
+from gnos_ng.mailbox_box import sync as boxsync
 from gnos_ng.app import GnosApp
 from gnos_ng.mail_transfer import MailTransferCache
 from gnos_ng.smtp import SmtpClient
@@ -103,6 +104,10 @@ def b64ud(s):
 
 def dec(s):
     return b64ud(s).decode("utf-8", "replace")
+
+
+def b64u_d(s):
+    return b64ud(s)
 
 
 def broadcast_info(call, text, prio):
@@ -290,6 +295,25 @@ cvb_cases = [
 for kind, args, _exp in cvb_cases:
     records.append("CVB\t%s\t%s" % (kind, "\t".join(b64u(a.encode("utf-8")) for a in args)))
 
+# --- Media (IMGSYNC Payload/Header) ----------------------------------------
+img_headers = [
+    {"id": "a" * 32, "sender": "DL2AAA", "created": now_t - 300, "text": "Alt",
+     "priority": "normal", "size": 100, "mime": "image/webp", "duration": 0.0,
+     "has_body": True},
+    {"id": "b" * 32, "sender": "DL3BBB", "created": now_t - 100, "text": "Neu äöü",
+     "priority": "normal", "size": 200, "mime": "image/webp", "duration": 0.0,
+     "has_body": True},
+    {"id": "c" * 32, "sender": "DL4CCC", "created": now_t, "text": "Ton",
+     "priority": "urgent", "size": 50, "mime": "audio/codec2", "duration": 3.0,
+     "has_body": True},
+]
+iml_payload = boxsync.pack_json({"headers": img_headers, "tombstones": [],
+                                 "digest": "x"})
+records.append("IML\t%s" % b64u(iml_payload))
+imu_body = bytes(range(256))
+records.append("IMU\t%s\t%s\t%.1f\t%s" % (
+    b64u(imu_body), "DL1ABC-1", now_t, b64u("Testbild".encode("utf-8"))))
+
 in_path = os.path.join(TDIR, "interop_in.txt")
 out_path = os.path.join(TDIR, "interop_out.txt")
 with open(in_path, "w", encoding="utf-8") as fh:
@@ -409,6 +433,21 @@ for idx, raw in enumerate(lines):
         kind, _args, exp_line = cvb_cases[cvb_idx]
         cvb_idx += 1
         check(dec(f[1]) == exp_line, "CVB[%d] %s" % (idx, kind))
+    elif f[0] == "IML":
+        check(int(f[1]) == 3, "IML[%d] Headeranzahl" % idx)
+        check(f[2] == "b" * 32, "IML[%d] neuestes Bild" % idx)
+        check(f[3] == "DL3BBB", "IML[%d] Absender" % idx)
+        check(dec(f[4]) == "Neu äöü", "IML[%d] Text" % idx)
+    elif f[0] == "IMU":
+        payload = boxsync.unpack_json(b64u_d(f[1]))
+        items = payload.get("items") or []
+        check(len(items) == 1, "IMU[%d] ein Eintrag" % idx)
+        item = items[0]
+        check(item.get("id") == hashlib.sha256(imu_body).hexdigest()[:32], "IMU[%d] id" % idx)
+        check(item.get("sender") == "DL1ABC-1", "IMU[%d] sender" % idx)
+        check(int(item.get("size")) == len(imu_body), "IMU[%d] size" % idx)
+        check(item.get("mime") == "image/webp", "IMU[%d] mime" % idx)
+        check(item.get("text") == "Testbild", "IMU[%d] text" % idx)
     elif f[0] == "ERR":
         check(False, "Interop-Fehler bei %d: %s" % (idx, f[1]))
     else:

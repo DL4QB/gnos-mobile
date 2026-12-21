@@ -13,6 +13,7 @@ class InterfaceTypeTest {
         assertTrue(InterfaceType.IC7100.isRadio())
         assertTrue(InterfaceType.IC7300.isRadio())
         assertTrue(InterfaceType.IC705.isRadio())
+        assertTrue(InterfaceType.YAESU991A.isRadio())
         assertFalse(InterfaceType.HAMNET.isRadio())
     }
 
@@ -22,6 +23,7 @@ class InterfaceTypeTest {
         assertTrue(InterfaceType.IC7100.usesCiv())
         assertTrue(InterfaceType.IC7300.usesCiv())
         assertTrue(InterfaceType.IC705.usesCiv())
+        assertFalse(InterfaceType.YAESU991A.usesCiv())
         assertFalse(InterfaceType.HAMNET.usesCiv())
     }
 
@@ -33,5 +35,14 @@ class InterfaceTypeTest {
         // Digirig und HAMNET haben kein CI-V, Fallback bleibt 0x88
         assertEquals(0x88, InterfaceType.DIGIRIG.defaultCivAddress())
         assertEquals(0x88, InterfaceType.HAMNET.defaultCivAddress())
+    }
+
+    @Test
+    fun yaesu991aCatUndSeriellePtt() {
+        assertTrue(InterfaceType.YAESU991A.usesYaesuCat())
+        assertTrue(InterfaceType.YAESU991A.usesSerialPtt())
+        assertEquals(4800, InterfaceType.YAESU991A.defaultSerialBaud())
+        assertTrue(InterfaceType.IC7100.usesSerialPtt())
+        assertFalse(InterfaceType.DIGIRIG.usesSerialPtt())
     }
 }

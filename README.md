@@ -1,10 +1,10 @@
 # gnos mobile
 
 **Nachrichten über Funk, direkt vom Handy.** Mit gnos mobile schreiben Funkamateure Mails, chatten
-im 1:1-Gespräch, im Rundruf oder im Convers-Kanal und verschicken Dateien über ihr Funkgerät – ganz
-ohne Internet und Mobilfunknetz. Rundrufe lassen sich von der Server-Mailbox nachholen, damit auch
-verpasste Meldungen der letzten 24 Stunden ankommen. Die App ist der kleine Bruder von
-[gnos-ng](https://github.com/DL4QB/gnos-ng) für den PC.
+im 1:1-Gespräch, im Rundruf oder im Convers-Kanal (direkt bis Kanal 262) und verschicken Dateien
+und einzelne Bilder über ihr Funkgerät – ganz ohne Internet und Mobilfunknetz. Rundrufe lassen sich
+von der Server-Mailbox nachholen, damit auch verpasste Meldungen der letzten 24 Stunden ankommen.
+Die App ist der kleine Bruder von [gnos-ng](https://github.com/DL4QB/gnos-ng) für den PC.
 
 <img src="docs/img/gnos-mobile-ic705-portable.jpg" width="760" alt="gnos mobile mit Icom IC-705 im Portabelbetrieb auf 144.950 MHz">
 
@@ -134,6 +134,7 @@ Weiter geht es mit [Funkgerät anschließen](#funkgerät-anschließen) und
   | **Icom IC-7100** | USB-Kabel und OTG-Adapter |
   | **Icom IC-705** | USB-Kabel und OTG-Adapter. **Noch nicht am Gerät erprobt** |
   | **Icom IC-7300** | USB-Kabel und OTG-Adapter. **Noch nicht erprobt**, nur Kurzwelle/6 m/4 m, **kein 2 m** |
+  | **Yaesu FT-991A** | USB-Kabel und OTG-Adapter. **Noch nicht am Gerät erprobt**; CAT 4800 Bd, PTT über USB-Standard-Port |
 
 - [ ] **Ein Handy mit USB-OTG.** Das heißt: Sie können Geräte an die Ladebuchse anschließen.
   Test: USB-Stick mit Adapter einstecken. Zeigt das Handy den Stick an, kann es OTG.
@@ -212,6 +213,15 @@ Außerdem:
 Angeschlossen wie der IC-7100, mit dem USB-Kabel des jeweiligen Geräts. Die CI-V-Adresse ist beim
 **IC-705 A4h**, beim **IC-7300 94h**. Beide wurden **noch nicht an einem Gerät erprobt**.
 
+### Yaesu FT-991A
+
+Das Funkgerät per USB-Kabel mit dem Handy verbinden (OTG-Adapter). Es erscheint als USB-Audiogerät
+und als zwei serielle Anschlüsse (CP2105). In gnos mobile unter „Schnittstelle“ **Yaesu FT-991A**
+wählen; die **CAT-Baudrate 4800** ist voreingestellt. Die App sucht den CAT-Anschluss über `ID;`
+(Enhanced-Port) und tastet über den zweiten Anschluss (Standard-Port) mit DTR oder RTS. Am Gerät
+einen Datenmodus (z. B. DATA-USB) wählen. Wie bei den anderen Geräten gilt: **noch nicht am Gerät
+erprobt**.
+
 ## Erste Einrichtung
 
 Das machen Sie **nur einmal**. Immer nur **ein Schritt**, dann der nächste. Tippen Sie auf das, was
@@ -255,7 +265,7 @@ Erlaubt sind bis zu zwei Rufzeichen, getrennt durch ein Komma oder Leerzeichen, 
 ### Schritt 5: Ihr Funkgerät antippen
 
 Legen Sie den Finger auf den Bildschirm und schieben Sie ihn nach oben. So kommt der untere Teil zum
-Vorschein. Bei **„Schnittstelle“** tippen Sie auf den Kreis vor Ihrem Funkgerät: **IC-7100**, **Digirig Lite**, IC-705 oder IC-7300.
+Vorschein. Bei **„Schnittstelle“** tippen Sie auf den Kreis vor Ihrem Funkgerät: **IC-7100**, **Digirig Lite**, IC-705, IC-7300 oder **Yaesu FT-991A**.
 
 (Am Anfang ist HAMNET angekreuzt. Das ändern Sie damit.)
 
@@ -263,21 +273,20 @@ Vorschein. Bei **„Schnittstelle“** tippen Sie auf den Kreis vor Ihrem Funkge
 
 ### Schritt 6: Senden erlauben
 
-Tippen Sie auf den **Schalter** neben „Senden über Funk erlauben“, bis er **blau** ist.
-
-**Nur mit Amateurfunkgenehmigung!** Bleibt der Schalter aus, hört die App nur zu.
+„Senden über Funk erlauben“ ist **standardmäßig eingeschaltet** (blau). Nur wenn Sie ausschließlich
+zuhören möchten, schalten Sie den Schalter aus. **Senden nur mit Amateurfunkgenehmigung!**
 
 <img src="docs/img/setup-05-senden-erlauben.png" width="320">
 
-#### Optionale Einstellungen unter „Senden über Funk erlauben“
+#### Weitere Einstellungen
 
 | Einstellung | Bedeutung und Vorgabe |
 | --- | --- |
-| **Bake senden (alle 15 min)** | Bei aktiver Verbindung meldet die App regelmäßig Ihr Rufzeichen mit „QRV mobil“. Vorgabe **Ein**. Schalten Sie die Bake aus, wenn Sie keine automatische Meldung wünschen. Über Funk setzt die Meldung voraus, dass Senden erlaubt ist. |
-| **Benachrichtigung bei Rundrufen** | Meldet neue Rundrufe, während die App im Hintergrund ist. Vorgabe **Aus**. Wenn Sie die Meldung möchten, schalten Sie sie hier ein und erlauben Sie GNOS Mobile Benachrichtigungen in Android. |
+| **Bake** | Ist immer aktiv: Bei aktiver Verbindung meldet die App alle 15 Minuten Ihr Rufzeichen mit „QRV mobil“ (über Funk nur, wenn Senden erlaubt ist). |
+| **Benachrichtigungen (Post, Chat, Rundruf)** | Meldet neue Post, neue 1:1-Chat-Nachrichten, Convers-Nachrichten und Rundrufe, während die App im Hintergrund ist. Vorgabe **Ein**; erlauben Sie GNOS Mobile Benachrichtigungen in Android. |
 | **NF-Sendepegel** | Regelt die Lautstärke des Datensignals, das das Handy ans Funkgerät ausgibt. Beginnen Sie mit der Vorgabe **50 %**. |
 | **TX-Delay (ms)** | Bestimmt den Vorlauf des Sendesignals vor dem Datenpaket. Damit hat das Funkgerät Zeit, auf Sendung umzuschalten. Beginnen Sie mit der Vorgabe **600 ms**. |
-| **CI-V-Baudrate und CI-V-Adresse** | Nur bei Icom-Geräten sichtbar. Beide Werte müssen den Einstellungen am Funkgerät entsprechen. Die Baudrate ist mit **19200** vorbelegt. Bei der Geräteauswahl setzt die App die passende Hex-Adresse ein (**88** für IC-7100, **A4** für IC-705, **94** für IC-7300). |
+| **CI-V-/CAT-Baudrate und Adresse** | Bei Icom: CI-V-Baudrate (Vorgabe 19200) und Hex-Adresse (**88** IC-7100, **94** IC-7300, **A4** IC-705). Bei **Yaesu FT-991A**: CAT-Baudrate (Vorgabe **4800**), keine Adresse. |
 
 ### Schritt 7: Akku-Knopf antippen
 
@@ -342,8 +351,10 @@ Die Leiste ganz unten zeigt das letzte Paket. Mit **„Ausklappen“** sehen Sie
 
 - **(1) Abholen:** fragt beim Forwarder nach neuer Post.
 - **(2) Neue Mail:** neue Nachricht schreiben.
-- **(3)** Eine Mail antippen, um sie zu lesen.
-- **(4)** Der Monitor.
+- **(3) Gesendet:** zeigt die gesendeten Mails (Status „Gesendet“); mit **Postfach** zurück zur
+  Hauptliste, die empfangene und fehlgeschlagene Mails enthält.
+- **(4)** Eine Mail antippen, um sie zu lesen.
+- **(5)** Der Monitor.
 
 Eine Mail mit Anhang:
 
@@ -358,21 +369,36 @@ Eine Mail schreiben:
 **(1)** Empfänger, **(2)** Betreff, **(3)** Text, **(4)** Anhang (höchstens 50 kB),
 **(5)** Senden.
 
-### Chat 1:1 und Rundruf
+### Chat 1:1, Rundruf, Convers und Media
+
+Oben stehen vier Hauptbereiche: **Postfach**, **Chat**, **MHeard** und **Media**. Im Bereich
+**Chat** gibt es die Unterreiter **Chat**, **Rundruf** und **Convers**.
+
+#### Chat (1:1)
 
 <img src="docs/img/bedienung-05-chat-oeffnen.png" width="320">
 
-**(1)** Rufzeichen der Gegenstelle eintragen, **(2)** „Öffnen“, **(3)** zum Rundruf wechseln.
+**(1)** Rufzeichen der Gegenstelle eintragen, **(2)** „Öffnen“. Das Feld **Digipeater-Weg** ist mit
+**`DL4QB-2`** vorbelegt und wird auf Funk immer benutzt; Sie können es durch ein anderes
+Rufzeichen (oder Komma-getrennt zwei) überschreiben. Darunter stehen unter **„Verbindungen“**
+alle bisherigen und laufenden Gegenstellen: **verbundene sind farblich hervorgehoben** (● und
+kräftige Farbe), getrennte bleiben sichtbar.
 
 <img src="docs/img/bedienung-06-chat.png" width="320">
 
 **(1)** Datei senden, **(2)** Nachricht schreiben, **(3)** absenden, **(4)** die Schnittstelle
 trennen, **(5)** eine empfangene Datei speichern.
 
+Wird der Chat aus **MHeard** geöffnet, verbindet sich die App sofort – auf Funk ebenfalls über
+den Standardweg `DL4QB-2`.
+
+#### Rundruf
+
 <img src="docs/img/bedienung-07-rundruf.png" width="320">
 
-**Rundruf:** **(1)** Text schreiben, **(2)** senden. Ein Rundruf über HAMNET kann von der
-Gegenstation **auch auf Funk ausgesendet** werden.
+**(1)** Text schreiben, **(2)** senden. Die neueste Zeile steht **immer sofort unten** sichtbar,
+ohne dass Sie scrollen müssen. Ein Rundruf über HAMNET kann von der Gegenstation **auch auf Funk
+ausgesendet** werden.
 
 > Dateien über Funk brauchen Zeit: Rechnen Sie mit etwa **100 Byte pro Sekunde**. Die App fragt
 > vorher nach.
@@ -391,32 +417,42 @@ steht der Status (z. B. „2 Rundruf(e) von DL4QB-10 nachgeholt“ oder „Keine
 Rundrufe liegen wie bisher in einer einfachen Datei auf dem Handy – dafür ist keine Datenbank
 nötig.
 
-#### Convers-Modus
+#### Convers (direkt Kanal 262)
 
-Der dritte Reiter **„Convers“** öffnet den Konferenz-Modus: Sie tippen die Gegenstelle und einen
-Kanal (Vorgabe `#gnos`) ein und tippen auf **„Starten“**. Die Gegenstelle bekommt eine Einladung und
-muss zustimmen (am PC mit `:join`, in gnos mobile mit **„Annehmen“**). Umgekehrt erscheint eine
-Einladung von einer anderen Station als Fenster mit **„Annehmen“** und **„Ablehnen“**.
+Der Reiter **„Convers“** verbindet sich – wie die Weboberfläche am PC – **direkt** über den Weg
+`DL4QB-2` mit dem Convers-Raum (`DL4QB-11`) und meldet sich automatisch im Ping-Pong-Kanal
+**262** an. Sobald die Schnittstelle verbunden ist, startet die Verbindung beim Öffnen des Reiters
+von selbst; der Knopf **„Convers verbinden (Kanal 262)“** startet sie erneut.
 
-Im Kanal schreiben alle Teilnehmer zusammen; oben sehen Sie Kanal, Thema und Mitglieder. Mit
-**„Verlassen“** oder `/leave` kehren Sie in den normalen Chat zurück. Mögliche Befehle in der
-Eingabezeile:
+Die Zeilen des Raums/Kanals erscheinen in der Ansicht; schreiben Sie einfach in die Eingabezeile.
+Mit **„Verlassen“** oder `/quit` beenden Sie die Convers-Verbindung. Übliche Befehle (werden
+direkt an den Convers-Raum weitergegeben):
 
 | Befehl | Wirkung |
 |---|---|
-| `/me <Text>` | Aktion (z. B. `* DL1ABC winkt`) |
-| `/topic [Text]` | Thema anzeigen oder setzen |
-| `/who` | Mitglieder abfragen |
-| `/msg <Name> <Text>` | private Nachricht an einen Teilnehmer |
-| `/join #kanal` | Kanal wechseln |
-| `/nick <Name>` | eigenen Convers-Namen ändern |
-| `/help` | Befehlsübersicht |
-| `/leave` | Convers verlassen |
+| `/join 262` | in den Ping-Pong-Kanal 262 wechseln |
+| `/pp` | Standardkanal (262) |
+| `/gnos` oder `/join #gnos` | zurück in den lokalen Raum |
+| `/list` | Kanäle und Teilnehmer anzeigen |
+| `/who` | wer ist im Raum |
+| `/me <Text>` | Aktion |
+| `/msg <Name> <Text>` | private Nachricht |
+| `/quit` | Raum verlassen |
 
-Der Convers-Modus läuft über eine offene Verbindung zur Gegenstelle; die letzten Zeilen bleiben
-auf dem Handy in einer Datei erhalten. Auf dem PC kann der Convers-Raum unter seinem Raum-Rufzeichen
-(z. B. `DL4QB-11`) auch direkt im Chat angerufen werden – das verhält sich in gnos mobile wie ein
-normaler Chat.
+Zusätzlich erscheint eine Convers-Einladung von einer anderen Station weiterhin als Fenster mit
+**„Annehmen“** und **„Ablehnen“**.
+
+#### Media (Bilder)
+
+Der Hauptbereich **„Media“** zeigt höchstens **das letzte Bild** aus der Bilder-Pinnwand der
+Server-Mailbox. Es wird **nicht automatisch** übertragen:
+
+- **„Abholen“** holt das neueste Bild der Media-Pinnwand (nur auf Knopfdruck). Es wird lokal in
+  einer Datei gespeichert; ein früheres Bild wird ersetzt (keine Datenbank).
+- **„Bild senden“** wählt ein Bild vom Handy, komprimiert es **lokal auf höchstens 6 KB** (WebP,
+  max. 640×480, bei Bedarf kleiner) und überträgt es in die Media-Pinnwand. Eine optionale
+  Beschriftung wird mitgesendet.
+- Unter dem Vorschaubild stehen Absender, Zeit, Beschriftung und Größe.
 
 ### MHeard
 
@@ -472,7 +508,8 @@ Dann oben auf **„Verbinden“**.
 | **Postfach:** Mail schreiben, senden, abholen. Anhänge bis 50 kB. | <img src="docs/img/bedienung-01-postfach.png" width="160"> |
 | **Chat 1:1:** schreiben und Dateien bis 50 kB senden und empfangen. | <img src="docs/img/bedienung-06-chat.png" width="160"> |
 | **Rundruf:** Nachricht an alle, die zuhören; verpasste Rundrufe der letzten 24 h von der Server-Mailbox nachholen. | <img src="docs/img/bedienung-07-rundruf.png" width="160"> |
-| **Convers:** Konferenz-Kanal mit Einladung, Mitgliedern, Thema, Aktionen und privaten Nachrichten. | – |
+| **Convers:** direkte Verbindung über `DL4QB-2` zum Convers-Raum mit Kanal 262. | – |
+| **Media:** letztes Bild der Media-Pinnwand nur auf Knopfdruck abholen oder ein Bild (max. 6 KB) senden. | – |
 | **MHeard:** Liste der Stationen, die Ihr Handy selbst gehört hat. | <img src="docs/img/bedienung-08-mheard.png" width="160"> |
 | **Monitor:** alles, was gesendet und empfangen wird. | <img src="docs/img/bedienung-09-monitor.png" width="160"> |
 
@@ -488,13 +525,21 @@ Außerdem:
   Sendung schalten).
 - **Digipeater-Wege** mit bis zu zwei Digipeatern.
 - **Rundruf nachholen:** Beim Verbinden und per Knopf „Nachholen“ werden verpasste Rundrufe der
-  letzten 24 Stunden von der Server-Mailbox ergänzt (ohne Datenbank, nur Datei).
-- **Convers:** Konferenz-Kanal über eine bestehende Verbindung mit Einladung/Zustimmung.
-- **Updates ab 1.1.0:** Die App sucht automatisch nach neuen Versionen und installiert sie auf
-  Wunsch direkt in der App ([Anleitung](#updates-installieren)).
+  letzten 24 Stunden von der Server-Mailbox ergänzt (ohne Datenbank, nur Datei); die neueste Zeile
+  steht immer sofort unten.
+- **Convers direkt:** Reiter verbindet sich über `DL4QB-2` mit dem Convers-Raum und Kanal 262.
+- **Media:** letztes Bild auf Knopfdruck abholen oder ein auf 6 KB komprimiertes Bild senden.
+- **1:1-Chat:** Weg `DL4QB-2` vorbelegt und änderbar; Verbindungsliste hebt laufende Verbindungen
+  farblich hervor.
+- **Bake** ist immer aktiv (alle 15 Minuten); **Senden über Funk** ist standardmäßig erlaubt;
+  Benachrichtigungen gelten für Post, 1:1-Chat, Convers und Rundruf.
+- **Yaesu FT-991A** wird als Funkgerät unterstützt (CAT 4800 Bd, PTT über USB-Standard-Port).
+- **Updates:** Die App sucht automatisch nach neuen Versionen und installiert sie direkt in der
+  App ([Anleitung](#updates-installieren)).
 
-**Was die App nicht kann:** keine Bilder-Pinnwand, keine BBS-Verwaltung, kein MeshCom, keine
-Kurzwelle über Mercury. Dafür gibt es das vollständige [gnos am PC](https://github.com/DL4QB/gnos-ng).
+**Was die App nicht kann:** keine vollständige Bilder-Pinnwand (nur das letzte Bild auf Knopfdruck),
+keine BBS-Verwaltung, kein MeshCom, keine Kurzwelle über Mercury. Dafür gibt es das vollständige
+[gnos am PC](https://github.com/DL4QB/gnos-ng).
 
 ## Updates installieren
 

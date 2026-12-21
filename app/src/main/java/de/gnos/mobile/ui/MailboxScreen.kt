@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,6 +70,7 @@ fun MailboxScreen(
     var composing by rememberSaveable { mutableStateOf(false) }
     var replying by rememberSaveable { mutableStateOf(false) }
     var deleteConfirmId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSent by rememberSaveable { mutableStateOf(false) }
 
     var draftTo by rememberSaveable { mutableStateOf("") }
     var draftSubject by rememberSaveable { mutableStateOf("") }
@@ -183,14 +185,17 @@ fun MailboxScreen(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val buttonPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
             OutlinedButton(
                 onClick = onFetchMail,
                 enabled = settings.callsign.isNotBlank(),
+                contentPadding = buttonPadding,
+                modifier = Modifier.weight(1f),
             ) {
-                Text("Abholen")
+                Text("Abholen", maxLines = 1, softWrap = false)
             }
             Button(
                 onClick = {
@@ -201,8 +206,45 @@ fun MailboxScreen(
                     composing = true
                 },
                 enabled = settings.callsign.isNotBlank(),
+                contentPadding = buttonPadding,
+                modifier = Modifier.weight(1f),
             ) {
-                Text("Neue Mail")
+                Text("Neue Mail", maxLines = 1, softWrap = false)
+            }
+            if (showSent) {
+                Button(
+                    onClick = { showSent = true },
+                    contentPadding = buttonPadding,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Gesendet", maxLines = 1, softWrap = false)
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { showSent = true },
+                    contentPadding = buttonPadding,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Gesendet", maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        if (showSent) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Gesendet (${mails.count { it.state == MailState.SENT }})",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = { showSent = false }) {
+                    Text("Postfach")
+                }
             }
         }
 
@@ -224,9 +266,14 @@ fun MailboxScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        if (mails.isEmpty()) {
+        val visibleMails = (if (showSent) {
+            mails.filter { it.state == MailState.SENT }
+        } else {
+            mails.filter { it.state != MailState.SENT }
+        }).sortedByDescending { it.timeMs }
+        if (visibleMails.isEmpty()) {
             Text(
-                text = "Keine Mails vorhanden.",
+                text = if (showSent) "Keine gesendeten Mails." else "Keine Mails vorhanden.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 16.dp),
@@ -236,7 +283,7 @@ fun MailboxScreen(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(mails, key = { it.id }) { item ->
+                items(visibleMails, key = { it.id }) { item ->
                     MailListItem(
                         mail = item,
                         onClick = {

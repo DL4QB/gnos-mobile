@@ -71,6 +71,7 @@ fun ChatScreen(
     broadcasts: List<BroadcastMessage>,
     broadcastStatus: String = "",
     convers: ConversUiState = ConversUiState(),
+    linkReady: Boolean = false,
     onOpenChat: (peer: String, via: String) -> Unit,
     onCloseChat: (String) -> Unit,
     onSendChat: (peer: String, text: String) -> Unit,
@@ -85,6 +86,7 @@ fun ChatScreen(
     onCancelConversRequest: () -> Unit = {},
     onSendConvers: (text: String) -> Unit = {},
     onLeaveConvers: () -> Unit = {},
+    onStartConversRoom: () -> Unit = {},
     pendingPeer: String? = null,
     onPendingPeerHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -92,7 +94,7 @@ fun ChatScreen(
     var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Chat, 1 = Rundruf, 2 = Convers
     var selectedPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var newPeerInput by rememberSaveable { mutableStateOf("") }
-    var newPeerViaInput by rememberSaveable { mutableStateOf("") }
+    var newPeerViaInput by rememberSaveable { mutableStateOf("DL4QB-2") }
     var newPeerError by rememberSaveable { mutableStateOf<String?>(null) }
     var chatInput by rememberSaveable { mutableStateOf("") }
     var broadcastInput by rememberSaveable { mutableStateOf("") }
@@ -125,6 +127,13 @@ fun ChatScreen(
             subTab = 0
             selectedPeer = pendingPeer
             onPendingPeerHandled()
+        }
+    }
+
+    // Convers-Modus: beim Oeffnen des Reiters direkt mit Kanal 262 verbinden.
+    LaunchedEffect(subTab, linkReady) {
+        if (subTab == 2 && linkReady && !convers.active && !convers.connecting) {
+            onStartConversRoom()
         }
     }
 
@@ -246,12 +255,19 @@ fun ChatScreen(
 
             if (conversations.isEmpty()) {
                 Text(
-                    text = "Noch keine Unterhaltungen.",
+                    text = "Noch keine Verbindungen.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
             } else {
+                Text(
+                    text = "Verbindungen",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -283,6 +299,7 @@ fun ChatScreen(
                 state = convers,
                 hasCallsign = hasCallsign,
                 onStart = onStartConvers,
+                onStartRoom = onStartConversRoom,
                 onCancelRequest = onCancelConversRequest,
                 onSend = onSendConvers,
                 onLeave = onLeaveConvers,
@@ -297,10 +314,15 @@ private fun ConversationListItem(
     conversation: Conversation,
     onClick: () -> Unit,
 ) {
+    val connected = conversation.state == PeerState.CONNECTED
+    val connecting = conversation.state == PeerState.CONNECTING
+    val container = when {
+        connected -> MaterialTheme.colorScheme.primaryContainer
+        connecting -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+    }
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-        ),
+        colors = CardDefaults.cardColors(containerColor = container),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
@@ -317,9 +339,12 @@ private fun ConversationListItem(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "${peerStateLabel(conversation.state)} • ${formatDateTime(conversation.lastTimeMs)}",
+                    text = (if (connected) "● " else "") +
+                        "${peerStateLabel(conversation.state)} • ${formatDateTime(conversation.lastTimeMs)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (connected) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (connected) FontWeight.Bold else FontWeight.Normal,
                 )
             }
             if (conversation.lastText.isNotBlank()) {
@@ -641,9 +666,9 @@ private fun BroadcastView(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(broadcasts.size) {
+    LaunchedEffect(broadcasts.size, broadcasts.lastOrNull()?.timeMs) {
         if (broadcasts.isNotEmpty()) {
-            listState.animateScrollToItem(broadcasts.lastIndex)
+            listState.scrollToItem(broadcasts.lastIndex)
         }
     }
 
@@ -710,13 +735,12 @@ private fun ConversView(
     state: ConversUiState,
     hasCallsign: Boolean,
     onStart: (String, String) -> Unit,
+    onStartRoom: () -> Unit,
     onCancelRequest: () -> Unit,
     onSend: (String) -> Unit,
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var peerInput by rememberSaveable { mutableStateOf("") }
-    var channelInput by rememberSaveable { mutableStateOf("#gnos") }
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
     LaunchedEffect(state.lines.size) {
@@ -734,18 +758,26 @@ private fun ConversView(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Convers ${state.channel}",
+                        text = if (state.roomMode) "Convers Kanal ${state.channel} (${state.peer})"
+                        else "Convers ${state.channel}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    if (state.topic.isNotBlank()) {
+                    if (state.roomMode) {
+                        Text(
+                            text = "Ping-Pong-Kanal ${state.channel} · Gegenstelle ${state.peer}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!state.roomMode && state.topic.isNotBlank()) {
                         Text(
                             text = "Thema: ${state.topic}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (state.members.isNotEmpty()) {
+                    if (!state.roomMode && state.members.isNotEmpty()) {
                         Text(
                             text = "Mitglieder: ${state.members.joinToString(", ")}",
                             style = MaterialTheme.typography.bodySmall,
@@ -784,7 +816,7 @@ private fun ConversView(
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text("Nachricht (/help)") },
+                    label = { Text(if (state.roomMode) "Nachricht (/join 262, /who, /help)" else "Nachricht (/help)") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
@@ -820,43 +852,20 @@ private fun ConversView(
                 }
                 Spacer(Modifier.height(8.dp))
             } else if (pending == null) {
-                OutlinedTextField(
-                    value = peerInput,
-                    onValueChange = { peerInput = it.uppercase() },
-                    label = { Text("Gegenstelle (Rufzeichen)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = channelInput,
-                        onValueChange = { channelInput = it },
-                        label = { Text("Kanal") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Button(
-                        onClick = {
-                            onStart(peerInput, channelInput.ifBlank { "#gnos" })
-                        },
-                        enabled = hasCallsign && peerInput.isNotBlank(),
-                    ) {
-                        Text("Starten")
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Convers läuft über eine offene Verbindung zur Gegenstelle. " +
-                        "Sie muss die Einladung bestätigen; im Kanal: /me, /topic, /who, " +
-                        "/msg <Name> <Text>, /join #kanal, /leave.",
+                    text = "Convers verbindet sich über DL4QB-2 direkt zum Convers-Raum " +
+                        "und meldet sich im Ping-Pong-Kanal 262 an (wie in der Weboberfläche am PC).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = onStartRoom,
+                    enabled = hasCallsign && !state.connecting,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (state.connecting) "Verbinde mit Convers 262 …" else "Convers verbinden (Kanal 262)")
+                }
             }
             if (state.status.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))

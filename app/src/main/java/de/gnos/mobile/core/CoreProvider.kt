@@ -5,6 +5,7 @@ import de.gnos.mobile.radio.AudioModemLink
 import de.gnos.mobile.radio.CivDevice
 import de.gnos.mobile.radio.HamnetLink
 import de.gnos.mobile.radio.PttMode
+import de.gnos.mobile.radio.Yaesu991aPtt
 import de.gnos.mobile.radio.RadioLink
 import de.gnos.mobile.radio.RadioService
 import de.gnos.mobile.radio.RadioSettings
@@ -50,7 +51,11 @@ object CoreProvider {
                 secret = settings.hamnetKey.trim(),
             )
         }
-        val mode = if (settings.interfaceType.usesCiv()) PttMode.CIV_SERIAL else PttMode.TONE_VOX
+        val mode = when {
+            settings.interfaceType.usesYaesuCat() -> PttMode.YAESU_SERIAL
+            settings.interfaceType.usesCiv() -> PttMode.CIV_SERIAL
+            else -> PttMode.TONE_VOX
+        }
         return AudioModemLink(
             app,
             RadioSettings(

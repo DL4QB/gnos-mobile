@@ -1,8 +1,10 @@
 # Vorgemerkte Erweiterungen
 
-Stand 21.12.2026: **Punkte 1 bis 9 sind umgesetzt** (zusaetzlich Dateiuebertragung
-im 1:1-Chat, Mail-Anhaenge bis 50.000 Byte, In-App-Update mit Aufraeumen alter APKs,
-Rundruf-Nachholen und Convers-Modus).
+Stand 21.12.2026: **Alle vorgemerkten Punkte und die Erweiterungen 1.3.0 sind umgesetzt**
+(Dateiuebertragung 1:1-Chat, Mail-Anhaenge bis 50 kB, In-App-Update mit APK-Aufraeumen,
+Rundruf-Nachholen, Convers direkt Kanal 262, Media letztes Bild/6-KB-Kompression, Yaesu FT-991A,
+1:1-Verbindungsliste mit DL4QB-2-Weg, Postfach Gesendet, Benachrichtigungen fuer Post/Chat/Rundruf,
+Bake immer aktiv).
 
 Reihenfolge nach Aufwand gegen Nutzen:
 
@@ -119,3 +121,28 @@ Dritter Reiter im Chat-Bereich. Einladung an eine Gegenstelle (INVITE/ACCEPT/DEC
 Kanal `#gnos` (aenderbar), Mitglieder, Thema, Nachrichten, Aktionen, private Nachrichten,
 Befehle `/me`, `/topic`, `/who`, `/msg`, `/join`, `/nick`, `/help`, `/leave`. Protokoll wie
 `gnos_ng/convers.py` (`protocol/.../gnos/Convers.kt`); Verlauf in `convers.dat`.
+
+
+## 10. Convers direkt zum Kanal 262 - umgesetzt 21.12.2026
+Der Reiter Convers verbindet sich ueber den Weg DL4QB-2 direkt mit dem Convers-Raum
+DL4QB-11 und sendet automatisch `/join 262` (Ping-Pong-Converd, wie Weboberflaeche).
+Eingehende Raumzeilen werden als System-/Chat-/Privatzeilen dargestellt; Senden geht roh
+in den Kanal, `/quit` verlaesst den Raum.
+
+## 11. Media (letztes Bild) - umgesetzt 21.12.2026
+Neuer Reiter "Media": "Abholen" ruft von der Server-Mailbox (`<Forwarder-Grundruf>-10`) per
+`GNOS/1 IMGSYNC LIST 0 1` die Liste, waehlt das neueste Bild und holt es mit `GET <id>`
+(Bundle mit Pruefsumme). "Bild senden" komprimiert lokal auf hoechstens 6144 Byte WebP
+(640x480, adaptiv 480x360/320x240/..., Qualitaets-Binaersuche) und schiebt Header und Rumpf
+per `IMGSYNC BUNDLE push`/`img:<id>`. Lokal bleibt nur das letzte Bild
+(`media_last.dat`/`media_last.bin`, keine Datenbank); keine automatische Uebertragung.
+
+## 12. Weitere Aenderungen 1.3.0
+- gnos-ng-Logo im Kopfbereich.
+- 1:1-Chat: DL4QB-2 als vorbelegter/standardmaessiger Digipeater-Weg, Verbindungsliste mit
+  Hervorhebung verbundener Stationen, MHeard-Chat sofort verbindet.
+- Rundruf springt bei neuen Zeilen sofort ans Listenende.
+- Einstellungen: Bake immer aktiv (Schalter entfernt), Benachrichtigungen fuer Post/Chat/Rundruf
+  (Standard an), Senden ueber Funk standardmaessig an, Yaesu FT-991A (CAT 4800 Bd / PTT ueber
+  Standard-Port DTR/RTS) ergaenzt.
+- Postfach: Reiter/Knopf "Gesendet".

@@ -819,6 +819,28 @@ private fun runInterop(inPath: String, outPath: String) {
                         out.add(parts.joinToString("\t"))
                     }
                 }
+                "IML" -> {
+                    val payload = Imgsync.b64UrlDecode(f[1])
+                    val headers = Imgsync.parseHeaders(payload)
+                    val latest = Imgsync.chooseLatestImage(headers)
+                    out.add(
+                        "IML\t${headers.size}\t${latest?.id ?: "-"}\t${latest?.sender ?: ""}\t" +
+                            enc(latest?.text ?: "")
+                    )
+                }
+                "IMU" -> {
+                    val body = Imgsync.b64UrlDecode(f[1])
+                    val header = Imgsync.uploadHeader(
+                        id = Imgsync.imageId(body),
+                        sender = f[2],
+                        createdSec = f[3].toDouble(),
+                        text = dec(f[4]),
+                        size = body.size,
+                        mime = Imgsync.ALLOWED_MIME,
+                    )
+                    val payload = Imgsync.pushPayload(header)
+                    out.add("IMU\t${Imgsync.b64UrlEncode(payload)}")
+                }
                 "CVB" -> {
                     val kind = f[1]
                     val a = (2 until f.size).map { dec(f[it]) }

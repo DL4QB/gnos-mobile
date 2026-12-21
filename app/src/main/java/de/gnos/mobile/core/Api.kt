@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 
 /** Gewaehlte Schnittstelle. */
-enum class InterfaceType { DIGIRIG, IC7100, IC7300, IC705, HAMNET }
+enum class InterfaceType { DIGIRIG, IC7100, IC7300, IC705, YAESU991A, HAMNET }
 
 /** Funk-Schnittstelle (kein HAMNET): braucht Mikrofon und USB-Audio. */
 fun InterfaceType.isRadio(): Boolean = this != InterfaceType.HAMNET
@@ -18,12 +18,25 @@ fun InterfaceType.isRadio(): Boolean = this != InterfaceType.HAMNET
 fun InterfaceType.usesCiv(): Boolean =
     this == InterfaceType.IC7100 || this == InterfaceType.IC7300 || this == InterfaceType.IC705
 
+/** PTT ueber serielle CAT-Schnittstelle (Icom CI-V oder Yaesu CAT). */
+fun InterfaceType.usesSerialPtt(): Boolean = usesCiv() || this == InterfaceType.YAESU991A
+
+/** Yaesu FT-991A: CAT 4800 Bd, PTT ueber zweiten seriellen Anschluss (RTS/DTR). */
+fun InterfaceType.usesYaesuCat(): Boolean = this == InterfaceType.YAESU991A
+
 /** Vorgabe-CI-V-Adresse (hex) je Geraet. */
 fun InterfaceType.defaultCivAddress(): Int = when (this) {
     InterfaceType.IC7100 -> 0x88
     InterfaceType.IC7300 -> 0x94
     InterfaceType.IC705 -> 0xA4
     else -> 0x88
+}
+
+/** Vorgabe-Baudrate der seriellen CAT-Schnittstelle. */
+fun InterfaceType.defaultSerialBaud(): Int = when (this) {
+    InterfaceType.YAESU991A -> 4800
+    InterfaceType.IC7300 -> 19200
+    else -> 19200
 }
 
 /** Alle Einstellungen des Einstellungsdialogs. */
@@ -35,10 +48,10 @@ data class AppSettings(
     /** Optionaler Digipeater-Weg zum Forwarder (0..2 Rufzeichen, kommagetrennt). */
     val forwarderPath: String = "",
     val interfaceType: InterfaceType = InterfaceType.HAMNET,
-    /** Senden ueber Funk (PTT) erlaubt. Aus = nur Empfang. */
-    val txAllowed: Boolean = false,
-    /** Benachrichtigung bei eingehendem Rundruf (Standard aus). */
-    val notifyBroadcasts: Boolean = false,
+    /** Senden ueber Funk (PTT) erlaubt. Aus = nur Empfang (Standard an). */
+    val txAllowed: Boolean = true,
+    /** Benachrichtigungen bei Post, 1:1-Chat und Rundruf (Standard an). */
+    val notifyBroadcasts: Boolean = true,
     /** Periodische Bake alle 15 Minuten senden (Standard an). */
     val beaconEnabled: Boolean = true,
     /** Beim Oeffnen automatisch nach neuen Versionen suchen (Standard an). */
@@ -138,6 +151,26 @@ data class ConversUiState(
     val members: List<String> = emptyList(),
     val pendingInvite: ConversInvite? = null,
     val lines: List<ConversLine> = emptyList(),
+    val status: String = "",
+    val roomMode: Boolean = false,
+    val connecting: Boolean = false,
+)
+
+/** Letztes Bild aus Media (nur eines wird lokal gehalten). */
+data class MediaItemInfo(
+    val id: String,
+    val sender: String,
+    val timeMs: Long,
+    val text: String,
+    val mime: String,
+    val size: Int,
+    val outgoing: Boolean = false,
+)
+
+data class MediaUiState(
+    val item: MediaItemInfo? = null,
+    val image: ByteArray? = null,
+    val busy: Boolean = false,
     val status: String = "",
 )
 
@@ -244,6 +277,9 @@ interface GnosCore {
     /** Zustand und Verlauf des Convers-Modus. */
     val convers: StateFlow<ConversUiState>
 
+    /** Letztes Bild aus Media (Bilder-Pinnwand). */
+    val media: StateFlow<MediaUiState>
+
     /** Neueste Mail zuerst (ein- und ausgehende). */
     val mails: StateFlow<List<MailItem>>
 
@@ -282,6 +318,15 @@ interface GnosCore {
     fun cancelConversRequest()
     fun sendConvers(text: String)
     fun leaveConvers()
+
+    /** Direkt mit dem Convers-Raum (Kanal 262) ueber DL4QB-2 verbinden. */
+    fun startConversRoom()
+
+    /** Letztes Bild aus Media von der Server-Mailbox abholen. */
+    fun fetchLastMedia()
+
+    /** Bild in Media uebertragen (bereits auf max. 6 KB komprimiert). */
+    fun uploadMedia(imageBytes: ByteArray, mime: String, text: String = "")
 
     fun sendMail(to: String, subject: String, body: String)
     fun resendMail(id: String)

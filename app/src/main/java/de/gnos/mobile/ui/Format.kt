@@ -68,6 +68,7 @@ fun interfaceLabel(type: InterfaceType): String = when (type) {
     InterfaceType.IC7100 -> "IC-7100"
     InterfaceType.IC7300 -> "IC-7300"
     InterfaceType.IC705 -> "IC-705"
+    InterfaceType.YAESU991A -> "Yaesu FT-991A"
     InterfaceType.HAMNET -> "HAMNET"
 }
 

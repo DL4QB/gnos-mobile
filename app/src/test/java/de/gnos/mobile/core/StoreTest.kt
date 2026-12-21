@@ -339,4 +339,36 @@ class StoreTest {
         )
         assertEquals(200, store.loadSettings().rxLevelPercent)
     }
+
+    @Test
+    fun lastMediaPersistsAsFilePairWithoutDatabase() {
+        val dir = tempFolder.newFolder("media")
+        val store = Store(dir)
+        val info = MediaItemInfo(
+            id = "0123456789abcdef0123456789abcdef",
+            sender = "DL3BBB",
+            timeMs = 1_700_000_000_000L,
+            text = "Testbild äöü\tmit Tab",
+            mime = "image/webp",
+            size = 5,
+            outgoing = false,
+        )
+        val data = byteArrayOf(1, 2, 3, 4, 5)
+        store.saveLastMedia(info, data)
+        val (loadedInfo, loadedData) = Store(dir).loadLastMedia()!!
+        assertEquals(info, loadedInfo)
+        assertArrayEquals(data, loadedData)
+        assertTrue(File(dir, "media_last.bin").isFile)
+        assertTrue(tempFolder.newFolder("media_empty").listFiles().isNullOrEmpty())
+        assertTrue(Store(tempFolder.newFolder("media_none")).loadLastMedia() == null)
+    }
+
+    @Test
+    fun legacySettingsEinUndBenachrichtigungenStandardAn() {
+        val dir = tempFolder.newFolder("legacy_defaults")
+        File(dir, "settings.dat").writeText("callsign=DL1ABC\ninterfaceType=HAMNET\n", Charsets.UTF_8)
+        val loaded = Store(dir).loadSettings()
+        assertTrue(loaded.txAllowed)
+        assertTrue(loaded.notifyBroadcasts)
+    }
 }

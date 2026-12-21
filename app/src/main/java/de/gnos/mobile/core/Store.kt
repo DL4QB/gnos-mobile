@@ -18,6 +18,8 @@ class Store(private val dir: File) {
     private val chatsFile = File(dir, "chats.dat")
     private val broadcastsFile = File(dir, "broadcasts.dat")
     private val conversFile = File(dir, "convers.dat")
+    private val mediaMetaFile = File(dir, "media_last.dat")
+    private val mediaDataFile = File(dir, "media_last.bin")
     private val mheardFile = File(dir, "mheard.dat")
     private val sharedFilesDir = File(dir, SHARED_FILES_DIR)
 
@@ -297,6 +299,47 @@ class Store(private val dir: File) {
         writeAtomic(conversFile, content)
     }
 
+
+    /** Letztes Bild aus Media (Metadaten + Bilddaten, hoechstens eines). */
+    fun loadLastMedia(): Pair<MediaItemInfo, ByteArray>? {
+        val lines = readLinesSafe(mediaMetaFile) ?: return null
+        val line = lines.firstOrNull { it.isNotEmpty() } ?: return null
+        val parts = line.split('\t')
+        if (parts.size != 7) return null
+        val timeMs = parts[2].toLongOrNull() ?: return null
+        val size = parts[5].toIntOrNull() ?: return null
+        val outgoing = parts[6].toBooleanStrictOrNull() ?: return null
+        val data = try {
+            if (mediaDataFile.isFile) mediaDataFile.readBytes() else null
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val info = MediaItemInfo(
+            id = unescape(parts[0]),
+            sender = unescape(parts[1]),
+            timeMs = timeMs,
+            text = unescape(parts[3]),
+            mime = unescape(parts[4]),
+            size = size,
+            outgoing = outgoing,
+        )
+        return info to data
+    }
+
+    fun saveLastMedia(info: MediaItemInfo, data: ByteArray) {
+        val line = buildString {
+            append(escape(info.id)).append('\t')
+            append(escape(info.sender)).append('\t')
+            append(info.timeMs).append('\t')
+            append(escape(info.text)).append('\t')
+            append(escape(info.mime)).append('\t')
+            append(info.size).append('\t')
+            append(info.outgoing).append('\n')
+        }
+        writeAtomic(mediaDataFile, data)
+        writeAtomic(mediaMetaFile, line)
+    }
+
     fun loadMHeard(): List<MHeardEntry> {
         val lines = readLinesSafe(mheardFile) ?: return emptyList()
         val result = ArrayList<MHeardEntry>(lines.size)
@@ -353,11 +396,15 @@ class Store(private val dir: File) {
     }
 
     private fun writeAtomic(target: File, content: String) {
+        writeAtomic(target, content.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun writeAtomic(target: File, content: ByteArray) {
         if (!dir.exists()) {
             dir.mkdirs()
         }
         val tmp = File(dir, "${target.name}.tmp")
-        tmp.writeText(content, Charsets.UTF_8)
+        tmp.writeBytes(content)
         try {
             Files.move(
                 tmp.toPath(),
