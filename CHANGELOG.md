@@ -1,5 +1,9 @@
 # Aenderungen
 
+## 1.1.13
+
+- Testversion zur erneuten Prüfung des Update-Ablaufs (Funktionsumfang wie 1.1.12).
+
 ## 1.1.12
 
 - Testversion zur Prüfung der Aktualisierung von 1.1.11 auf 1.1.12.
