@@ -51,6 +51,8 @@ fun GnosApp(
     val conversations by core.conversations.collectAsState()
     val messages by core.messages.collectAsState()
     val broadcasts by core.broadcasts.collectAsState()
+    val broadcastStatus by core.broadcastStatus.collectAsState()
+    val convers by core.convers.collectAsState()
     val mails by core.mails.collectAsState()
     val mailStatus by core.mailStatus.collectAsState()
     val mheard by core.mheard.collectAsState()
@@ -174,6 +176,8 @@ fun GnosApp(
                                 conversations = conversations,
                                 messages = messages,
                                 broadcasts = broadcasts,
+                                broadcastStatus = broadcastStatus,
+                                convers = convers,
                                 onOpenChat = { peer, via -> core.openChat(peer, via) },
                                 onCloseChat = { core.closeChat(it) },
                                 onSendChat = { peer, text -> core.sendChat(peer, text) },
@@ -181,6 +185,13 @@ fun GnosApp(
                                 onCancelChatFile = { core.cancelChatFile(it) },
                                 onReadSharedFile = { core.readSharedFile(it) },
                                 onSendBroadcast = { text -> core.sendBroadcast(text) },
+                                onSyncBroadcasts = { core.syncBroadcasts() },
+                                onStartConvers = { peer, channel -> core.startConvers(peer, channel) },
+                                onAcceptConversInvite = { core.acceptConversInvite() },
+                                onDeclineConversInvite = { core.declineConversInvite() },
+                                onCancelConversRequest = { core.cancelConversRequest() },
+                                onSendConvers = { core.sendConvers(it) },
+                                onLeaveConvers = { core.leaveConvers() },
                                 pendingPeer = pendingChatPeer,
                                 onPendingPeerHandled = { pendingChatPeer = null },
                                 modifier = Modifier.weight(1f),

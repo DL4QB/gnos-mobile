@@ -17,6 +17,7 @@ class Store(private val dir: File) {
     private val mailsFile = File(dir, "mails.dat")
     private val chatsFile = File(dir, "chats.dat")
     private val broadcastsFile = File(dir, "broadcasts.dat")
+    private val conversFile = File(dir, "convers.dat")
     private val mheardFile = File(dir, "mheard.dat")
     private val sharedFilesDir = File(dir, SHARED_FILES_DIR)
 
@@ -222,15 +223,21 @@ class Store(private val dir: File) {
         for (line in lines) {
             if (line.isEmpty()) continue
             val parts = line.split('\t')
-            if (parts.size != 4) continue
+            if (parts.size != 4 && parts.size != 5) continue
             val outgoing = parts[1].toBooleanStrictOrNull() ?: continue
             val timeMs = parts[3].toLongOrNull() ?: continue
+            val synced = if (parts.size == 5) {
+                parts[4].toBooleanStrictOrNull() ?: continue
+            } else {
+                false
+            }
             result.add(
                 BroadcastMessage(
                     from = unescape(parts[0]),
                     outgoing = outgoing,
                     text = unescape(parts[2]),
                     timeMs = timeMs,
+                    synced = synced,
                 )
             )
         }
@@ -244,10 +251,50 @@ class Store(private val dir: File) {
                 append(escape(b.from)).append('\t')
                 append(b.outgoing).append('\t')
                 append(escape(b.text)).append('\t')
-                append(b.timeMs).append('\n')
+                append(b.timeMs).append('\t')
+                append(b.synced).append('\n')
             }
         }
         writeAtomic(broadcastsFile, content)
+    }
+
+    fun loadConversLines(): List<ConversLine> {
+        val lines = readLinesSafe(conversFile) ?: return emptyList()
+        val result = ArrayList<ConversLine>(lines.size)
+        for (line in lines) {
+            if (line.isEmpty()) continue
+            val parts = line.split('\t')
+            if (parts.size != 6) continue
+            val kind = ConversLineKind.entries.firstOrNull { it.name == parts[2] } ?: continue
+            val outgoing = parts[3].toBooleanStrictOrNull() ?: continue
+            val timeMs = parts[4].toLongOrNull() ?: continue
+            result.add(
+                ConversLine(
+                    channel = unescape(parts[0]),
+                    nick = unescape(parts[1]),
+                    text = unescape(parts[5]),
+                    kind = kind,
+                    outgoing = outgoing,
+                    timeMs = timeMs,
+                )
+            )
+        }
+        return result.takeLast(MAX_HISTORY)
+    }
+
+    fun saveConversLines(lines: List<ConversLine>) {
+        val bounded = lines.takeLast(MAX_HISTORY)
+        val content = buildString {
+            for (l in bounded) {
+                append(escape(l.channel)).append('\t')
+                append(escape(l.nick)).append('\t')
+                append(l.kind.name).append('\t')
+                append(l.outgoing).append('\t')
+                append(l.timeMs).append('\t')
+                append(escape(l.text)).append('\n')
+            }
+        }
+        writeAtomic(conversFile, content)
     }
 
     fun loadMHeard(): List<MHeardEntry> {

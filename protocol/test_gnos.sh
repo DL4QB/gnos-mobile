@@ -38,6 +38,7 @@ echo "1/4 Kotlin uebersetzen ..."
 "$KOTLINC" \
   "$SRC/Ax25.kt" "$SRC/BcCheck.kt" \
   "$GNS/Mail.kt" "$GNS/ChatSession.kt" "$GNS/Broadcast.kt" \
+  "$GNS/Bcsync.kt" "$GNS/Convers.kt" \
   "$GNS/MailSender.kt" "$GNS/MailReceiver.kt" "$GNS/MailQuery.kt" \
   "$GNS/MercuryMailReceiver.kt" "$GNS/MailResume.kt" \
   "$TEST/GnosTest.kt" \
@@ -69,6 +70,8 @@ import zlib
 sys.stdout.reconfigure(encoding="utf-8")
 
 from gnos_ng import bccheck
+from gnos_ng import bcsync as bcsyncmod
+from gnos_ng import convers as conversmod
 from gnos_ng.app import GnosApp
 from gnos_ng.mail_transfer import MailTransferCache
 from gnos_ng.smtp import SmtpClient
@@ -226,6 +229,67 @@ for frm, to, subj, body, mid, path, created in env_cases:
     records.append("RSND\t%s\t%s\t%s\t%s\t%s\t%s\t%d" % (
         frm, to, b64u(subj.encode()), mid, b64u(body.encode()), b64u(path.encode()), created))
 
+# --- Rundruf-Abgleich (BCSYNC) und Convers ---------------------------------
+bcp_cases = []
+now_t = 1_700_000_000.0
+since_t = now_t - 86400.0
+bcsync_items = [
+    {"ts": now_t - 3600.0, "call": "DL1ABC", "text": "Hallo Rundruf äöü",
+     "rep": False, "prio": True, "uv": False},
+    {"ts": now_t - 1800.0, "call": "DL2XYZ-3", "text": "Zeile \"Zitat\" und \\ slash",
+     "rep": True, "prio": False, "uv": True},
+    {"ts": now_t - 100.0, "call": "DL3AAA", "text": "x" * 400, "rep": False,
+     "prio": False, "uv": False},
+    {"ts": since_t - 100000.0, "call": "DL1ABC", "text": "zu alt",
+     "rep": False, "prio": False, "uv": False},
+    {"ts": now_t, "call": "1234", "text": "ungueltiges Rufzeichen",
+     "rep": False, "prio": False, "uv": False},
+]
+bcs_parts = bcsyncmod.encode_parts(bcsync_items)
+bcs_lines = ["PART %d %d %s" % (i, len(bcs_parts), part)
+             for i, part in enumerate(bcs_parts, 1)]
+bcs_lines.append("END %d %d" % (len(bcs_parts), len(bcsync_items)))
+bcp_cases.append((since_t, now_t, bcsync_items))
+records.append("BCP\t%.3f\t%.3f\t%s" % (
+    since_t, now_t, "\t".join(b64u(l.encode("ascii")) for l in bcs_lines)))
+
+cvp_cases = [
+    "MSG #gnos DL1ABC Hallo Welt",
+    "INVITE 12-1 #gnos DL1ABC Thema mit Leerzeichen",
+    "DECLINE 12-1 busy",
+    "JOIN #gnos DL1ABC-1",
+    "ACTION #gnos DL1ABC winkt",
+    "PRIV #gnos DL1ABC DL2XYZ leise",
+    "TOPIC #gnos Runde am Abend",
+    "LEAVE #gnos DL1ABC",
+    "WHO #gnos",
+    "NAMES #gnos DL1ABC,DL2XYZ",
+    "unbekannt ohne teile",
+]
+for arg in cvp_cases:
+    records.append("CVP\t%s" % b64u(arg.encode("utf-8")))
+records.append("CVP\t%s" % b64u(b"   "))
+
+cvb_cases = [
+    ("invite", ["12-1", "#gnos", "DL1ABC", "Thema"],
+     conversmod.invite_line("12-1", "#gnos", "DL1ABC", "Thema")),
+    ("invite", ["12-1", "#gnos", "DL1ABC"], conversmod.invite_line("12-1", "#gnos", "DL1ABC")),
+    ("accept", ["12-1", "#gnos", "DL1ABC"], conversmod.accept_line("12-1", "#gnos", "DL1ABC")),
+    ("decline", ["12-1", "busy"], conversmod.decline_line("12-1", "busy")),
+    ("join", ["#gnos", "DL1ABC-1"], conversmod.join_line("#gnos", "DL1ABC-1")),
+    ("msg", ["#gnos", "DL1ABC", "Hallo\nWelt"], conversmod.msg_line("#gnos", "DL1ABC", "Hallo\nWelt")),
+    ("action", ["#gnos", "DL1ABC", "winkt"], conversmod.action_line("#gnos", "DL1ABC", "winkt")),
+    ("priv", ["#gnos", "DL1ABC", "DL2XYZ", "leise"],
+     conversmod.priv_line("#gnos", "DL1ABC", "DL2XYZ", "leise")),
+    ("topic", ["#gnos", "Runde"], conversmod.topic_line("#gnos", "Runde")),
+    ("leave", ["#gnos", "DL1ABC"], conversmod.leave_line("#gnos", "DL1ABC")),
+    ("who", ["#gnos"], conversmod.who_line("#gnos")),
+    ("names", ["#gnos", "DL2XYZ", "DL1ABC"],
+     conversmod.names_line("#gnos", {"DL2XYZ", "DL1ABC"})),
+]
+for kind, args, _exp in cvb_cases:
+    records.append("CVB\t%s\t%s" % (kind, "\t".join(b64u(a.encode("utf-8")) for a in args)))
+
 in_path = os.path.join(TDIR, "interop_in.txt")
 out_path = os.path.join(TDIR, "interop_out.txt")
 with open(in_path, "w", encoding="utf-8") as fh:
@@ -239,6 +303,9 @@ bp_idx = 0
 env_idx = 0
 mq_idx = 0
 rsnd_idx = 0
+bcp_idx = 0
+cvp_idx = 0
+cvb_idx = 0
 lines = open(out_path, encoding="utf-8").read().split("\n")
 for idx, raw in enumerate(lines):
     if not raw:
@@ -312,6 +379,36 @@ for idx, raw in enumerate(lines):
         check(all(r.startswith("250 BLOCK ") for r in replies[1:]), "RSND[%d] BLOCK-Antworten" % idx)
         check(maillines and maillines[-1].startswith("GNOS/1 MAILX END "), "RSND[%d] END" % idx)
         check(mail == env_kotlin, "RSND[%d] Inhalt byte-genau" % idx)
+    elif f[0] == "BCS":
+        since_c, now_c, items = bcp_cases[bcp_idx]
+        bcp_idx += 1
+        exp_err = f[1]
+        check(exp_err == "-", "BCS[%d] kein Fehler (%s)" % (idx, exp_err))
+        exp = bcsyncmod.clean_remote(items, since_c, now_c)
+        check(int(f[2]) == len(exp), "BCS[%d] Anzahl (%s vs %d)" % (idx, f[2], len(exp)))
+        for k, e in enumerate(exp[:int(f[2])] if int(f[2]) < len(exp) else exp):
+            row = dec(f[3 + k]).split("\t")
+            check(abs(float(row[0]) - e["ts"]) < 0.05, "BCS[%d] ts[%d]" % (idx, k))
+            check(row[1] == e["call"], "BCS[%d] call[%d]" % (idx, k))
+            check(row[2] == e["text"], "BCS[%d] text[%d]" % (idx, k))
+            check(row[3] == ("1" if e["rep"] else "0"), "BCS[%d] rep[%d]" % (idx, k))
+            check(row[4] == ("1" if e["prio"] else "0"), "BCS[%d] prio[%d]" % (idx, k))
+            check(row[5] == ("1" if e["uv"] else "0"), "BCS[%d] uv[%d]" % (idx, k))
+    elif f[0] == "CVP":
+        arg = cvp_cases[cvp_idx] if cvp_idx < len(cvp_cases) else "   "
+        cvp_idx += 1
+        exp_verb, exp_parts = conversmod.parse(arg)
+        if not exp_parts:
+            check(f[1] == "-", "CVP[%d] leer" % idx)
+        else:
+            check(f[1] == exp_verb, "CVP[%d] verb (%s vs %s)" % (idx, f[1], exp_verb))
+            check(int(f[2]) == len(exp_parts), "CVP[%d] Teileanzahl" % idx)
+            got_parts = [dec(x) for x in f[3:]]
+            check(got_parts == exp_parts, "CVP[%d] Teile (%s vs %s)" % (idx, got_parts, exp_parts))
+    elif f[0] == "CVB":
+        kind, _args, exp_line = cvb_cases[cvb_idx]
+        cvb_idx += 1
+        check(dec(f[1]) == exp_line, "CVB[%d] %s" % (idx, kind))
     elif f[0] == "ERR":
         check(False, "Interop-Fehler bei %d: %s" % (idx, f[1]))
     else:

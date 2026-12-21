@@ -90,6 +90,7 @@ class E2eTest {
                     override fun update(text: String) {}
                     override fun stop() {}
                 },
+                broadcastSyncInitialDelayMs = 60_000L,
             )
             core.saveSettings(
                 AppSettings(
@@ -255,6 +256,7 @@ class E2eTest {
                     override fun update(text: String) {}
                     override fun stop() {}
                 },
+                broadcastSyncInitialDelayMs = 60_000L,
             )
             core.saveSettings(
                 AppSettings(

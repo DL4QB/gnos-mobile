@@ -1,8 +1,10 @@
 # gnos mobile
 
 **Nachrichten über Funk, direkt vom Handy.** Mit gnos mobile schreiben Funkamateure Mails, chatten
-und verschicken Dateien über ihr Funkgerät – ganz ohne Internet und Mobilfunknetz. Die App ist der
-kleine Bruder von [gnos-ng](https://github.com/DL4QB/gnos-ng) für den PC.
+im 1:1-Gespräch, im Rundruf oder im Convers-Kanal und verschicken Dateien über ihr Funkgerät – ganz
+ohne Internet und Mobilfunknetz. Rundrufe lassen sich von der Server-Mailbox nachholen, damit auch
+verpasste Meldungen der letzten 24 Stunden ankommen. Die App ist der kleine Bruder von
+[gnos-ng](https://github.com/DL4QB/gnos-ng) für den PC.
 
 <img src="docs/img/gnos-mobile-ic705-portable.jpg" width="760" alt="gnos mobile mit Icom IC-705 im Portabelbetrieb auf 144.950 MHz">
 
@@ -152,6 +154,8 @@ Weiter geht es mit [Funkgerät anschließen](#funkgerät-anschließen) und
 | **Rufzeichen mit SSID** | Ihr Rufzeichen plus eine Zahl, z. B. `DL0XYZ-5`. So lassen sich mehrere Geräte unterscheiden. |
 | **Forwarder** | Die Station, die Ihre Mail annimmt und weiterleitet. Voreingestellt ist `DL4QB-2`. |
 | **HAMNET** | Das Datennetz der Funkamateure. Für die App **nicht nötig**. |
+| **Convers** | Konferenz-Kanal über eine bestehende Funkverbindung (wie ein Gruppenchat). |
+| **Nachholen** | Rundrufe der letzten 24 Stunden von der Server-Mailbox abholen. |
 
 ## Funkgerät anschließen
 
@@ -373,6 +377,47 @@ Gegenstation **auch auf Funk ausgesendet** werden.
 > Dateien über Funk brauchen Zeit: Rechnen Sie mit etwa **100 Byte pro Sekunde**. Die App fragt
 > vorher nach.
 
+#### Rundrufe nachholen
+
+Eine Station, die nicht immer eingeschaltet ist, verpasst Rundrufe. **gnos mobile** holt deshalb
+beim Verbinden der Schnittstelle – kurz nachdem oben **„Verbunden“** steht, als erster
+Verbindungsversuch – die Rundrufe der letzten **24 Stunden** von der Mailbox der Server-Station
+(`Grundruf Ihres Forwarders` + `-10`, bei `DL4QB-2` also `DL4QB-10`) und ergänzt die eigene Liste.
+Vorhandene Rundrufe werden nie überschrieben oder gelöscht. Nachgeholte Einträge tragen ein **↺**
+vor dem Rufzeichen.
+
+Im Reiter **„Rundruf“** können Sie den Abgleich jederzeit mit **„Nachholen“** wiederholen; daneben
+steht der Status (z. B. „2 Rundruf(e) von DL4QB-10 nachgeholt“ oder „Keine neuen Rundrufe“). Die
+Rundrufe liegen wie bisher in einer einfachen Datei auf dem Handy – dafür ist keine Datenbank
+nötig.
+
+#### Convers-Modus
+
+Der dritte Reiter **„Convers“** öffnet den Konferenz-Modus: Sie tippen die Gegenstelle und einen
+Kanal (Vorgabe `#gnos`) ein und tippen auf **„Starten“**. Die Gegenstelle bekommt eine Einladung und
+muss zustimmen (am PC mit `:join`, in gnos mobile mit **„Annehmen“**). Umgekehrt erscheint eine
+Einladung von einer anderen Station als Fenster mit **„Annehmen“** und **„Ablehnen“**.
+
+Im Kanal schreiben alle Teilnehmer zusammen; oben sehen Sie Kanal, Thema und Mitglieder. Mit
+**„Verlassen“** oder `/leave` kehren Sie in den normalen Chat zurück. Mögliche Befehle in der
+Eingabezeile:
+
+| Befehl | Wirkung |
+|---|---|
+| `/me <Text>` | Aktion (z. B. `* DL1ABC winkt`) |
+| `/topic [Text]` | Thema anzeigen oder setzen |
+| `/who` | Mitglieder abfragen |
+| `/msg <Name> <Text>` | private Nachricht an einen Teilnehmer |
+| `/join #kanal` | Kanal wechseln |
+| `/nick <Name>` | eigenen Convers-Namen ändern |
+| `/help` | Befehlsübersicht |
+| `/leave` | Convers verlassen |
+
+Der Convers-Modus läuft über eine offene Verbindung zur Gegenstelle; die letzten Zeilen bleiben
+auf dem Handy in einer Datei erhalten. Auf dem PC kann der Convers-Raum unter seinem Raum-Rufzeichen
+(z. B. `DL4QB-11`) auch direkt im Chat angerufen werden – das verhält sich in gnos mobile wie ein
+normaler Chat.
+
 ### MHeard
 
 <img src="docs/img/bedienung-08-mheard.png" width="320">
@@ -426,7 +471,8 @@ Dann oben auf **„Verbinden“**.
 |---|---|
 | **Postfach:** Mail schreiben, senden, abholen. Anhänge bis 50 kB. | <img src="docs/img/bedienung-01-postfach.png" width="160"> |
 | **Chat 1:1:** schreiben und Dateien bis 50 kB senden und empfangen. | <img src="docs/img/bedienung-06-chat.png" width="160"> |
-| **Rundruf:** Nachricht an alle, die zuhören. | <img src="docs/img/bedienung-07-rundruf.png" width="160"> |
+| **Rundruf:** Nachricht an alle, die zuhören; verpasste Rundrufe der letzten 24 h von der Server-Mailbox nachholen. | <img src="docs/img/bedienung-07-rundruf.png" width="160"> |
+| **Convers:** Konferenz-Kanal mit Einladung, Mitgliedern, Thema, Aktionen und privaten Nachrichten. | – |
 | **MHeard:** Liste der Stationen, die Ihr Handy selbst gehört hat. | <img src="docs/img/bedienung-08-mheard.png" width="160"> |
 | **Monitor:** alles, was gesendet und empfangen wird. | <img src="docs/img/bedienung-09-monitor.png" width="160"> |
 
@@ -441,17 +487,22 @@ Außerdem:
 - **Benachrichtigungen** bei neuer Post, absichtlich ohne Ton (ein Ton könnte das Funkgerät auf
   Sendung schalten).
 - **Digipeater-Wege** mit bis zu zwei Digipeatern.
-- **Updates ab 1.1.0:** Die App sucht automatisch nach neuen Versionen. Sie starten die
-  [Installation](#updates-installieren) in der App.
+- **Rundruf nachholen:** Beim Verbinden und per Knopf „Nachholen“ werden verpasste Rundrufe der
+  letzten 24 Stunden von der Server-Mailbox ergänzt (ohne Datenbank, nur Datei).
+- **Convers:** Konferenz-Kanal über eine bestehende Verbindung mit Einladung/Zustimmung.
+- **Updates ab 1.1.0:** Die App sucht automatisch nach neuen Versionen und installiert sie auf
+  Wunsch direkt in der App ([Anleitung](#updates-installieren)).
 
 **Was die App nicht kann:** keine Bilder-Pinnwand, keine BBS-Verwaltung, kein MeshCom, keine
 Kurzwelle über Mercury. Dafür gibt es das vollständige [gnos am PC](https://github.com/DL4QB/gnos-ng).
 
 ## Updates installieren
 
-Diese Anleitung gilt ab Version 1.1.0. Welche Version verfügbar ist, steht in den
-[GitHub-Releases](https://github.com/DL4QB/gnos-mobile/releases/latest). Die Suche braucht
+Diese Anleitung gilt ab Version 1.1.15 (In-App-Update). Welche Version verfügbar ist, steht in
+den [GitHub-Releases](https://github.com/DL4QB/gnos-mobile/releases/latest). Die Suche braucht
 eine Internetverbindung. Wenn die App eine neuere Version findet, erscheint oben ein Hinweis.
+Ältere Versionen bis 1.1.14 öffnen beim Aktualisieren noch den Browser – folgen Sie dann
+[Schritt 4](#4-wenn-es-nicht-klappt-browser-als-rückfall).
 
 <img src="docs/img/update-01-hinweis.png" width="320" alt="Hinweis auf eine neue Version">
 
@@ -517,7 +568,7 @@ suchen“** können Sie dann selbst nachsehen.
 
 **Die Datei lässt sich nicht installieren.**
 Beim Update: Haben Sie im Hinweisstreifen auf **„Erlauben“** getippt und den Schalter bei
-**„gnos mobile“** eingeschaltet ([Schritt 2](#2-einmalig-erlauben-unbekannte-apps-installieren))?
+**„gnos mobile“** eingeschaltet ([Schritt 2](#2-einmalig-freigeben))?
 Beim Browser-Weg: Haben Sie in [Schritt 5](#5-lange-liste-bei-chrome-einschalten) den Schalter
 bei **Chrome** eingeschaltet? Ist der Download vollständig? Hat Ihr Handy mindestens Android 8?
 Laden Sie die Datei sonst noch einmal.

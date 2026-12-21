@@ -271,6 +271,51 @@ class StoreTest {
     }
 
     @Test
+    fun broadcastsSyncedFieldAndLegacyFilePersist() {
+        val dir = tempFolder.newFolder("broadcasts_sync")
+        // Altformat ohne synced-Spalte bleibt lesbar
+        File(dir, "broadcasts.dat").writeText(
+            "DL2XYZ\ttrue\tHallo\t1700000000000\n",
+            Charsets.UTF_8,
+        )
+        val store = Store(dir)
+        val loaded = store.loadBroadcasts()
+        assertEquals(1, loaded.size)
+        assertEquals(false, loaded[0].synced)
+        assertEquals("Hallo", loaded[0].text)
+
+        val messages = listOf(
+            BroadcastMessage("DL2XYZ", false, "Alt", 1_000L, synced = true),
+            BroadcastMessage("DL3AAA", true, "[PRIO] Neu", 2_000L, synced = false),
+        )
+        store.saveBroadcasts(messages)
+        assertEquals(messages, Store(dir).loadBroadcasts())
+    }
+
+    @Test
+    fun roundtripConversLinesWithKindsAndEscaping() {
+        val dir = tempFolder.newFolder("convers")
+        val store = Store(dir)
+        val lines = (1..520).map { idx ->
+            ConversLine(
+                channel = if (idx % 2 == 0) "#gnos" else "#test",
+                nick = "DL1ABC-${idx % 16}",
+                text = "Zeile $idx\tmit\\Sonderzeichen\näöüß",
+                kind = ConversLineKind.entries[idx % ConversLineKind.entries.size],
+                outgoing = idx % 3 == 0,
+                timeMs = 1_000_000L + idx,
+            )
+        }
+        store.saveConversLines(lines)
+        val actual = store.loadConversLines()
+        assertEquals(500, actual.size)
+        assertEquals(lines.takeLast(500), actual)
+
+        val fresh = Store(tempFolder.newFolder("convers_empty"))
+        assertTrue(fresh.loadConversLines().isEmpty())
+    }
+
+    @Test
     fun legacySettingsWithoutUpdateCheckDefaultsToTrue() {
         val dir = tempFolder.newFolder("legacy_settings")
         File(dir, "settings.dat").writeText(

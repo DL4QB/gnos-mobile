@@ -39,7 +39,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.zip.Deflater
 
 private class FakeRadioLink : RadioLink {
     val txFrames = CopyOnWriteArrayList<Frame>()
@@ -980,4 +984,287 @@ class RealCoreTest {
         awaitCond { core2.link.value == LinkState.Closed }
         scope2.cancel()
     }
+
+    private fun zlibBcsyncPayload(json: String): String {
+        val def = Deflater(9)
+        def.setInput(json.toByteArray(StandardCharsets.UTF_8))
+        def.finish()
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(1024)
+        while (!def.finished()) {
+            val n = def.deflate(buf)
+            if (n > 0) out.write(buf, 0, n)
+        }
+        def.end()
+        return Base64.getEncoder().encodeToString(out.toByteArray())
+    }
+
+    @Test
+    fun broadcastSyncFetchesMissingBroadcastsAutomaticallyOnConnect() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+        val nowSec = nowMs / 1000.0
+        val dir = tempFolder.newFolder("bcsync_auto")
+        val store = Store(dir)
+        store.saveBroadcasts(
+            listOf(BroadcastMessage("DL2AAA", false, "Schon da", ((nowSec - 3600) * 1000).toLong(), synced = false)),
+        )
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val params = Ax25Params(t1Ms = 200L, txOverheadMs = 0L, baud = 0)
+        val core = RealCore(
+            store = store,
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            ax25Params = params,
+            clockMs = { nowMs },
+            broadcastSyncInitialDelayMs = 60L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        val json = """[{"ts":${nowSec - 3600},"call":"DL2AAA","text":"Schon da","rep":false,"prio":false,"uv":false},""" +
+            """{"ts":${nowSec - 1800},"call":"DL3BBB","text":"Neu äöü","rep":false,"prio":true,"uv":false}]"""
+        val b64 = zlibBcsyncPayload(json)
+        val parts = b64.chunked(40)
+        val okLines = CopyOnWriteArrayList<String>()
+        val remoteFeeder = LineFeeder()
+        lateinit var remote: Ax25Station
+        remote = Ax25Station(
+            localAddresses = listOf(parseCall("DL4QB-10")),
+            params = params,
+            transmit = { frames -> frames.forEach { link.injectRx(it) } },
+            listener = object : Ax25Listener {
+                override fun connected(conn: Ax25Connection, incoming: Boolean) {
+                    val hello = "GNOS/1 HELLO DL4QB-10 mailbox caps=zlib,bcsync\n"
+                    remote.send(conn, hello.toByteArray(StandardCharsets.UTF_8))
+                }
+                override fun data(conn: Ax25Connection, bytes: ByteArray) {
+                    remoteFeeder.feed(bytes) { line ->
+                        when {
+                            line.startsWith("GNOS/1 BCSYNC GET ") -> {
+                                val sb = StringBuilder()
+                                parts.forEachIndexed { idx, p ->
+                                    sb.append("GNOS/1 BCSYNC PART ${idx + 1} ${parts.size} $p\n")
+                                }
+                                sb.append("GNOS/1 BCSYNC END ${parts.size} 2\n")
+                                remote.send(conn, sb.toString().toByteArray(StandardCharsets.UTF_8))
+                            }
+                            line.startsWith("GNOS/1 BCSYNC OK ") -> okLines.add(line)
+                            line.startsWith("GNOS/1 HELLO ") -> {
+                                assertEquals(true, line.contains("caps=zlib,bcsync"))
+                            }
+                        }
+                    }
+                }
+                override fun disconnected(conn: Ax25Connection, reason: String) = Unit
+            },
+        )
+        var handled = 0
+        val pump = scope.launch {
+            while (isActive) {
+                while (handled < link.txFrames.size) {
+                    val frame = link.txFrames[handled++]
+                    if (frame.dst == parseCall("DL4QB-10")) {
+                        remote.onFrame(frame, System.currentTimeMillis())
+                    }
+                }
+                remote.tick(System.currentTimeMillis())
+                delay(20)
+            }
+        }
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        awaitCond(timeoutMs = 10_000, diag = {
+            "status=${core.broadcastStatus.value}, broadcasts=${core.broadcasts.value}, ok=$okLines"
+        }) {
+            core.broadcasts.value.size == 2 &&
+                core.broadcasts.value.any { it.from == "DL3BBB" && it.text == "[PRIO] Neu äöü" && it.synced }
+        }
+        assertTrue(core.broadcastStatus.value.contains("nachgeholt"))
+        awaitCond { okLines.any { it == "GNOS/1 BCSYNC OK 1" } }
+        val stored = Store(dir).loadBroadcasts()
+        assertEquals(2, stored.size)
+        assertTrue(stored.any { it.from == "DL3BBB" && it.synced })
+        assertTrue(stored.any { it.from == "DL2AAA" && !it.synced })
+
+        pump.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun broadcastSyncManualRespectsTxLock() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("bcsync_txlock")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = false,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        core.syncBroadcasts()
+        awaitCond { core.broadcastStatus.value == "Senden gesperrt" }
+        assertEquals(0, link.txFrames.size)
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun conversInviteAcceptMessagesCommandsAndIncomingInvite() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val params = Ax25Params(t1Ms = 200L, txOverheadMs = 0L, baud = 0)
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("convers")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            ax25Params = params,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        val lines = CopyOnWriteArrayList<String>()
+        val feeder = LineFeeder()
+        lateinit var remote: Ax25Station
+        var remoteConn: Ax25Connection? = null
+        remote = Ax25Station(
+            localAddresses = listOf(parseCall("DL2XYZ-2")),
+            params = params,
+            transmit = { frames -> frames.forEach { link.injectRx(it) } },
+            listener = object : Ax25Listener {
+                override fun connected(conn: Ax25Connection, incoming: Boolean) {
+                    remoteConn = conn
+                    remote.send(conn, "GNOS/1 HELLO DL2XYZ-2 pc caps=zlib,box\n".toByteArray())
+                }
+                override fun data(conn: Ax25Connection, bytes: ByteArray) {
+                    feeder.feed(bytes) { line -> lines.add(line) }
+                }
+                override fun disconnected(conn: Ax25Connection, reason: String) {
+                    if (remoteConn === conn) remoteConn = null
+                }
+            },
+        )
+        var handled = 0
+        val pump = scope.launch {
+            while (isActive) {
+                while (handled < link.txFrames.size) {
+                    val frame = link.txFrames[handled++]
+                    if (frame.dst == parseCall("DL2XYZ-2")) {
+                        remote.onFrame(frame, System.currentTimeMillis())
+                    }
+                }
+                remote.tick(System.currentTimeMillis())
+                delay(20)
+            }
+        }
+        fun remoteSay(text: String) {
+            val conn = remoteConn ?: error("keine Gegenstelle")
+            remote.send(conn, text.toByteArray(StandardCharsets.UTF_8))
+        }
+
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        // Ausgehende Einladung; Gegenstelle bestaetigt und tritt bei
+        core.startConvers("DL2XYZ-2", "#gnos")
+        awaitCond(timeoutMs = 5000, diag = { "lines=$lines" }) {
+            lines.any { it.startsWith("GNOS/1 CONVERS INVITE ") }
+        }
+        val inviteLine = lines.first { it.startsWith("GNOS/1 CONVERS INVITE ") }
+        val inviteId = inviteLine.split(' ')[3]
+        assertEquals(true, core.convers.value.pendingInvite?.outgoing)
+        remoteSay("GNOS/1 CONVERS ACCEPT $inviteId #gnos DL2XYZ-2\n")
+        remoteSay("GNOS/1 CONVERS JOIN #gnos DL2XYZ-2\n")
+        awaitCond(diag = { "convers=${core.convers.value}" }) {
+            core.convers.value.active && core.convers.value.channel == "#gnos"
+        }
+        awaitCond { lines.any { it == "GNOS/1 CONVERS JOIN #gnos DL1ABC-1" } }
+        assertTrue(core.convers.value.members.containsAll(listOf("DL1ABC-1", "DL2XYZ-2")))
+
+        remoteSay("GNOS/1 CONVERS MSG #gnos DL2XYZ-2 Hallo App\n")
+        remoteSay("GNOS/1 CONVERS TOPIC #gnos Abendrunde\n")
+        remoteSay("GNOS/1 CONVERS ACTION #gnos DL2XYZ-2 winkt\n")
+        remoteSay("GNOS/1 CONVERS PRIV #gnos DL2XYZ-2 DL1ABC-1 leise\n")
+        awaitCond(diag = { "convers=${core.convers.value}" }) {
+            val st = core.convers.value
+            st.topic == "Abendrunde" &&
+                st.lines.any { it.kind == ConversLineKind.MSG && it.nick == "DL2XYZ-2" && it.text == "Hallo App" } &&
+                st.lines.any { it.kind == ConversLineKind.ACTION && it.text.contains("winkt") } &&
+                st.lines.any { it.kind == ConversLineKind.PRIV && it.text.contains("leise") }
+        }
+
+        core.sendConvers("Hallo zurück")
+        awaitCond { lines.any { it == "GNOS/1 CONVERS MSG #gnos DL1ABC-1 Hallo zurück" } }
+        core.sendConvers("/me testet")
+        awaitCond { lines.any { it == "GNOS/1 CONVERS ACTION #gnos DL1ABC-1 testet" } }
+        core.sendConvers("/topic Neues Thema")
+        awaitCond { lines.any { it == "GNOS/1 CONVERS TOPIC #gnos Neues Thema" } }
+        core.sendConvers("/msg DL2XYZ-2 privat")
+        awaitCond { lines.any { it == "GNOS/1 CONVERS PRIV #gnos DL1ABC-1 DL2XYZ-2 privat" } }
+        core.sendConvers("/who")
+        awaitCond { lines.any { it == "GNOS/1 CONVERS WHO #gnos" } }
+        remoteSay("GNOS/1 CONVERS NAMES #gnos DL1ABC-1,DL2XYZ-2,DL3CCC\n")
+        awaitCond { core.convers.value.members.contains("DL3CCC") }
+
+        core.leaveConvers()
+        awaitCond { lines.any { it == "GNOS/1 CONVERS LEAVE #gnos DL1ABC-1" } }
+        awaitCond { !core.convers.value.active }
+
+        // Eingehende Einladung ablehnen, dann annehmen
+        remoteSay("GNOS/1 CONVERS INVITE 77-1 #test DL2XYZ-2\n")
+        awaitCond { core.convers.value.pendingInvite?.id == "77-1" }
+        core.declineConversInvite()
+        awaitCond { lines.any { it == "GNOS/1 CONVERS DECLINE 77-1 declined" } }
+        awaitCond { core.convers.value.pendingInvite == null }
+
+        remoteSay("GNOS/1 CONVERS INVITE 77-2 #test DL2XYZ-2\n")
+        awaitCond { core.convers.value.pendingInvite?.id == "77-2" }
+        core.acceptConversInvite()
+        awaitCond(diag = { "lines=$lines, convers=${core.convers.value}" }) {
+            core.convers.value.active && core.convers.value.channel == "#test"
+        }
+        awaitCond {
+            lines.any { it == "GNOS/1 CONVERS ACCEPT 77-2 #test DL1ABC-1" } &&
+                lines.any { it == "GNOS/1 CONVERS JOIN #test DL1ABC-1" }
+        }
+        core.leaveConvers()
+        awaitCond { !core.convers.value.active }
+
+        pump.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
 }
+

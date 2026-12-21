@@ -1,5 +1,17 @@
 # Aenderungen
 
+## 1.2.0
+
+- **Rundruf nachholen:** Beim Verbinden der Schnittstelle (kurz nach "Verbunden", erster
+  Verbindungsversuch) und per Knopf "Nachholen" werden verpasste Rundrufe der letzten 24 Stunden
+  von der Server-Mailbox (`<Grundruf Forwarder>-10`) abgeholt und ergaenzt (BCSYNC wie gnos-ng,
+  nachgeholte Eintraege mit "↺" markiert, vorhandene bleiben unveraendert, Ablage weiter als
+  Datei ohne Datenbank)
+- **Convers-Modus:** eigener Reiter mit Einladung/Annehmen/Ablehnen, Kanal, Mitgliedern, Thema,
+  Nachrichten, Aktionen, privaten Nachrichten und Befehlen (/me, /topic, /who, /msg, /join,
+  /nick, /leave); Verlauf lokal in Datei
+- Protokoll- und Unit-Tests fuer BCSYNC und Convers (auch Interop gegen gnos-ng)
+
 ## 1.1.25
 
 - Abschlussversion der Update-Umstellung: In-App-Download und Installation ueber

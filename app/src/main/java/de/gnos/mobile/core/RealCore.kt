@@ -4,11 +4,14 @@ import android.util.Log
 import de.gnos.mobile.protocol.Address
 import de.gnos.mobile.protocol.Frame
 import de.gnos.mobile.protocol.SMTP_SSID
+import de.gnos.mobile.protocol.gnos.Bcsync
 import de.gnos.mobile.protocol.gnos.Broadcast
 import de.gnos.mobile.protocol.gnos.ChatSession
+import de.gnos.mobile.protocol.gnos.Convers
 import de.gnos.mobile.protocol.gnos.FileReceiver
 import de.gnos.mobile.protocol.gnos.FileSendSession
 import de.gnos.mobile.protocol.gnos.FileSender
+import de.gnos.mobile.protocol.gnos.HELLO_CAPS
 import de.gnos.mobile.protocol.gnos.Mail
 import de.gnos.mobile.protocol.gnos.MAIL_RESUME_CAP
 import de.gnos.mobile.protocol.gnos.MailQuery
@@ -61,6 +64,11 @@ private const val MAIL_MAX_AUTO_RETRIES = 5
 private val GNOS1_PREFIX = "GNOS/1 ".toByteArray(Charsets.US_ASCII)
 private const val FILE_TICK_MS = 1_000L
 private const val FILE_STALE_TIMEOUT_MS = 600_000L
+private const val BROADCAST_SYNC_HOURS_SEC = 24 * 3600.0
+private const val BROADCAST_SYNC_HELLO_TIMEOUT_MS = 30_000L
+private const val BROADCAST_SYNC_ANSWER_TIMEOUT_MS = 300_000L
+private const val BROADCAST_SYNC_CLOSE_DELAY_MS = 1_500L
+private const val CONVERS_INVITE_TIMEOUT_MS = 60_000L
 
 /** Groesstes Info-Feld eines Rundrufs (bleibt FX.25-tauglich). */
 private const val MAX_BROADCAST_BYTES = 200
@@ -105,6 +113,7 @@ class RealCore(
     private val mailMaxAutoRetries: Int = MAIL_MAX_AUTO_RETRIES,
     private val ax25Params: Ax25Params? = null,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val broadcastSyncInitialDelayMs: Long = 2_000L,
 ) : GnosCore {
 
     private val _settings = MutableStateFlow(store.loadSettings())
@@ -127,6 +136,23 @@ class RealCore(
 
     private val _broadcasts = MutableStateFlow(store.loadBroadcasts())
     override val broadcasts: StateFlow<List<BroadcastMessage>> = _broadcasts.asStateFlow()
+
+    private val _broadcastStatus = MutableStateFlow("")
+    override val broadcastStatus: StateFlow<String> = _broadcastStatus.asStateFlow()
+
+    private val _convers = MutableStateFlow(ConversUiState(lines = store.loadConversLines()))
+    override val convers: StateFlow<ConversUiState> = _convers.asStateFlow()
+    private var conversLines: List<ConversLine> = _convers.value.lines
+    private var conversSession: Session? = null
+    private var conversChannel = _convers.value.lines.lastOrNull()?.channel ?: ""
+    private var conversNick = ""
+    private var conversTopic = ""
+    private var conversConfirmId: String? = null
+    private val conversMembers = LinkedHashSet<String>()
+    private var pendingInvite: ConversInvite? = null
+    private var pendingInviteSession: Session? = null
+    private var inviteTimeoutJob: Job? = null
+    private var inviteSeq: Int = 0
 
     private val _mails = MutableStateFlow(
         // Beim letzten Beenden noch unterwegs = nicht bestaetigt
@@ -165,6 +191,14 @@ class RealCore(
         var fileTickJob: Job? = null
         var batchingSend = false
         val sendBatch = ByteArrayOutputStream()
+
+        /** Laufender Rundruf-Abgleich auf dieser Verbindung. */
+        var bcsync: Bcsync.Session? = null
+        var bcsyncStarted = false
+        var bcsyncTimeoutJob: Job? = null
+
+        /** CONVERS-Zeile, die nach dem Verbindungsaufbau gesendet wird. */
+        var pendingConversLine: String? = null
     }
 
     private val linkMutex = Mutex()
@@ -192,6 +226,9 @@ class RealCore(
     private var beaconJob: Job? = null
     private var mheardSaveJob: Job? = null
     private var mheardDirty = false
+    private var broadcastSyncAutoJob: Job? = null
+    private var broadcastSyncSession: Session? = null
+    private var broadcastSyncActive = false
 
     init {
         rebuildConversations()
@@ -433,6 +470,280 @@ class RealCore(
         }
     }
 
+    // ------------------------------------------------------------ Rundruf-Nachholen
+
+    override fun syncBroadcasts() {
+        scope.launch { startBroadcastSync(manual = true) }
+    }
+
+    /**
+     * Baut als ersten Verbindungsversuch nach dem Verbinden der Schnittstelle
+     * den Abgleich mit der Server-Mailbox auf (kurze Verzoegerung, damit die
+     * Schnittstelle ruhig ist). Der Abgleich laeuft nur einmal je Verbindung;
+     * manuell laesst er sich jederzeit wiederholen.
+     */
+    private fun startAutoBroadcastSync() {
+        if (broadcastSyncInitialDelayMs < 0) return
+        broadcastSyncAutoJob?.cancel()
+        broadcastSyncAutoJob = scope.launch {
+            delay(broadcastSyncInitialDelayMs)
+            broadcastSyncAutoJob = null
+            if (_link.value == LinkState.Ready &&
+                transport?.isReady == true &&
+                !broadcastSyncActive
+            ) {
+                startBroadcastSync(manual = false)
+            }
+        }
+    }
+
+    private fun stopAutoBroadcastSync() {
+        broadcastSyncAutoJob?.cancel()
+        broadcastSyncAutoJob = null
+    }
+
+    private fun broadcastSyncTarget(): String? {
+        val forwarder = normalize(_settings.value.forwarder) ?: return null
+        val base = forwarder.substringBefore('-')
+        if (base.isEmpty()) return null
+        return normalize("$base-10")
+    }
+
+    private fun startBroadcastSync(manual: Boolean) {
+        if (broadcastSyncActive || broadcastSyncSession != null) {
+            if (manual) _broadcastStatus.value = "Abgleich läuft bereits."
+            return
+        }
+        if (ownAddress() == null) {
+            if (manual) _broadcastStatus.value = "Bitte zuerst ein Rufzeichen eintragen"
+            return
+        }
+        val target = broadcastSyncTarget() ?: run {
+            if (manual) _broadcastStatus.value = "Kein Mail-Forwarder eingetragen"
+            return
+        }
+        if (target == ownAddress().toString()) {
+            if (manual) _broadcastStatus.value = "Kein Abgleichsziel"
+            return
+        }
+        val current = transport
+        if (current == null || !current.isReady) {
+            if (manual) _broadcastStatus.value = "Schnittstelle nicht verbunden"
+            return
+        }
+        if (!current.mayTransmit) {
+            if (manual) _broadcastStatus.value = "Senden gesperrt"
+            return
+        }
+        if (sessions.values.any { it.peer == target }) {
+            if (manual) _broadcastStatus.value = "Verbindung zu $target läuft bereits"
+            return
+        }
+        val nowSec = clockMs() / 1000.0
+        val (session, problem) = ensureSession(target, mailOnly = true, connectRetry = 2)
+        if (session == null) {
+            if (manual) _broadcastStatus.value = "Nachholen nicht möglich: $problem"
+            return
+        }
+        session.bcsync = Bcsync.Session(nowSec - BROADCAST_SYNC_HOURS_SEC) { clockMs() / 1000.0 }
+        session.bcsyncStarted = false
+        broadcastSyncSession = session
+        broadcastSyncActive = true
+        _broadcastStatus.value = "Rundrufe werden nachgeholt ($target) …"
+        scheduleBcsyncTimeout(session, BROADCAST_SYNC_HELLO_TIMEOUT_MS)
+    }
+
+    private fun scheduleBcsyncTimeout(session: Session, delayMs: Long) {
+        session.bcsyncTimeoutJob?.cancel()
+        session.bcsyncTimeoutJob = scope.launch {
+            delay(delayMs)
+            if (session.bcsync != null && sessions[session.conn.id] === session) {
+                failBroadcastSync(session, "Zeitüberschreitung beim Nachholen")
+            }
+        }
+    }
+
+    private fun onBcsyncLine(session: Session, arg: String) {
+        val sync = session.bcsync ?: return
+        scheduleBcsyncTimeout(session, BROADCAST_SYNC_ANSWER_TIMEOUT_MS)
+        if (!sync.onLine(arg)) return
+        val err = sync.error
+        if (err != null) {
+            failBroadcastSync(session, "Nachholen fehlgeschlagen: $err")
+            return
+        }
+        finishBroadcastSync(session, sync.entries)
+    }
+
+    private fun failBroadcastSync(session: Session, message: String) {
+        session.bcsyncTimeoutJob?.cancel()
+        session.bcsyncTimeoutJob = null
+        val wasActive = broadcastSyncSession === session
+        session.bcsync = null
+        session.bcsyncStarted = false
+        if (wasActive) {
+            broadcastSyncSession = null
+            broadcastSyncActive = false
+        }
+        _broadcastStatus.value = message
+        if (sessions[session.conn.id] === session) close(session)
+    }
+
+    private fun finishBroadcastSync(session: Session, remote: List<Bcsync.Entry>) {
+        val local = _broadcasts.value.map { b ->
+            val prio = b.text.startsWith("[PRIO] ")
+            val plain = if (prio) b.text.removePrefix("[PRIO] ") else b.text
+            Bcsync.Entry(b.timeMs / 1000.0, b.from, plain, prio = prio)
+        }
+        val missing = Bcsync.merge(local, remote)
+        var added = 0
+        if (missing.isNotEmpty()) {
+            added = missing.size
+            val newMessages = missing.map { e ->
+                val shown = if (e.prio) "[PRIO] ${e.text}" else e.text
+                BroadcastMessage(
+                    from = e.call.uppercase(),
+                    outgoing = false,
+                    text = shown,
+                    timeMs = (e.ts * 1000.0).toLong(),
+                    synced = true,
+                )
+            }
+            val merged = (_broadcasts.value + newMessages)
+                .sortedBy { it.timeMs }
+                .takeLast(Store.MAX_HISTORY)
+            _broadcasts.value = merged
+            store.saveBroadcasts(merged)
+        }
+        val target = session.peer
+        session.chat?.sendLine(Bcsync.okLine(added))
+        _broadcastStatus.value = if (added > 0) {
+            "$added Rundruf(e) von $target nachgeholt"
+        } else {
+            "Keine neuen Rundrufe ($target)"
+        }
+        if (added > 0 && !isForeground()) {
+            notifier.notify("Rundrufe nachgeholt", "$added neue Rundrufe von $target")
+        }
+        session.bcsyncTimeoutJob?.cancel()
+        session.bcsyncTimeoutJob = null
+        session.bcsync = null
+        session.bcsyncStarted = false
+        if (broadcastSyncSession === session) {
+            broadcastSyncSession = null
+            broadcastSyncActive = false
+        }
+        // OK-Zeile erst noch senden lassen, dann trennen
+        scope.launch {
+            delay(BROADCAST_SYNC_CLOSE_DELAY_MS)
+            if (sessions[session.conn.id] === session) close(session)
+        }
+    }
+
+    // ------------------------------------------------------------ Convers
+
+    override fun startConvers(peer: String, channel: String) {
+        scope.launch {
+            val name = normalize(peer)
+            if (name == null) {
+                setConversStatus("Ungültiges Rufzeichen")
+                return@launch
+            }
+            val ch = Convers.normalizeChannel(channel)
+            if (ch == null) {
+                setConversStatus("Ungültiger Kanal (z. B. #gnos)")
+                return@launch
+            }
+            if (conversSession != null) {
+                setConversStatus("Convers ${conversChannel} ist bereits aktiv.")
+                return@launch
+            }
+            if (pendingInvite != null) {
+                setConversStatus("Eine Convers-Einladung läuft bereits.")
+                return@launch
+            }
+            val own = ownAddress()
+            if (own == null) {
+                setConversStatus("Bitte zuerst ein Rufzeichen eintragen")
+                return@launch
+            }
+            val current = transport
+            if (current == null || !current.isReady) {
+                setConversStatus("Schnittstelle nicht verbunden")
+                return@launch
+            }
+            if (!current.mayTransmit) {
+                setConversStatus("Senden gesperrt")
+                return@launch
+            }
+            val (session, problem) = ensureSession(name, mailOnly = false)
+            if (session == null) {
+                setConversStatus("Keine Verbindung: $problem")
+                return@launch
+            }
+            inviteSeq += 1
+            val id = "${clockMs() / 1000}-$inviteSeq"
+            val nick = Convers.normalizeNick(own.toString())
+            val inv = ConversInvite(id, name, ch, nick, outgoing = true)
+            pendingInvite = inv
+            pendingInviteSession = session
+            scheduleInviteTimeout(inv)
+            val invite = Convers.inviteLine(id, ch, nick)
+            if (session.connected && session.chat != null) {
+                session.chat?.sendLine(invite)
+            } else {
+                session.pendingConversLine = invite
+            }
+            publishConvers("Convers-Einladung an $name gesendet ($ch)")
+        }
+    }
+
+    override fun acceptConversInvite() {
+        scope.launch {
+            val inv = pendingInvite ?: return@launch
+            if (inv.outgoing) return@launch
+            val session = pendingInviteSession ?: sessions.values.firstOrNull { it.peer == inv.peer }
+            if (session == null || session.closing) {
+                clearInvite()
+                publishConvers("Verbindung nicht mehr vorhanden.")
+                return@launch
+            }
+            val own = ownAddress()?.toString() ?: return@launch
+            val nick = Convers.normalizeNick(own)
+            session.chat?.sendLine(Convers.acceptLine(inv.id, inv.channel, nick))
+            clearInvite()
+            enterConvers(session, inv.channel, nick, inv.nick, inv.id)
+        }
+    }
+
+    override fun declineConversInvite() {
+        scope.launch {
+            val inv = pendingInvite ?: return@launch
+            if (inv.outgoing) return@launch
+            pendingInviteSession?.chat?.sendLine(Convers.declineLine(inv.id, "declined"))
+            clearInvite()
+            publishConvers("Convers-Einladung von ${inv.nick} abgelehnt.")
+        }
+    }
+
+    override fun cancelConversRequest() {
+        scope.launch {
+            val inv = pendingInvite ?: return@launch
+            if (!inv.outgoing) return@launch
+            pendingInviteSession?.chat?.sendLine(Convers.declineLine(inv.id, "aborted"))
+            clearInvite()
+            publishConvers("Convers-Einladung abgebrochen.")
+        }
+    }
+
+    override fun sendConvers(text: String) {
+        scope.launch { sendConversLine(text) }
+    }
+
+    override fun leaveConvers() {
+        scope.launch { leaveConversInternal("Convers verlassen.") }
+    }
+
     override fun sendMail(to: String, subject: String, body: String) {
         scope.launch {
             val own = ownAddress()
@@ -586,6 +897,8 @@ class RealCore(
         linkMutex.withLock {
             stopBeaconLoop()
             stopMailRetryLoop()
+            stopAutoBroadcastSync()
+            clearInvite()
             mheardSaveJob?.cancel()
             mheardSaveJob = null
             flushMHeard()
@@ -620,9 +933,11 @@ class RealCore(
                 if (mailRetryJob == null) {
                     startMailRetryLoop()
                 }
+                startAutoBroadcastSync()
             } else {
                 stopBeaconLoop()
                 stopMailRetryLoop()
+                stopAutoBroadcastSync()
             }
             val text = when (state) {
                 LinkState.Ready -> "Empfang läuft"
@@ -706,12 +1021,23 @@ class RealCore(
                 setMailStatus("Post von ${session.peer} kommt …")
                 receiver.start()
             } else {
-                val chat = ChatSession(conn.local.toString(), HOSTNAME, session.peer, send)
+                val helloCaps = if (session.bcsync != null) "caps=zlib,bcsync" else HELLO_CAPS
+                val chat = ChatSession(conn.local.toString(), HOSTNAME, session.peer, send, helloCaps)
                 chat.onHello = { _, hello ->
                     session.peerCaps = hello.caps
                     if (!session.helloSent) {
                         session.helloSent = true
                         chat.sendHello()
+                    }
+                    val sync = session.bcsync
+                    if (sync != null && !session.bcsyncStarted) {
+                        if ("bcsync" in hello.caps) {
+                            session.bcsyncStarted = true
+                            chat.sendLine(Bcsync.getLine(sync.sinceSec.toLong()))
+                            scheduleBcsyncTimeout(session, BROADCAST_SYNC_ANSWER_TIMEOUT_MS)
+                        } else {
+                            failBroadcastSync(session, "${session.peer} unterstützt kein Nachholen")
+                        }
                     }
                     trySendPendingMail(session)
                 }
@@ -720,6 +1046,8 @@ class RealCore(
                     if (!isForeground()) notifier.notify("Chat von $peer", text)
                 }
                 chat.onMail = { receiveMail(it) }
+                chat.onConvers = { _, arg -> onConversLine(session, arg) }
+                chat.onBcsync = { _, arg -> onBcsyncLine(session, arg) }
                 val fileReceiver = FileReceiver(
                     send = send,
                     maxSize = MAX_CHAT_FILE_BYTES,
@@ -783,6 +1111,10 @@ class RealCore(
                 if (!incoming) {
                     session.helloSent = true
                     chat.sendHello()
+                    session.pendingConversLine?.let { line ->
+                        session.pendingConversLine = null
+                        chat.sendLine(line)
+                    }
                     session.queuedTexts.forEach { chat.sendChat(it) }
                     session.queuedTexts.clear()
                     session.pendingFileSend?.let { pending ->
@@ -863,6 +1195,27 @@ class RealCore(
     }
 
     private fun dropped(session: Session, reason: String) {
+        session.bcsyncTimeoutJob?.cancel()
+        session.bcsyncTimeoutJob = null
+        if (session.bcsync != null) {
+            session.bcsync = null
+            session.bcsyncStarted = false
+            if (broadcastSyncSession === session) {
+                broadcastSyncSession = null
+                broadcastSyncActive = false
+                _broadcastStatus.value = "Nachholen fehlgeschlagen: $reason"
+            }
+        }
+        if (conversSession === session) {
+            clearConversActive()
+            addConversLine(ConversLineKind.INFO, "", "Convers ${conversChannel} beendet: $reason")
+            publishConvers("Convers ${conversChannel} beendet: $reason")
+        }
+        if (pendingInviteSession === session) {
+            clearInvite()
+            publishConvers("Convers-Einladung abgebrochen: $reason")
+        }
+        session.pendingConversLine = null
         session.queuedTexts.forEach { addMessage(session.peer, true, "*** Nicht gesendet ($reason): $it") }
         session.queuedTexts.clear()
         session.fileTickJob?.cancel()
@@ -1417,6 +1770,385 @@ class RealCore(
     private fun addBroadcast(message: BroadcastMessage) {
         _broadcasts.value = (_broadcasts.value + message).takeLast(Store.MAX_HISTORY)
         store.saveBroadcasts(_broadcasts.value)
+    }
+
+    // ------------------------------------------------------------ Convers-Hilfen
+
+    private fun publishConvers(status: String = _convers.value.status) {
+        _convers.value = ConversUiState(
+            active = conversSession != null,
+            peer = conversSession?.peer ?: "",
+            channel = conversChannel,
+            nick = conversNick,
+            topic = conversTopic,
+            members = conversMembers.toList(),
+            pendingInvite = pendingInvite,
+            lines = conversLines.takeLast(Store.MAX_HISTORY),
+            status = status,
+        )
+    }
+
+    private fun setConversStatus(text: String) {
+        publishConvers(text)
+    }
+
+    private fun addConversLine(
+        kind: ConversLineKind,
+        nick: String,
+        text: String,
+        outgoing: Boolean = false,
+        status: String? = null,
+    ) {
+        val line = ConversLine(
+            channel = conversChannel,
+            nick = nick,
+            text = text,
+            kind = kind,
+            outgoing = outgoing,
+            timeMs = clockMs(),
+        )
+        conversLines = (conversLines + line).takeLast(Store.MAX_HISTORY)
+        store.saveConversLines(conversLines)
+        publishConvers(status ?: _convers.value.status)
+    }
+
+    private fun clearInvite() {
+        inviteTimeoutJob?.cancel()
+        inviteTimeoutJob = null
+        pendingInvite = null
+        pendingInviteSession = null
+    }
+
+    private fun scheduleInviteTimeout(inv: ConversInvite) {
+        inviteTimeoutJob?.cancel()
+        inviteTimeoutJob = scope.launch {
+            delay(CONVERS_INVITE_TIMEOUT_MS)
+            inviteTimeoutJob = null
+            if (pendingInvite?.id != inv.id) return@launch
+            pendingInviteSession?.chat?.sendLine(Convers.declineLine(inv.id, "timeout"))
+            clearInvite()
+            publishConvers(
+                if (inv.outgoing) "Keine Antwort auf die Convers-Einladung."
+                else "Convers-Einladung abgelaufen."
+            )
+        }
+    }
+
+    private fun enterConvers(session: Session, channel: String, nick: String, remoteNick: String, confirmedId: String?) {
+        conversSession = session
+        conversChannel = channel
+        conversNick = nick
+        conversTopic = ""
+        conversConfirmId = confirmedId
+        conversMembers.clear()
+        conversMembers.add(nick)
+        if (remoteNick.isNotBlank()) conversMembers.add(Convers.normalizeNick(remoteNick))
+        conversLines = emptyList()
+        store.saveConversLines(emptyList())
+        session.chat?.sendLine(Convers.joinLine(channel, nick))
+        publishConvers("Convers $channel beigetreten als $nick")
+        addConversLine(ConversLineKind.INFO, "", "Convers $channel beigetreten als $nick.")
+    }
+
+    private fun clearConversActive() {
+        conversSession = null
+        conversConfirmId = null
+        conversMembers.clear()
+    }
+
+    private fun leaveConversInternal(statusMessage: String) {
+        val session = conversSession ?: return
+        val channel = conversChannel
+        val nick = conversNick
+        session.chat?.sendLine(Convers.leaveLine(channel, nick))
+        clearConversActive()
+        addConversLine(ConversLineKind.INFO, "", "Convers $channel verlassen.")
+        publishConvers(statusMessage)
+    }
+
+    private fun baseCallOf(call: String): String = call.trim().uppercase().substringBefore('-')
+
+    private fun sendConversLine(text: String) {
+        val session = conversSession
+        if (session == null) {
+            setConversStatus("Nicht im Convers-Modus.")
+            return
+        }
+        val chat = session.chat
+        if (chat == null || !session.connected) {
+            addConversLine(ConversLineKind.INFO, "", "*** Verbindung getrennt.")
+            return
+        }
+        val raw = text.trim()
+        if (raw.isEmpty()) return
+        if (raw.startsWith("/")) {
+            val cmd = raw.substring(1).substringBefore(' ').lowercase()
+            val rest = raw.substringAfter(' ', "").trim()
+            when (cmd) {
+                "leave", "quit", "exit" -> leaveConversInternal("Convers verlassen.")
+                "me" -> {
+                    if (rest.isEmpty()) {
+                        setConversStatus("Verwendung: /me <Text>")
+                    } else {
+                        chat.sendLine(Convers.actionLine(conversChannel, conversNick, rest))
+                        addConversLine(ConversLineKind.ACTION, conversNick, "* $conversNick $rest", outgoing = true)
+                    }
+                }
+                "topic" -> {
+                    if (rest.isEmpty()) {
+                        addConversLine(
+                            ConversLineKind.INFO, "",
+                            "Topic $conversChannel: ${conversTopic.ifEmpty { "(leer)" }}",
+                        )
+                    } else {
+                        chat.sendLine(Convers.topicLine(conversChannel, rest))
+                        conversTopic = rest
+                        addConversLine(ConversLineKind.INFO, "", "Topic $conversChannel: $rest")
+                    }
+                }
+                "who", "names" -> {
+                    chat.sendLine(Convers.whoLine(conversChannel))
+                    addConversLine(ConversLineKind.INFO, "", "Frage Mitglieder ab …")
+                }
+                "msg" -> {
+                    val target = rest.substringBefore(' ')
+                    val msg = rest.substringAfter(' ', "").trim()
+                    if (target.isEmpty() || msg.isEmpty()) {
+                        setConversStatus("Verwendung: /msg <Name> <Text>")
+                    } else {
+                        chat.sendLine(Convers.privLine(conversChannel, conversNick, target, msg))
+                        addConversLine(
+                            ConversLineKind.PRIV, conversNick,
+                            "*privat an $target* $msg", outgoing = true,
+                        )
+                    }
+                }
+                "join" -> {
+                    val newChannel = Convers.normalizeChannel(rest)
+                    if (newChannel == null) {
+                        setConversStatus("Ungültiger Kanal (z. B. #gnos)")
+                    } else if (newChannel == conversChannel) {
+                        setConversStatus("Du bist schon in $newChannel.")
+                    } else {
+                        chat.sendLine(Convers.leaveLine(conversChannel, conversNick))
+                        conversChannel = newChannel
+                        conversTopic = ""
+                        conversMembers.clear()
+                        conversMembers.add(conversNick)
+                        conversLines = emptyList()
+                        store.saveConversLines(emptyList())
+                        chat.sendLine(Convers.joinLine(newChannel, conversNick))
+                        publishConvers("Convers $newChannel beigetreten.")
+                        addConversLine(ConversLineKind.INFO, "", "Convers $newChannel beigetreten.")
+                    }
+                }
+                "nick" -> {
+                    val newNick = Convers.normalizeNick(rest, conversNick)
+                    if (newNick != conversNick) {
+                        conversMembers.remove(conversNick)
+                        conversNick = newNick
+                        conversMembers.add(newNick)
+                        addConversLine(ConversLineKind.INFO, "", "Convers-Name: $newNick")
+                    }
+                }
+                "help" -> addConversLine(
+                    ConversLineKind.INFO, "",
+                    "Befehle: /me <Text>, /topic [Text], /who, /msg <Name> <Text>, /join #kanal, /leave",
+                )
+                else -> setConversStatus("Unbekannter Befehl: /$cmd")
+            }
+            return
+        }
+        val clean = raw.replace('\r', ' ').replace('\n', ' ')
+        chat.sendLine(Convers.msgLine(conversChannel, conversNick, clean))
+        addConversLine(ConversLineKind.MSG, conversNick, clean, outgoing = true)
+    }
+
+    private fun onConversLine(session: Session, arg: String) {
+        val ev = Convers.parse(arg) ?: return
+        val verb = ev.verb
+        val parts = ev.parts
+        when (verb) {
+            "INVITE" -> {
+                if (parts.size < 3) return
+                val id = parts[0]
+                val channel = Convers.normalizeChannel(parts[1]) ?: return
+                val nick = Convers.normalizeNick(parts[2], session.peer)
+                val busy = when {
+                    pendingInvite != null -> "other request open"
+                    conversSession != null && conversChannel != channel -> "Convers $conversChannel active"
+                    else -> ""
+                }
+                if (busy.isNotEmpty()) {
+                    session.chat?.sendLine(Convers.declineLine(id, "busy"))
+                    setConversStatus("Convers-Einladung von $nick ($channel) abgelehnt: $busy.")
+                    return
+                }
+                if (conversSession != null) {
+                    if (conversMembers.add(nick)) {
+                        addConversLine(ConversLineKind.INFO, "", "$nick ist da.")
+                    }
+                    return
+                }
+                val inv = ConversInvite(id, session.peer, channel, nick, outgoing = false)
+                pendingInvite = inv
+                pendingInviteSession = session
+                scheduleInviteTimeout(inv)
+                publishConvers("$nick lädt zu Convers $channel ein.")
+                if (!isForeground()) notifier.notify("Convers-Einladung von $nick", "Kanal $channel")
+            }
+
+            "ACCEPT" -> {
+                val inv = pendingInvite ?: return
+                if (!inv.outgoing) return
+                if (parts.isNotEmpty() && parts[0] != inv.id) return
+                val target = pendingInviteSession ?: session
+                val remoteNick = Convers.normalizeNick(parts.getOrNull(2) ?: inv.nick, session.peer)
+                val ownNick = Convers.normalizeNick(ownAddress()?.toString() ?: "N0CALL")
+                clearInvite()
+                enterConvers(target, inv.channel, ownNick, remoteNick, inv.id)
+            }
+
+            "DECLINE" -> {
+                val inv = pendingInvite
+                if (inv != null && inv.outgoing) {
+                    if (parts.isNotEmpty() && parts[0] != inv.id) return
+                    val reason = parts.drop(1).joinToString(" ").trim().ifEmpty { "declined" }
+                    clearInvite()
+                    publishConvers("Convers-Einladung abgelehnt: $reason")
+                    return
+                }
+                val confirmId = conversConfirmId
+                if (conversSession != null && confirmId != null && parts.isNotEmpty() && parts[0] == confirmId) {
+                    leaveConversInternal("Convers abgebrochen: Gegenstelle hat nicht bestätigt.")
+                }
+            }
+
+            "JOIN" -> {
+                if (parts.size < 2) return
+                val channel = Convers.normalizeChannel(parts[0]) ?: return
+                val nick = Convers.normalizeNick(parts[1], session.peer)
+                if (conversSession == null) {
+                    val pending = pendingInvite
+                    if (pending != null && pending.outgoing) {
+                        val target = pendingInviteSession ?: session
+                        val ownNick = Convers.normalizeNick(ownAddress()?.toString() ?: "N0CALL")
+                        clearInvite()
+                        enterConvers(target, pending.channel, ownNick, nick, null)
+                        return
+                    }
+                    if (pending == null) {
+                        val inv = ConversInvite(
+                            "legacy-${clockMs() / 1000}", session.peer, channel, nick, outgoing = false,
+                        )
+                        pendingInvite = inv
+                        pendingInviteSession = session
+                        scheduleInviteTimeout(inv)
+                        publishConvers("$nick möchte Convers $channel starten.")
+                        if (!isForeground()) notifier.notify("Convers-Einladung von $nick", "Kanal $channel")
+                    }
+                    return
+                }
+                if (channel != conversChannel) {
+                    setConversStatus("Convers: $nick ist in $channel, du in $conversChannel.")
+                    return
+                }
+                if (conversMembers.add(nick)) {
+                    addConversLine(ConversLineKind.INFO, "", "Convers $channel: $nick ist da.")
+                }
+            }
+
+            "MSG" -> {
+                if (parts.size < 3) return
+                val channel = Convers.normalizeChannel(parts[0]) ?: return
+                if (conversSession == null || channel != conversChannel) return
+                val nick = Convers.normalizeNick(parts[1])
+                val text = parts.drop(2).joinToString(" ")
+                if (conversMembers.add(nick)) publishConvers()
+                addConversLine(ConversLineKind.MSG, nick, text)
+                if (!isForeground()) notifier.notify("Convers $channel", "$nick: $text")
+            }
+
+            "ACTION" -> {
+                if (parts.size < 3) return
+                val channel = Convers.normalizeChannel(parts[0]) ?: return
+                if (conversSession == null || channel != conversChannel) return
+                val nick = Convers.normalizeNick(parts[1])
+                val text = parts.drop(2).joinToString(" ")
+                if (conversMembers.add(nick)) publishConvers()
+                addConversLine(ConversLineKind.ACTION, nick, "* $nick $text")
+            }
+
+            "PRIV" -> {
+                if (parts.size < 4) return
+                val channel = Convers.normalizeChannel(parts[0]) ?: return
+                if (conversSession == null || channel != conversChannel) return
+                val sender = Convers.normalizeNick(parts[1])
+                val target = parts[2]
+                val text = parts.drop(3).joinToString(" ")
+                if (conversMembers.add(sender)) publishConvers()
+                val own = ownAddress()
+                val mine = target.equals(conversNick, ignoreCase = true) ||
+                    (own != null && (target.equals(own.toString(), ignoreCase = true) ||
+                        target.equals(own.call, ignoreCase = true)))
+                if (mine) {
+                    addConversLine(ConversLineKind.PRIV, sender, "*privat* $sender> $text")
+                } else {
+                    addConversLine(ConversLineKind.INFO, "", "*private Nachricht an $target gesehen.")
+                }
+            }
+
+            "TOPIC" -> {
+                if (parts.isEmpty()) return
+                val channel = Convers.normalizeChannel(parts[0]) ?: return
+                if (conversSession == null || channel != conversChannel) return
+                conversTopic = parts.drop(1).joinToString(" ")
+                addConversLine(
+                    ConversLineKind.INFO, "",
+                    "Topic $channel: ${conversTopic.ifEmpty { "(leer)" }}",
+                )
+            }
+
+            "LEAVE" -> {
+                if (parts.size < 2) return
+                val channel = Convers.normalizeChannel(parts[0]) ?: return
+                if (conversSession == null || channel != conversChannel) return
+                val nick = Convers.normalizeNick(parts[1])
+                conversMembers.remove(nick)
+                addConversLine(ConversLineKind.INFO, "", "Convers $channel: $nick ist gegangen.")
+                val peerLeft = nick != conversNick &&
+                    baseCallOf(nick) == baseCallOf(session.peer) &&
+                    baseCallOf(nick) != baseCallOf(conversNick)
+                if (peerLeft) {
+                    clearConversActive()
+                    addConversLine(ConversLineKind.INFO, "", "Convers $channel beendet – zurück zum Chat.")
+                    publishConvers("Convers $channel beendet.")
+                }
+            }
+
+            "WHO" -> {
+                if (parts.isEmpty()) return
+                val channel = Convers.normalizeChannel(parts[0]) ?: return
+                if (conversSession == null || channel != conversChannel) return
+                val members = if (conversMembers.isEmpty()) listOf(conversNick) else conversMembers.toList()
+                session.chat?.sendLine(Convers.namesLine(channel, members))
+            }
+
+            "NAMES" -> {
+                if (parts.size < 2) return
+                val channel = Convers.normalizeChannel(parts[0]) ?: return
+                if (conversSession == null || channel != conversChannel) return
+                val names = parts[1].split(',')
+                    .map { Convers.normalizeNick(it) }
+                    .filter { it.isNotBlank() }
+                if (names.isNotEmpty()) {
+                    conversMembers.clear()
+                    conversMembers.addAll(names)
+                    if (conversNick !in conversMembers) conversMembers.add(conversNick)
+                }
+                addConversLine(ConversLineKind.INFO, "", "Mitglieder: ${conversMembers.joinToString(", ").ifEmpty { "(niemand)" }}")
+            }
+        }
     }
 
     private fun rebuildConversations() {

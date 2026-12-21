@@ -16,6 +16,7 @@ class ChatSession(
     private val host: String,
     private val peer: String,
     private val send: (ByteArray) -> Unit,
+    private val helloCaps: String = HELLO_CAPS,
 ) {
     /** Empfangener HELLO: Gegenstelle, Rufzeichen, Host und Faehigkeiten. */
     data class Hello(val call: String, val host: String, val caps: Set<String>)
@@ -35,20 +36,31 @@ class ChatSession(
     var onFileEnd: ((String) -> Unit)? = null
     var onFileAck: ((String) -> Unit)? = null
 
+    /** Rueckruf bei GNOS/1 CONVERS (Argument nach "CONVERS "). */
+    var onConvers: ((peer: String, arg: String) -> Unit)? = null
+
+    /** Rueckruf bei GNOS/1 BCSYNC (Argument nach "BCSYNC "). */
+    var onBcsync: ((peer: String, arg: String) -> Unit)? = null
+
     private val mailReceiver = MercuryMailReceiver(localCall, send).also {
         it.onMail = { mail -> onMail?.invoke(mail) }
     }
 
     private val lines = LineFeeder()
 
-    /** Eigenes HELLO senden (caps=zlib,box). */
+    /** Eigenes HELLO senden (Standard caps=zlib,box). */
     fun sendHello() {
-        send(encodeUtf8("GNOS/1 HELLO $localCall $host $HELLO_CAPS\n"))
+        send(encodeUtf8("GNOS/1 HELLO $localCall $host $helloCaps\n"))
     }
 
     /** Chatzeile an die Gegenstelle senden. */
     fun sendChat(text: String) {
         send(encodeUtf8("GNOS/1 CHAT $text\n"))
+    }
+
+    /** Fertige GNOS/1-Zeile (ohne Zeilenende) senden, z. B. CONVERS oder BCSYNC. */
+    fun sendLine(line: String) {
+        send(encodeUtf8("$line\n"))
     }
 
     /** Eingehende Bytes verarbeiten (beliebig gestueckelt). */
@@ -72,6 +84,8 @@ class ChatSession(
                 "FDATA" -> onFileData?.invoke(arg)
                 "FEND" -> onFileEnd?.invoke(arg)
                 "FACK" -> onFileAck?.invoke(arg)
+                "CONVERS" -> onConvers?.invoke(peer, arg)
+                "BCSYNC" -> onBcsync?.invoke(peer, arg)
                 else -> { /* unbekannte GNOS/1-Zeile ignorieren */ }
             }
         } else {

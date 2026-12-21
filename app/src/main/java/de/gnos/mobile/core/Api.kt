@@ -103,6 +103,42 @@ data class BroadcastMessage(
     val outgoing: Boolean,
     val text: String,
     val timeMs: Long,
+    /** Beim Nachholen von der Server-Mailbox ergaenzt. */
+    val synced: Boolean = false,
+)
+
+enum class ConversLineKind { MSG, ACTION, PRIV, INFO }
+
+/** Eine Zeile im Convers-Modus (Kanal-Chat). */
+data class ConversLine(
+    val channel: String,
+    val nick: String,
+    val text: String,
+    val kind: ConversLineKind,
+    val outgoing: Boolean,
+    val timeMs: Long,
+)
+
+/** Offene Convers-Einladung (eingehend oder wartend ausgehend). */
+data class ConversInvite(
+    val id: String,
+    val peer: String,
+    val channel: String,
+    val nick: String,
+    val outgoing: Boolean = false,
+)
+
+/** Zustand des Convers-Modus fuer die Oberflaeche. */
+data class ConversUiState(
+    val active: Boolean = false,
+    val peer: String = "",
+    val channel: String = "",
+    val nick: String = "",
+    val topic: String = "",
+    val members: List<String> = emptyList(),
+    val pendingInvite: ConversInvite? = null,
+    val lines: List<ConversLine> = emptyList(),
+    val status: String = "",
 )
 
 enum class MailState { RECEIVED, SENDING, SENT, FAILED }
@@ -202,6 +238,12 @@ interface GnosCore {
     val messages: StateFlow<List<ChatMessage>>
     val broadcasts: StateFlow<List<BroadcastMessage>>
 
+    /** Kurzer Statustext zum Rundruf-Nachholen, leer = nichts. */
+    val broadcastStatus: StateFlow<String>
+
+    /** Zustand und Verlauf des Convers-Modus. */
+    val convers: StateFlow<ConversUiState>
+
     /** Neueste Mail zuerst (ein- und ausgehende). */
     val mails: StateFlow<List<MailItem>>
 
@@ -229,6 +271,17 @@ interface GnosCore {
     fun cancelChatFile(transferId: String)
     fun readSharedFile(storedName: String): ByteArray?
     fun sendBroadcast(text: String)
+
+    /** Rundrufe der letzten 24 h von der Server-Mailbox nachholen. */
+    fun syncBroadcasts()
+
+    /** Convers-Modus auf einer offenen 1:1-Verbindung starten. */
+    fun startConvers(peer: String, channel: String = "#gnos")
+    fun acceptConversInvite()
+    fun declineConversInvite()
+    fun cancelConversRequest()
+    fun sendConvers(text: String)
+    fun leaveConvers()
 
     fun sendMail(to: String, subject: String, body: String)
     fun resendMail(id: String)

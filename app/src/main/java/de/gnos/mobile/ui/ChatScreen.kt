@@ -54,6 +54,9 @@ import de.gnos.mobile.core.AppSettings
 import de.gnos.mobile.core.BroadcastMessage
 import de.gnos.mobile.core.ChatFileInfo
 import de.gnos.mobile.core.ChatMessage
+import de.gnos.mobile.core.ConversLine
+import de.gnos.mobile.core.ConversLineKind
+import de.gnos.mobile.core.ConversUiState
 import de.gnos.mobile.core.Conversation
 import de.gnos.mobile.core.FileTransferState
 import de.gnos.mobile.core.MAX_CHAT_FILE_BYTES
@@ -66,6 +69,8 @@ fun ChatScreen(
     conversations: List<Conversation>,
     messages: List<ChatMessage>,
     broadcasts: List<BroadcastMessage>,
+    broadcastStatus: String = "",
+    convers: ConversUiState = ConversUiState(),
     onOpenChat: (peer: String, via: String) -> Unit,
     onCloseChat: (String) -> Unit,
     onSendChat: (peer: String, text: String) -> Unit,
@@ -73,17 +78,47 @@ fun ChatScreen(
     onCancelChatFile: (transferId: String) -> Unit,
     onReadSharedFile: (storedName: String) -> ByteArray?,
     onSendBroadcast: (text: String) -> Unit,
+    onSyncBroadcasts: () -> Unit = {},
+    onStartConvers: (peer: String, channel: String) -> Unit = { _, _ -> },
+    onAcceptConversInvite: () -> Unit = {},
+    onDeclineConversInvite: () -> Unit = {},
+    onCancelConversRequest: () -> Unit = {},
+    onSendConvers: (text: String) -> Unit = {},
+    onLeaveConvers: () -> Unit = {},
     pendingPeer: String? = null,
     onPendingPeerHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Chat, 1 = Rundruf
+    var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Chat, 1 = Rundruf, 2 = Convers
     var selectedPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var newPeerInput by rememberSaveable { mutableStateOf("") }
     var newPeerViaInput by rememberSaveable { mutableStateOf("") }
     var newPeerError by rememberSaveable { mutableStateOf<String?>(null) }
     var chatInput by rememberSaveable { mutableStateOf("") }
     var broadcastInput by rememberSaveable { mutableStateOf("") }
+
+    convers.pendingInvite?.let { invite ->
+        if (!invite.outgoing) {
+            AlertDialog(
+                onDismissRequest = onDeclineConversInvite,
+                title = { Text("Convers-Einladung") },
+                text = {
+                    Text("${invite.nick} lädt zu Convers ${invite.channel} ein (über ${invite.peer}).")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            subTab = 2
+                            onAcceptConversInvite()
+                        },
+                    ) { Text("Annehmen") }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDeclineConversInvite) { Text("Ablehnen") }
+                },
+            )
+        }
+    }
 
     LaunchedEffect(pendingPeer) {
         if (pendingPeer != null) {
@@ -132,16 +167,23 @@ fun ChatScreen(
             SegmentedButton(
                 selected = subTab == 0,
                 onClick = { subTab = 0 },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
             ) {
-                Text("Chat (1:1)")
+                Text("Chat")
             }
             SegmentedButton(
                 selected = subTab == 1,
                 onClick = { subTab = 1 },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
             ) {
                 Text("Rundruf")
+            }
+            SegmentedButton(
+                selected = subTab == 2,
+                onClick = { subTab = 2 },
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+            ) {
+                Text(if (convers.pendingInvite != null || convers.active) "Convers●" else "Convers")
             }
         }
 
@@ -222,9 +264,10 @@ fun ChatScreen(
                     }
                 }
             }
-        } else {
+        } else if (subTab == 1) {
             BroadcastView(
                 broadcasts = broadcasts,
+                status = broadcastStatus,
                 input = broadcastInput,
                 hasCallsign = hasCallsign,
                 onInputChange = { broadcastInput = it },
@@ -232,6 +275,17 @@ fun ChatScreen(
                     onSendBroadcast(broadcastInput)
                     broadcastInput = ""
                 },
+                onSync = onSyncBroadcasts,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            ConversView(
+                state = convers,
+                hasCallsign = hasCallsign,
+                onStart = onStartConvers,
+                onCancelRequest = onCancelConversRequest,
+                onSend = onSendConvers,
+                onLeave = onLeaveConvers,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -578,10 +632,12 @@ private fun FileTransferBubble(
 @Composable
 private fun BroadcastView(
     broadcasts: List<BroadcastMessage>,
+    status: String,
     input: String,
     hasCallsign: Boolean,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onSync: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -592,6 +648,22 @@ private fun BroadcastView(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = status.ifBlank { "Rundrufe der letzten 24 h nachholen" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+            OutlinedButton(onClick = onSync, enabled = hasCallsign) {
+                Text("Nachholen")
+            }
+        }
+        Spacer(Modifier.height(6.dp))
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -601,7 +673,7 @@ private fun BroadcastView(
         ) {
             items(broadcasts) { msg ->
                 MessageBubble(
-                    sender = msg.from,
+                    sender = if (msg.synced) "↺ ${msg.from}" else msg.from,
                     text = msg.text,
                     timeMs = msg.timeMs,
                     outgoing = msg.outgoing,
@@ -630,6 +702,212 @@ private fun BroadcastView(
                 Text("Senden")
             }
         }
+    }
+}
+
+@Composable
+private fun ConversView(
+    state: ConversUiState,
+    hasCallsign: Boolean,
+    onStart: (String, String) -> Unit,
+    onCancelRequest: () -> Unit,
+    onSend: (String) -> Unit,
+    onLeave: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var peerInput by rememberSaveable { mutableStateOf("") }
+    var channelInput by rememberSaveable { mutableStateOf("#gnos") }
+    var input by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.lines.size) {
+        if (state.lines.isNotEmpty()) {
+            listState.animateScrollToItem(state.lines.lastIndex)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        if (state.active) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Convers ${state.channel}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (state.topic.isNotBlank()) {
+                        Text(
+                            text = "Thema: ${state.topic}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (state.members.isNotEmpty()) {
+                        Text(
+                            text = "Mitglieder: ${state.members.joinToString(", ")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                OutlinedButton(onClick = onLeave) {
+                    Text("Verlassen")
+                }
+            }
+            if (state.status.isNotBlank()) {
+                Text(
+                    text = state.status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(state.lines) { line -> ConversLineRow(line) }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text("Nachricht (/help)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = {
+                        onSend(input)
+                        input = ""
+                    },
+                    enabled = input.isNotBlank(),
+                ) {
+                    Text("Senden")
+                }
+            }
+        } else {
+            val pending = state.pendingInvite
+            if (pending != null && pending.outgoing) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Warte auf Zustimmung von ${pending.peer} für ${pending.channel} …",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(onClick = onCancelRequest) {
+                            Text("Abbrechen")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            } else if (pending == null) {
+                OutlinedTextField(
+                    value = peerInput,
+                    onValueChange = { peerInput = it.uppercase() },
+                    label = { Text("Gegenstelle (Rufzeichen)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = channelInput,
+                        onValueChange = { channelInput = it },
+                        label = { Text("Kanal") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        onClick = {
+                            onStart(peerInput, channelInput.ifBlank { "#gnos" })
+                        },
+                        enabled = hasCallsign && peerInput.isNotBlank(),
+                    ) {
+                        Text("Starten")
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Convers läuft über eine offene Verbindung zur Gegenstelle. " +
+                        "Sie muss die Einladung bestätigen; im Kanal: /me, /topic, /who, " +
+                        "/msg <Name> <Text>, /join #kanal, /leave.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.status.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = state.status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.lines.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+                Text(
+                    text = "Zuletzt ${state.channel}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(state.lines) { line -> ConversLineRow(line) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversLineRow(line: ConversLine) {
+    when (line.kind) {
+        ConversLineKind.INFO -> Text(
+            text = line.text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        )
+        ConversLineKind.ACTION -> Text(
+            text = line.text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        )
+        else -> MessageBubble(
+            sender = if (line.outgoing) "Ich" else line.nick,
+            text = line.text,
+            timeMs = line.timeMs,
+            outgoing = line.outgoing,
+        )
     }
 }
 

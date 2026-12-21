@@ -6,6 +6,8 @@ import de.gnos.mobile.protocol.bcSign
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.util.Base64
+import java.util.zip.Deflater
 import kotlin.system.exitProcess
 
 /**
@@ -58,6 +60,8 @@ private fun selfTest() {
     testFileResumeStore()
     testMailSenderResume()
     testMailReceiverResume()
+    testConvers()
+    testBcsync()
 }
 
 private fun testValidCall() {
@@ -642,6 +646,105 @@ private fun testMailReceiverResume() {
     dir.deleteRecursively()
 }
 
+private fun testConvers() {
+    checkEq(Convers.normalizeChannel(""), "#gnos", "Channel leer -> Standard")
+    checkEq(Convers.normalizeChannel("Runde"), "#runde", "Channel Praefix und klein")
+    checkEq(Convers.normalizeChannel("&Test-1"), "&test-1", "Channel &")
+    checkEq(Convers.normalizeChannel("#a b"), null, "Channel ungueltig")
+    checkEq(Convers.normalizeNick(""), "N0CALL", "Nick leer")
+    checkEq(Convers.normalizeNick("DL1ABC-1"), "DL1ABC-1", "Nick gueltig")
+    checkEq(Convers.normalizeNick("A!B C", "X"), "ABC", "Nick bereinigt")
+
+    checkEq(Convers.inviteLine("12-1", "#gnos", "DL1ABC", "Thema"), "GNOS/1 CONVERS INVITE 12-1 #gnos DL1ABC Thema", "INVITE")
+    checkEq(Convers.inviteLine("12-1", "#gnos", "DL1ABC"), "GNOS/1 CONVERS INVITE 12-1 #gnos DL1ABC", "INVITE ohne Thema")
+    checkEq(Convers.acceptLine("12-1", "#gnos", "DL1ABC"), "GNOS/1 CONVERS ACCEPT 12-1 #gnos DL1ABC", "ACCEPT")
+    checkEq(Convers.declineLine("12-1", "busy"), "GNOS/1 CONVERS DECLINE 12-1 busy", "DECLINE")
+    checkEq(Convers.joinLine("#gnos", "DL1ABC-1"), "GNOS/1 CONVERS JOIN #gnos DL1ABC-1", "JOIN")
+    checkEq(Convers.msgLine("#gnos", "DL1ABC", "Hallo\nWelt"), "GNOS/1 CONVERS MSG #gnos DL1ABC Hallo Welt", "MSG")
+    checkEq(Convers.actionLine("#gnos", "DL1ABC", "winkt"), "GNOS/1 CONVERS ACTION #gnos DL1ABC winkt", "ACTION")
+    checkEq(Convers.privLine("#gnos", "DL1ABC", "DL2XYZ", "leise"), "GNOS/1 CONVERS PRIV #gnos DL1ABC DL2XYZ leise", "PRIV")
+    checkEq(Convers.topicLine("#gnos", "Runde"), "GNOS/1 CONVERS TOPIC #gnos Runde", "TOPIC")
+    checkEq(Convers.leaveLine("#gnos", "DL1ABC"), "GNOS/1 CONVERS LEAVE #gnos DL1ABC", "LEAVE")
+    checkEq(Convers.whoLine("#gnos"), "GNOS/1 CONVERS WHO #gnos", "WHO")
+    checkEq(Convers.namesLine("#gnos", listOf("DL2XYZ", "DL1ABC")), "GNOS/1 CONVERS NAMES #gnos DL1ABC,DL2XYZ", "NAMES")
+
+    val ev = Convers.parse("msg #gnos DL1ABC Hallo Welt")
+    checkEq(ev?.verb, "MSG", "parse Verb")
+    checkEq(ev?.parts, listOf("#gnos", "DL1ABC", "Hallo", "Welt"), "parse Teile")
+    checkEq(Convers.parse(""), null, "parse leer")
+}
+
+private fun testBcsync() {
+    val json = """[{"ts":1000.5,"call":"DL1ABC","text":"Hallo äöü\nZeile","rep":false,"prio":true,"uv":false},""" +
+        """{"ts":900.0,"call":"dl2xyz-3","text":"Gruß","rep":true,"prio":false,"uv":true}]"""
+    val def = Deflater(9)
+    def.setInput(json.toByteArray(StandardCharsets.UTF_8))
+    def.finish()
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(1024)
+    while (!def.finished()) {
+        val n = def.deflate(buf)
+        if (n > 0) out.write(buf, 0, n)
+    }
+    def.end()
+    val b64 = Base64.getEncoder().encodeToString(out.toByteArray())
+    val parts = b64.chunked(5)
+    val session = Bcsync.Session(0.0) { 2000.0 }
+    parts.forEachIndexed { idx, p ->
+        check(!session.done, "Session noch offen")
+        session.onLine("PART ${idx + 1} ${parts.size} $p")
+    }
+    check(session.onLine("END ${parts.size} 2"), "Session END")
+    checkEq(session.error, null, "Bcsync kein Fehler")
+    checkEq(session.entries.size, 2, "Bcsync 2 Eintraege")
+    checkEq(session.entries[0].call, "DL2XYZ-3", "Bcsync sortiert und gross")
+    checkEq(session.entries[0].rep, true, "Bcsync rep")
+    checkEq(session.entries[0].uv, true, "Bcsync uv")
+    checkEq(session.entries[1].text, "Hallo äöüZeile", "Bcsync Text (Steuerzeichen entfernt)")
+    checkEq(session.entries[1].prio, true, "Bcsync prio")
+
+    // Fehlerhafte Teile
+    val bad = Bcsync.Session(0.0) { 2000.0 }
+    bad.onLine("PART 1 2 xxx")
+    check(bad.onLine("END 2 1"), "unvollstaendig fertig")
+    check(bad.error != null, "unvollstaendig Fehler")
+
+    val unfinished = Bcsync.Session(0.0) { 2000.0 }
+    unfinished.onLine("PART 1 1 !!!kaputt!!!")
+    unfinished.onLine("END 1 0")
+    check(unfinished.error != null, "kaputte Daten Fehler")
+
+    // cleanRemote: ungueltige/zu alte/zu neue Eintraege verwerfen
+    val now = 10_000.0
+    val raw = listOf(
+        Bcsync.Entry(now - 100, "DL1ABC", "Ok"),
+        Bcsync.Entry(now - 1000, "1234", "Bad Call"),
+        Bcsync.Entry(now - 1000, "DL1ABC", ""),
+        Bcsync.Entry(now - 5000, "DL1ABC", "Zu alt"),
+        Bcsync.Entry(now + 5000, "DL1ABC", "Zu neu"),
+        Bcsync.Entry(now - 50, "DL1ABC", "x".repeat(400)),
+    )
+    val clean = Bcsync.cleanRemote(raw, now - 3600, now)
+    checkEq(clean.size, 2, "cleanRemote Anzahl")
+    checkEq(clean[1].text.length, Bcsync.MAX_TEXT, "cleanRemote Text begrenzt")
+
+    // merge: Grundrufzeichen, normalisierter Text, Toleranz, paarweise
+    val local = listOf(
+        Bcsync.Entry(1000.0, "DL1ABC-1", "Hallo   Welt"),
+        Bcsync.Entry(2000.0, "DL2XYZ", "Doppelt"),
+    )
+    val remote = listOf(
+        Bcsync.Entry(1500.0, "dl1abc-9", "Hallo Welt"),
+        Bcsync.Entry(2100.0, "DL2XYZ", "Doppelt"),
+        Bcsync.Entry(2500.0, "DL2XYZ", "Doppelt"),
+        Bcsync.Entry(5000.0, "DL1ABC", "Hallo Welt"),
+    )
+    val missing = Bcsync.merge(local, remote)
+    checkEq(missing.size, 2, "merge fehlende Anzahl")
+    checkEq(missing[0].ts, 2500.0, "merge zweiter gleicher Text fehlt")
+    checkEq(missing[1].ts, 5000.0, "merge ausserhalb Toleranz fehlt")
+}
+
 // ---------------------------------------------------------------------------
 // Interop (Vektordatei, Python <-> Kotlin)
 // ---------------------------------------------------------------------------
@@ -679,6 +782,61 @@ private fun runInterop(inPath: String, outPath: String) {
                 "MQ" -> {
                     val n = MailQuery.parse(dec(f[1]))
                     out.add("MQ\t${n ?: "-"}")
+                }
+                "BCP" -> {
+                    val session = Bcsync.Session(f[1].toDouble()) { f[2].toDouble() }
+                    for (i in 3 until f.size) {
+                        val words = dec(f[i]).split(' ', limit = 2)
+                        if (words.size == 2) {
+                            session.onLine("${words[0]} ${words[1]}")
+                        }
+                    }
+                    val entries = session.entries
+                    val parts = ArrayList<String>()
+                    parts.add("BCS")
+                    parts.add((session.error ?: "-"))
+                    parts.add(entries.size.toString())
+                    for (e in entries) {
+                        val row = listOf(
+                            e.ts.toString(), e.call, e.text,
+                            if (e.rep) "1" else "0",
+                            if (e.prio) "1" else "0",
+                            if (e.uv) "1" else "0",
+                        ).joinToString("\t")
+                        parts.add(enc(row))
+                    }
+                    out.add(parts.joinToString("\t"))
+                }
+                "CVP" -> {
+                    val ev = Convers.parse(dec(f[1]))
+                    if (ev == null) out.add("CVP\t-")
+                    else {
+                        val parts = ArrayList<String>()
+                        parts.add("CVP")
+                        parts.add(ev.verb)
+                        parts.add(ev.parts.size.toString())
+                        for (p in ev.parts) parts.add(enc(p))
+                        out.add(parts.joinToString("\t"))
+                    }
+                }
+                "CVB" -> {
+                    val kind = f[1]
+                    val a = (2 until f.size).map { dec(f[it]) }
+                    val line = when (kind) {
+                        "invite" -> Convers.inviteLine(a[0], a[1], a[2], a.getOrElse(3) { "" })
+                        "accept" -> Convers.acceptLine(a[0], a[1], a[2])
+                        "decline" -> Convers.declineLine(a[0], a[1])
+                        "join" -> Convers.joinLine(a[0], a[1])
+                        "msg" -> Convers.msgLine(a[0], a[1], a[2])
+                        "action" -> Convers.actionLine(a[0], a[1], a[2])
+                        "priv" -> Convers.privLine(a[0], a[1], a[2], a[3])
+                        "topic" -> Convers.topicLine(a[0], a[1])
+                        "leave" -> Convers.leaveLine(a[0], a[1])
+                        "who" -> Convers.whoLine(a[0])
+                        "names" -> Convers.namesLine(a[0], a.drop(1))
+                        else -> error("unbekannt")
+                    }
+                    out.add("CVB\t${enc(line + "\n")}")
                 }
                 "RSND" -> {
                     val mail = Mail(f[1], f[2], dec(f[3]), dec(f[5]), f[4])
