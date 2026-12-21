@@ -19,7 +19,7 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 
 | | |
 |---|---|
-| **Postfach** | Mails schreiben, senden, abholen – mit Anhängen bis 50 kB. Gesendete Mails im eigenen Ordner. |
+| **Postfach** | Mails schreiben, senden, abholen – mit Anhängen bis 50 kB; an E-Mail-Adressen wie `name@darc.de` auch über das Internet-Gateway. Gesendete Mails im eigenen Ordner. |
 | **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Einen Digipeater-Weg (z. B. `DL4QB-2`) kann man bei Bedarf eintragen; ist eine Mesh-Route bekannt, wählt die App ihn automatisch. |
 | **Rundruf** | Eine Nachricht an alle, die zuhören. Verpasste Rundrufe holt die App auf Wunsch von der Server-Mailbox nach. |
 | **Convers** | Der Konferenz-Kanal: ein Tipp, und die App verbindet sich über `DL4QB-2` direkt in Kanal 262. |
@@ -260,8 +260,12 @@ Schaltflächen sind im Text erklärt.
 <img src="docs/img/bedienung-01-postfach.png" width="320">
 
 - **Abholen:** fragt beim Forwarder nach neuer Post.
-- **Neue Mail:** schreibt eine Mail. Das Feld **„An“** ist leer; als grauer Hinweis steht nur das
-  Grundrufzeichen ohne SSID. Eine Mail antippen, um sie zu lesen.
+- **Neue Mail:** schreibt eine Mail. Das Feld **„An“** ist leer; als grauer Hinweis steht
+  „Rufzeichen oder name@darc.de“. Eine Mail antippen, um sie zu lesen.
+- **Internet-Mail:** Statt eines Rufzeichens eine E-Mail-Adresse eintragen, z. B.
+  `dl4qb@darc.de` (die Kurzform `dl4qb@darc` wird zu `dl4qb@darc.de` ergänzt). Die App schickt die
+  Mail über den Mail-Forwarder an das Internet-Gateway; Antworten aus dem Internet kommen als
+  normale Mail im Postfach an.
 - **Gesendet:** zeigt alle erfolgreich gesendeten Mails; mit **Postfach** zurück zur Hauptliste.
 - Mails mit Anhang (bis 50 kB) lassen sich direkt öffnen, speichern und teilen.
 

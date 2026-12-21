@@ -1,5 +1,13 @@
 # Aenderungen
 
+## 1.3.22
+
+- HAMNET: 1:1-Chat ruft immer direkt ohne Digipeater-Weg; eine gelernte Mesh-Route
+  oder ein eingetragener Weg wird auf HAMNET ignoriert
+- Postfach: Internet-Mail an E-Mail-Adressen wie `dl4qb@darc.de` (Kurzform
+  `dl4qb@darc` wird zu `dl4qb@darc.de`) wird ueber den Mail-Forwarder an das
+  Internet-Gateway geschickt (Betreff intern `[GATEWAY] Adresse: Betreff`)
+
 ## 1.3.21
 
 - Hinweistoene laufen ueber die Medienlautstaerke statt ueber die

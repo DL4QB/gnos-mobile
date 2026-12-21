@@ -133,7 +133,7 @@ fun MailboxScreen(
             hasCallsign = settings.callsign.isNotBlank(),
             isRadio = settings.interfaceType.isRadio(),
             to = draftTo,
-            recipientPlaceholder = settings.forwarder.substringBefore('-'),
+            recipientPlaceholder = "Rufzeichen oder name@darc.de",
             subject = draftSubject,
             body = draftBody,
             attachment = draftAttachment,
@@ -619,7 +619,7 @@ private fun MailComposeView(
 
         OutlinedTextField(
             value = to,
-            onValueChange = { onToChange(it.uppercase()) },
+            onValueChange = { onToChange(if ('@' in it) it else it.uppercase()) },
             label = { Text("An") },
             placeholder = {
                 if (recipientPlaceholder.isNotBlank()) {

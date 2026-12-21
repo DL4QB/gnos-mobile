@@ -39,6 +39,52 @@ private val CALL_RE = Regex("^(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{2,7}(
 /** Gueltiges Rufzeichen (mit oder ohne SSID) nach der MeshCom-Regel. */
 fun validCall(call: String): Boolean = CALL_RE.matches(call.uppercase())
 
+private const val MAX_EMAIL_ADDRESS = 254
+private val EMAIL_LOCAL_RE = Regex(
+    """^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$""",
+)
+private val EMAIL_LABEL_RE = Regex("""^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$""")
+private val EMAIL_TLD_RE = Regex("""^[A-Za-z]{2,63}$""")
+
+/**
+ * Empfaenger normalisieren: Rufzeichen gross, E-Mail-Adressen klein.
+ * Die Kurzform `rufzeichen@darc` wird zu `rufzeichen@darc.de` ergaenzt.
+ */
+fun normalizeMailRecipient(input: String): String {
+    val text = input.trim()
+    if ('@' !in text) return text.uppercase()
+    val at = text.indexOf('@')
+    val local = text.substring(0, at).lowercase()
+    var domain = text.substring(at + 1).lowercase().trimEnd('.')
+    if (domain == "darc") domain = "darc.de"
+    return "$local@$domain"
+}
+
+/** Plausible E-Mail-Adresse (wie gnos-ng mailgw/address.py); nie Leerzeichen oder Steuerzeichen. */
+fun isEmailAddress(text: String): Boolean {
+    val addr = text.trim().lowercase()
+    if (addr.isEmpty() || addr.length > MAX_EMAIL_ADDRESS) return false
+    if (addr.any { it.code < 32 || it.code == 127 || it.isWhitespace() }) return false
+    val at = addr.indexOf('@')
+    if (at <= 0 || at != addr.lastIndexOf('@') || at == addr.length - 1) return false
+    val local = addr.substring(0, at)
+    val domain = addr.substring(at + 1)
+    if (!EMAIL_LOCAL_RE.matches(local)) return false
+    val labels = domain.split('.')
+    if (labels.size < 2 || labels.any { !EMAIL_LABEL_RE.matches(it) }) return false
+    return EMAIL_TLD_RE.matches(labels.last())
+}
+
+/** Gueltiger Mail-Empfaenger: Rufzeichen oder E-Mail-Adresse. */
+fun validMailRecipient(input: String): Boolean {
+    val norm = normalizeMailRecipient(input)
+    return if ('@' in norm) isEmailAddress(norm) else validCall(norm)
+}
+
+/** Betreff einer Funk-Mail an das Internet-Gateway, wie gnos-ng mailgw.forward_subject. */
+fun gatewayForwardSubject(address: String, subject: String): String =
+    "[GATEWAY] $address: ${subject.trim().ifBlank { "(no subject)" }}"
+
 /** base64url ohne Padding (gnos_ng/files.py b64e). */
 fun b64e(data: ByteArray): String =
     Base64.getUrlEncoder().withoutPadding().encodeToString(data)

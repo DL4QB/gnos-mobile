@@ -333,7 +333,7 @@ class RealCoreTest {
                 callsign = "DL1ABC-1",
                 forwarder = "DL4QB-2",
                 forwarderPath = "DB0AAA, DB0BBB-1",
-                interfaceType = InterfaceType.HAMNET,
+                interfaceType = InterfaceType.DIGIRIG,
                 beaconEnabled = false,
             ),
         )
@@ -1622,7 +1622,7 @@ class RealCoreTest {
             AppSettings(
                 callsign = "DF4QB-6",
                 forwarder = "",
-                interfaceType = InterfaceType.HAMNET,
+                interfaceType = InterfaceType.DIGIRIG,
                 beaconEnabled = false,
             ),
         )
@@ -1676,7 +1676,7 @@ class RealCoreTest {
             AppSettings(
                 callsign = "DF4QB-6",
                 forwarder = "",
-                interfaceType = InterfaceType.HAMNET,
+                interfaceType = InterfaceType.DIGIRIG,
                 beaconEnabled = false,
             ),
         )
@@ -1713,6 +1713,78 @@ class RealCoreTest {
         core.disconnectLink()
         awaitCond { core.link.value == LinkState.Closed }
         scope.cancel()
+    }
+
+    @Test
+    fun hamnetChatAlwaysCallsDirectWithoutMeshVia() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("hamnet_direct")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DF4QB-6",
+                forwarder = "",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        link.injectRx(
+            ui(
+                parseCall("DF4QB-4"),
+                Address("MESH"),
+                "GNOS/1 MESH H1 7 m +DL4QB-5/9".toByteArray(),
+            ),
+        )
+        // Automatischer Mesh-Weg wird auf HAMNET ignoriert: immer direkt.
+        core.openChat("DL4QB", "")
+        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB") } }
+        val autoSabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL4QB") }
+        assertTrue(autoSabm.digis.isEmpty())
+        // Auch ein manuell eingetragener Weg wird auf HAMNET nicht verwendet.
+        core.openChat("DL4QB-5", "DB0CCC")
+        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB-5") } }
+        val manualSabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL4QB-5") }
+        assertTrue(manualSabm.digis.isEmpty())
+        assertTrue(core.messages.value.none { it.text.contains("(Mesh-Route)") })
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun internetMailIsSentToGatewayWithForwardedSubject() {
+        val item = MailItem(
+            id = "mail-1",
+            from = "DF4QB-5",
+            to = "dl4qb@darc.de",
+            subject = "Hallo",
+            body = "Text",
+            timeMs = 1_700_000_000_000L,
+            state = MailState.SENDING,
+            read = true,
+        )
+        val wire = wireMailFor(item, "DL4QB-2")
+        assertEquals("DL4QB-2", wire.to)
+        assertEquals("[GATEWAY] dl4qb@darc.de: Hallo", wire.subject)
+        assertEquals("Text", wire.body)
+        assertEquals("mail-1", wire.msgid)
+        // Kurzform @darc wird zu @darc.de
+        val short = wireMailFor(item.copy(to = "DL4QB@DARC"), "DL4QB-2")
+        assertEquals("[GATEWAY] dl4qb@darc.de: Hallo", short.subject)
+        // Normale Rufzeichen-Mail bleibt unveraendert
+        val normal = wireMailFor(item.copy(to = "DL2XYZ"), "DL4QB-2")
+        assertEquals("DL2XYZ", normal.to)
+        assertEquals("Hallo", normal.subject)
     }
 
     @Test

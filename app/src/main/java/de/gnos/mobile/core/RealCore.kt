@@ -21,9 +21,13 @@ import de.gnos.mobile.protocol.gnos.MailReceiver
 import de.gnos.mobile.protocol.gnos.MailSender
 import de.gnos.mobile.protocol.gnos.ackLine
 import de.gnos.mobile.protocol.gnos.encodeUtf8
+import de.gnos.mobile.protocol.gnos.gatewayForwardSubject
+import de.gnos.mobile.protocol.gnos.isEmailAddress
+import de.gnos.mobile.protocol.gnos.normalizeMailRecipient
 import de.gnos.mobile.protocol.gnos.parseStartEx
 import de.gnos.mobile.protocol.gnos.safeFilename
 import de.gnos.mobile.protocol.gnos.validCall
+import de.gnos.mobile.protocol.gnos.validMailRecipient
 import de.gnos.mobile.protocol.link.Ax25Connection
 import de.gnos.mobile.protocol.link.Ax25Params
 import de.gnos.mobile.protocol.link.MAX_DIGIS
@@ -78,6 +82,21 @@ private const val MEDIA_HELLO_TIMEOUT_MS = 30_000L
 private const val MEDIA_ANSWER_TIMEOUT_MS = 180_000L
 private const val MEDIA_CLOSE_DELAY_MS = 1_500L
 const val MAX_MEDIA_BYTES = 6144
+
+/** Funk-Mail bauen: E-Mail-Empfaenger gehen als Gateway-Mail an den Forwarder. */
+internal fun wireMailFor(item: MailItem, gatewayCall: String): Mail {
+    val recipient = normalizeMailRecipient(item.to)
+    if (!isEmailAddress(recipient)) {
+        return Mail(item.from, item.to, item.subject, item.body, item.id)
+    }
+    return Mail(
+        from = item.from,
+        to = gatewayCall,
+        subject = gatewayForwardSubject(recipient, item.subject),
+        body = item.body,
+        msgid = item.id,
+    )
+}
 
 /**
  * Takt-Hinweis im Mesh-HELLO auf HAMNET (v<L>): Klasse f = 249 s, passend
@@ -1101,7 +1120,7 @@ class RealCore(
                 setMailStatus("Bitte zuerst ein Rufzeichen eintragen")
                 return@launch
             }
-            val recipient = to.trim().uppercase()
+            val recipient = normalizeMailRecipient(to)
             val now = System.currentTimeMillis()
             val item = MailItem(
                 id = "${own.call}-${now / 1000}-${UUID.randomUUID().toString().take(6)}",
@@ -1110,7 +1129,7 @@ class RealCore(
                 subject = subject.replace("\r", " ").replace("\n", " ").trim(),
                 body = body,
                 timeMs = now,
-                state = if (validCall(recipient)) MailState.SENDING else MailState.FAILED,
+                state = if (validMailRecipient(recipient)) MailState.SENDING else MailState.FAILED,
                 read = true,
             )
             saveMails(listOf(item) + _mails.value)
@@ -1133,7 +1152,7 @@ class RealCore(
                 setMailStatus("Bitte zuerst ein Rufzeichen eintragen")
                 return@launch
             }
-            if (!validCall(item.to)) {
+            if (!validMailRecipient(item.to)) {
                 setMailStatus("Ungültiger Empfänger: ${item.to}")
                 return@launch
             }
@@ -1345,14 +1364,17 @@ class RealCore(
         val own = ownAddress() ?: return null to "kein Rufzeichen"
         val current = transport ?: return null to "Schnittstelle nicht verbunden"
         val forwarder = normalize(_settings.value.forwarder)
-        val manual = viaOverride ?: peerPaths[peer]
-        val autoCandidates = if (autoRoute && manual == null && peer != forwarder) {
+        // Im HAMNET sehen sich alle Teilnehmer direkt: immer ohne Digipeater-Weg rufen.
+        val isHamnet = _settings.value.interfaceType == InterfaceType.HAMNET
+        val manual = if (isHamnet) null else (viaOverride ?: peerPaths[peer])
+        val autoCandidates = if (autoRoute && manual == null && peer != forwarder && !isHamnet) {
             meshRoutes.viaCandidates(peer)
         } else {
             emptyList()
         }
         val autoVia = autoCandidates.firstOrNull() ?: emptyList()
         val via = when {
+            isHamnet -> emptyList()
             manual != null -> manual
             peer == forwarder -> forwarderVia()
             else -> autoVia
@@ -1771,7 +1793,8 @@ class RealCore(
             connectRetry = MAIL_CONNECT_RETRIES,
         )
         if (session == null) return false
-        val mail = Mail(item.from, item.to, item.subject, item.body, item.id)
+        val gateway = mailAttemptForwarder ?: normalize(_settings.value.forwarder) ?: peer
+        val mail = wireMailFor(item, gateway)
         val sender = MailSender(item.from) { sendSessionBytes(session, it) }
         sender.onResult = { ok, detail -> mailResult(session, ok, detail) }
         mailCurrentPeer = peer
@@ -1925,7 +1948,7 @@ class RealCore(
         if (!current.isReady || !current.mayTransmit) return
         val next = _mails.value.asReversed().firstOrNull { item ->
             item.state == MailState.FAILED &&
-                validCall(item.to) &&
+                validMailRecipient(item.to) &&
                 (mailAttempts[item.id] ?: 0) < mailMaxAutoRetries
         } ?: return
         setMailState(next.id, MailState.SENDING, forwardedVia = "")
