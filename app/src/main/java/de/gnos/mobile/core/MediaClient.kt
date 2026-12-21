@@ -3,7 +3,7 @@ package de.gnos.mobile.core
 import de.gnos.mobile.protocol.gnos.Imgsync
 
 /**
- * Zustandsmaschine fuer einen Media-Abgleich (letztes Bild holen oder Bild
+ * Zustandsmaschine fuer einen Media-Abgleich (Bilder holen oder Bild
  * hochladen) auf einer bestehenden AX.25-Verbindung.
  *
  * Laeuft rein ueber Zeilen-Callbacks (kein eigener Thread) und wird vom
@@ -11,23 +11,25 @@ import de.gnos.mobile.protocol.gnos.Imgsync
  */
 internal class MediaClient(
     private val upload: UploadRequest?,
+    private val fetchMax: Int?,
+    private val existingIds: Set<String>,
     private val sender: String,
     private val createdSec: Double,
     private val send: (String) -> Unit,
 ) {
     data class UploadRequest(val data: ByteArray, val mime: String, val text: String)
 
+    data class Item(val info: MediaItemInfo, val data: ByteArray)
+
     data class Result(
         val ok: Boolean,
-        val info: MediaItemInfo?,
-        val data: ByteArray?,
+        val items: List<Item>,
         val message: String,
     )
 
     private enum class Phase {
         IDLE,
         WAIT_LIST,
-        WAIT_HEADERS,
         WAIT_BODY,
         WAIT_RESUME,
         WAIT_ACK,
@@ -41,8 +43,10 @@ internal class MediaClient(
     private var phase = Phase.IDLE
     private var receiver: Imgsync.BundleReceiver? = null
     private var outgoing: Outgoing? = null
-    private var wanted: Imgsync.Header? = null
-    private var uploadDone = false
+    private var pendingHeaders: ArrayDeque<Imgsync.Header> = ArrayDeque()
+    private var waitingHeader: Imgsync.Header? = null
+    private val fetched = ArrayList<Item>()
+    private var lastResult: Result? = null
 
     fun start() {
         if (upload != null) {
@@ -160,47 +164,74 @@ internal class MediaClient(
         }
         send("GNOS/1 IMGSYNC ACK $key OK")
         return when {
-            key == "list" -> {
-                val headers = try {
-                    Imgsync.parseHeaders(payload)
-                } catch (e: Exception) {
-                    return fail("Bildliste unlesbar: ${e.message ?: "Fehler"}")
-                }
-                val latest = Imgsync.chooseLatestImage(headers)
-                if (latest == null) {
-                    phase = Phase.DONE
-                    Result(true, null, null, "Kein Bild in Media vorhanden.")
-                } else {
-                    wanted = latest
-                    phase = Phase.WAIT_HEADERS
-                    send("GNOS/1 IMGSYNC GET ${latest.id}")
-                    null
-                }
-            }
+            key == "list" -> handleList(payload)
             key.startsWith("img:") -> {
                 val id = key.removePrefix("img:")
-                val expected = wanted?.id
-                if (expected != null && expected != id) {
+                val header = waitingHeader
+                if (header != null && header.id != id) {
                     return fail("Falsches Bild empfangen")
                 }
                 if (Imgsync.imageId(payload) != id) {
                     return fail("Prüfsumme des Bildes stimmt nicht")
                 }
-                phase = Phase.DONE
-                val h = wanted
-                val info = MediaItemInfo(
-                    id = id,
-                    sender = h?.sender?.uppercase() ?: "",
-                    timeMs = ((h?.created ?: createdSec) * 1000.0).toLong(),
-                    text = h?.text ?: "",
-                    mime = h?.mime ?: Imgsync.ALLOWED_MIME,
-                    size = payload.size,
-                    outgoing = false,
+                val h = header ?: Imgsync.Header(id, "", createdSec, "", "normal", payload.size, "image/webp", 0.0, true)
+                fetched.add(
+                    Item(
+                        MediaItemInfo(
+                            id = id,
+                            sender = h.sender.uppercase(),
+                            timeMs = (h.created * 1000.0).toLong(),
+                            text = h.text,
+                            mime = h.mime,
+                            size = payload.size,
+                            outgoing = false,
+                        ),
+                        payload,
+                    )
                 )
-                Result(true, info, payload, "Letztes Bild von ${info.sender.ifEmpty { "Media" }} abgeholt.")
+                waitingHeader = null
+                requestNextOrFinish()
             }
             else -> null
         }
+    }
+
+    private fun handleList(payload: ByteArray): Result? {
+        val headers = try {
+            Imgsync.parseHeaders(payload)
+        } catch (e: Exception) {
+            return fail("Bildliste unlesbar: ${e.message ?: "Fehler"}")
+        }
+        val images = headers.filter { it.hasBody && it.mime.startsWith("image/") && it.size > 0 }
+            .sortedByDescending { it.created }
+        val limited = if (fetchMax != null) images.take(fetchMax) else images
+        val todo = limited.filter { it.id !in existingIds }
+        if (todo.isEmpty()) {
+            phase = Phase.DONE
+            return Result(
+                true,
+                emptyList(),
+                if (images.isEmpty()) "Kein Bild in Media vorhanden." else "Keine neuen Bilder.",
+            )
+        }
+        pendingHeaders = ArrayDeque(todo)
+        return requestNextOrFinish()
+    }
+
+    private fun requestNextOrFinish(): Result? {
+        val next = pendingHeaders.removeFirstOrNull()
+        if (next == null) {
+            phase = Phase.DONE
+            return Result(
+                true,
+                fetched.toList(),
+                if (fetched.isEmpty()) "Keine neuen Bilder." else "${fetched.size} Bild(er) abgeholt.",
+            )
+        }
+        waitingHeader = next
+        phase = Phase.WAIT_BODY
+        send("GNOS/1 IMGSYNC GET ${next.id}")
+        return null
     }
 
     private fun onOutgoingAck(key: String) {
@@ -222,16 +253,11 @@ internal class MediaClient(
                 outgoing = true,
             )
             outgoing = null
-            uploadDone = true
             phase = Phase.DONE
-            // Ergebnis wird ueber den letzten Aufruf zurueckgegeben: hier direkt
-            // nicht moeglich, deshalb merken und beim naechsten onLine liefern.
-            lastResult = Result(true, info, upload.data, "Bild in Media uebertragen.")
+            lastResult = Result(true, listOf(Item(info, upload.data)), "Bild in Media uebertragen.")
             return
         }
     }
-
-    private var lastResult: Result? = null
 
     /** Nach onLine pruefen, ob ein Ergebnis vorliegt (Upload-ACK). */
     fun takeResult(): Result? {
@@ -242,6 +268,6 @@ internal class MediaClient(
 
     private fun fail(message: String): Result {
         phase = Phase.DONE
-        return Result(false, null, null, message)
+        return Result(false, emptyList(), message)
     }
 }

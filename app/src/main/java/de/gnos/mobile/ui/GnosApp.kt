@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.gnos.mobile.core.GnosCore
+import de.gnos.mobile.core.InterfaceType
 import de.gnos.mobile.radio.LinkState
 import de.gnos.mobile.update.UpdatePhase
 import de.gnos.mobile.update.UpdateUiState
@@ -224,6 +225,7 @@ fun GnosApp(
                             else -> MediaScreen(
                                 media = media,
                                 hasCallsign = settings.callsign.isNotBlank(),
+                                isHamnet = settings.interfaceType == InterfaceType.HAMNET,
                                 onFetch = { core.fetchLastMedia() },
                                 onUpload = { bytes, mime, text -> core.uploadMedia(bytes, mime, text) },
                                 modifier = Modifier.weight(1f),

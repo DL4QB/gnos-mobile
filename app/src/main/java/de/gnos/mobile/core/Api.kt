@@ -167,9 +167,13 @@ data class MediaItemInfo(
     val outgoing: Boolean = false,
 )
 
+data class MediaImage(
+    val info: MediaItemInfo,
+    val data: ByteArray,
+)
+
 data class MediaUiState(
-    val item: MediaItemInfo? = null,
-    val image: ByteArray? = null,
+    val items: List<MediaImage> = emptyList(),
     val busy: Boolean = false,
     val status: String = "",
 )

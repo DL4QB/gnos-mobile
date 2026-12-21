@@ -131,11 +131,12 @@ in den Kanal, `/quit` verlaesst den Raum.
 
 ## 11. Media (letztes Bild) - umgesetzt 21.12.2026
 Neuer Reiter "Media": "Abholen" ruft von der Server-Mailbox (`<Forwarder-Grundruf>-10`) per
-`GNOS/1 IMGSYNC LIST 0 1` die Liste, waehlt das neueste Bild und holt es mit `GET <id>`
-(Bundle mit Pruefsumme). "Bild senden" komprimiert lokal auf hoechstens 6144 Byte WebP
-(640x480, adaptiv 480x360/320x240/..., Qualitaets-Binaersuche) und schiebt Header und Rumpf
-per `IMGSYNC BUNDLE push`/`img:<id>`. Lokal bleibt nur das letzte Bild
-(`media_last.dat`/`media_last.bin`, keine Datenbank); keine automatische Uebertragung.
+`GNOS/1 IMGSYNC LIST 0 1` die Liste, waehlt auf Funk die zwei neuesten Bilder (per HAMNET alle)
+und holt fehlende mit `GET <id>` (Bundle mit Pruefsumme). "Bild senden" komprimiert lokal auf
+hoechstens 6144 Byte WebP (640x480, adaptiv 480x360/320x240/..., Qualitaets-Binaersuche) und
+schiebt Header und Rumpf per `IMGSYNC BUNDLE push`/`img:<id>`. Lokal liegen die Bilder in
+`media/index.dat` + `media/<id>.bin` (auf Funk hoechstens die letzten 2, per HAMNET alle; keine
+Datenbank), keine automatische Uebertragung.
 
 ## 12. Weitere Aenderungen 1.3.0
 - gnos-ng-Logo im Kopfbereich.

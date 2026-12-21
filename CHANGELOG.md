@@ -1,5 +1,13 @@
 # Aenderungen
 
+## 1.3.2
+
+- **Media auf Funk:** "Abholen" holt die letzten 2 Bilder statt nur eines (nur auf Knopfdruck,
+  bereits vorhandene werden uebersprungen); lokal werden bis zu 2 Bilder in Dateien gehalten
+- **Media per HAMNET:** "Alle abholen" holt alle Bilder der Media-Pinnwand (nur auf Knopfdruck);
+  lokale Ablage als `media/index.dat` + `media/<id>.bin`, weiterhin ohne Datenbank
+- Media-Ansicht zeigt alle gespeicherten Bilder untereinander mit Vorschau und Beschriftung
+
 ## 1.3.1
 
 - Convers-Ansicht und Rundruf scrollen jetzt zuverlaessig zur neuesten Zeile unten

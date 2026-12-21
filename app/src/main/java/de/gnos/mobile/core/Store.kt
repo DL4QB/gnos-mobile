@@ -18,6 +18,7 @@ class Store(private val dir: File) {
     private val chatsFile = File(dir, "chats.dat")
     private val broadcastsFile = File(dir, "broadcasts.dat")
     private val conversFile = File(dir, "convers.dat")
+    private val mediaDir = File(dir, "media")
     private val mediaMetaFile = File(dir, "media_last.dat")
     private val mediaDataFile = File(dir, "media_last.bin")
     private val mheardFile = File(dir, "mheard.dat")
@@ -300,44 +301,90 @@ class Store(private val dir: File) {
     }
 
 
-    /** Letztes Bild aus Media (Metadaten + Bilddaten, hoechstens eines). */
-    fun loadLastMedia(): Pair<MediaItemInfo, ByteArray>? {
-        val lines = readLinesSafe(mediaMetaFile) ?: return null
-        val line = lines.firstOrNull { it.isNotEmpty() } ?: return null
-        val parts = line.split('\t')
-        if (parts.size != 7) return null
-        val timeMs = parts[2].toLongOrNull() ?: return null
-        val size = parts[5].toIntOrNull() ?: return null
-        val outgoing = parts[6].toBooleanStrictOrNull() ?: return null
+    /** Gespeicherte Media-Bilder (Dateiablage, keine Datenbank). */
+    fun loadMedia(): List<MediaImage> {
+        val indexFile = File(mediaDir, "index.dat")
+        val lines = readLinesSafe(indexFile)
+        if (lines != null) {
+            val result = ArrayList<MediaImage>(lines.size)
+            for (line in lines) {
+                if (line.isEmpty()) continue
+                val parts = line.split('\t')
+                if (parts.size != 7) continue
+                val id = unescape(parts[0])
+                if (!Regex("^[0-9a-f]{16,64}$").matches(id)) continue
+                val timeMs = parts[2].toLongOrNull() ?: continue
+                val size = parts[5].toIntOrNull() ?: continue
+                val outgoing = parts[6].toBooleanStrictOrNull() ?: continue
+                val data = try {
+                    File(mediaDir, "$id.bin").takeIf { it.isFile }?.readBytes()
+                } catch (_: Exception) {
+                    null
+                } ?: continue
+                result.add(
+                    MediaImage(
+                        info = MediaItemInfo(
+                            id = id,
+                            sender = unescape(parts[1]),
+                            timeMs = timeMs,
+                            text = unescape(parts[3]),
+                            mime = unescape(parts[4]),
+                            size = size,
+                            outgoing = outgoing,
+                        ),
+                        data = data,
+                    )
+                )
+            }
+            return result.take(MAX_MEDIA)
+        }
+        // Altformat (genau ein Bild) uebernehmen
+        val old = readLinesSafe(mediaMetaFile)?.firstOrNull { it.isNotEmpty() } ?: return emptyList()
+        val parts = old.split('\t')
+        if (parts.size != 7) return emptyList()
+        val id = unescape(parts[0])
+        val timeMs = parts[2].toLongOrNull() ?: return emptyList()
+        val size = parts[5].toIntOrNull() ?: return emptyList()
+        val outgoing = parts[6].toBooleanStrictOrNull() ?: return emptyList()
         val data = try {
             if (mediaDataFile.isFile) mediaDataFile.readBytes() else null
         } catch (_: Exception) {
             null
-        } ?: return null
-        val info = MediaItemInfo(
-            id = unescape(parts[0]),
-            sender = unescape(parts[1]),
-            timeMs = timeMs,
-            text = unescape(parts[3]),
-            mime = unescape(parts[4]),
-            size = size,
-            outgoing = outgoing,
+        } ?: return emptyList()
+        return listOf(
+            MediaImage(
+                info = MediaItemInfo(id, unescape(parts[1]), timeMs, unescape(parts[3]), unescape(parts[4]), size, outgoing),
+                data = data,
+            )
         )
-        return info to data
     }
 
-    fun saveLastMedia(info: MediaItemInfo, data: ByteArray) {
-        val line = buildString {
-            append(escape(info.id)).append('\t')
-            append(escape(info.sender)).append('\t')
-            append(info.timeMs).append('\t')
-            append(escape(info.text)).append('\t')
-            append(escape(info.mime)).append('\t')
-            append(info.size).append('\t')
-            append(info.outgoing).append('\n')
+    fun saveMedia(items: List<MediaImage>) {
+        val bounded = items.take(MAX_MEDIA)
+        if (!mediaDir.exists()) mediaDir.mkdirs()
+        val ids = bounded.map { it.info.id }.toSet()
+        mediaDir.listFiles()?.forEach { f ->
+            if (f.isFile && f.name.endsWith(".bin") && f.name.removeSuffix(".bin") !in ids) {
+                try { f.delete() } catch (_: Exception) {}
+            }
         }
-        writeAtomic(mediaDataFile, data)
-        writeAtomic(mediaMetaFile, line)
+        val content = buildString {
+            for (m in bounded) {
+                val info = m.info
+                writeAtomic(File(mediaDir, "${info.id}.bin"), m.data)
+                append(escape(info.id)).append('\t')
+                append(escape(info.sender)).append('\t')
+                append(info.timeMs).append('\t')
+                append(escape(info.text)).append('\t')
+                append(escape(info.mime)).append('\t')
+                append(info.size).append('\t')
+                append(info.outgoing).append('\n')
+            }
+        }
+        writeAtomic(File(mediaDir, "index.dat"), content)
+        // Alte Einzelbild-Dateien werden nicht mehr gebraucht
+        mediaMetaFile.delete()
+        mediaDataFile.delete()
     }
 
     fun loadMHeard(): List<MHeardEntry> {
@@ -424,6 +471,7 @@ class Store(private val dir: File) {
     companion object {
         const val MAX_HISTORY = 500
         const val MAX_MHEARD = 200
+        const val MAX_MEDIA = 500
         const val SHARED_FILES_DIR = "shared_files"
 
         internal fun escape(value: String): String {

@@ -341,26 +341,40 @@ class StoreTest {
     }
 
     @Test
-    fun lastMediaPersistsAsFilePairWithoutDatabase() {
+    fun mediaListPersistsWithoutDatabaseAndMigratesOldSingleImage() {
         val dir = tempFolder.newFolder("media")
         val store = Store(dir)
-        val info = MediaItemInfo(
-            id = "0123456789abcdef0123456789abcdef",
-            sender = "DL3BBB",
-            timeMs = 1_700_000_000_000L,
-            text = "Testbild äöü\tmit Tab",
-            mime = "image/webp",
-            size = 5,
-            outgoing = false,
+        val entries = listOf(
+            MediaImage(
+                MediaItemInfo("0123456789abcdef0123456789abcdef", "DL3BBB", 1_700_000_000_000L,
+                    "Erstes äöü\tmit Tab", "image/webp", 5, false),
+                byteArrayOf(1, 2, 3, 4, 5),
+            ),
+            MediaImage(
+                MediaItemInfo("abcdef0123456789abcdef0123456789", "DL1ABC", 1_700_000_100_000L,
+                    "Zweites", "image/webp", 3, true),
+                byteArrayOf(9, 8, 7),
+            ),
         )
-        val data = byteArrayOf(1, 2, 3, 4, 5)
-        store.saveLastMedia(info, data)
-        val (loadedInfo, loadedData) = Store(dir).loadLastMedia()!!
-        assertEquals(info, loadedInfo)
-        assertArrayEquals(data, loadedData)
-        assertTrue(File(dir, "media_last.bin").isFile)
-        assertTrue(tempFolder.newFolder("media_empty").listFiles().isNullOrEmpty())
-        assertTrue(Store(tempFolder.newFolder("media_none")).loadLastMedia() == null)
+        store.saveMedia(entries)
+        val loaded = Store(dir).loadMedia()
+        assertEquals(2, loaded.size)
+        assertEquals(entries[0].info, loaded[0].info)
+        assertArrayEquals(entries[0].data, loaded[0].data)
+        assertEquals(entries[1].info, loaded[1].info)
+        assertArrayEquals(entries[1].data, loaded[1].data)
+
+        // Altformat (media_last.dat/.bin) wird beim ersten Laden uebernommen
+        val oldDir = tempFolder.newFolder("media_old")
+        File(oldDir, "media_last.bin").writeBytes(byteArrayOf(4, 5, 6))
+        File(oldDir, "media_last.dat").writeText(
+            "fedcba9876543210fedcba9876543210\tDL2XYZ\t1700000000000\tAlt\timage/webp\t3\tfalse\n",
+            Charsets.UTF_8,
+        )
+        val old = Store(oldDir).loadMedia()
+        assertEquals(1, old.size)
+        assertEquals("DL2XYZ", old[0].info.sender)
+        assertArrayEquals(byteArrayOf(4, 5, 6), old[0].data)
     }
 
     @Test

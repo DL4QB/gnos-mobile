@@ -444,15 +444,19 @@ Zusätzlich erscheint eine Convers-Einladung von einer anderen Station weiterhin
 
 #### Media (Bilder)
 
-Der Hauptbereich **„Media“** zeigt höchstens **das letzte Bild** aus der Bilder-Pinnwand der
-Server-Mailbox. Es wird **nicht automatisch** übertragen:
+Der Hauptbereich **„Media“** zeigt Bilder aus der Media-Pinnwand der Server-Mailbox. Es wird
+**nicht automatisch** übertragen:
 
-- **„Abholen“** holt das neueste Bild der Media-Pinnwand (nur auf Knopfdruck). Es wird lokal in
-  einer Datei gespeichert; ein früheres Bild wird ersetzt (keine Datenbank).
+- **„Abholen“** (auf Funk: **„Abholen (2 Bilder)“**) holt die **zwei neuesten Bilder** – nur auf
+  Knopfdruck. Schon vorhandene Bilder werden nicht erneut geladen; lokal bleiben auf Funk die
+  letzten 2 Bilder erhalten (Dateiablage, keine Datenbank).
+- **Per HAMNET verbunden:** Der Knopf heißt **„Alle abholen“**; dann dürfen **alle** Bilder aus
+  Media geholt werden (auch hier nur auf Knopfdruck, vorhandene werden übersprungen).
 - **„Bild senden“** wählt ein Bild vom Handy, komprimiert es **lokal auf höchstens 6 KB** (WebP,
   max. 640×480, bei Bedarf kleiner) und überträgt es in die Media-Pinnwand. Eine optionale
   Beschriftung wird mitgesendet.
-- Unter dem Vorschaubild stehen Absender, Zeit, Beschriftung und Größe.
+- Jedes gespeicherte Bild steht als Karte untereinander mit Vorschau, Absender, Zeit,
+  Beschriftung und Größe.
 
 ### MHeard
 
@@ -509,7 +513,7 @@ Dann oben auf **„Verbinden“**.
 | **Chat 1:1:** schreiben und Dateien bis 50 kB senden und empfangen. | <img src="docs/img/bedienung-06-chat.png" width="160"> |
 | **Rundruf:** Nachricht an alle, die zuhören; verpasste Rundrufe der letzten 24 h von der Server-Mailbox nachholen. | <img src="docs/img/bedienung-07-rundruf.png" width="160"> |
 | **Convers:** direkte Verbindung über `DL4QB-2` zum Convers-Raum mit Kanal 262. | – |
-| **Media:** letztes Bild der Media-Pinnwand nur auf Knopfdruck abholen oder ein Bild (max. 6 KB) senden. | – |
+| **Media:** auf Funk die letzten 2 Bilder, per HAMNET alle Bilder der Media-Pinnwand nur auf Knopfdruck abholen oder ein Bild (max. 6 KB) senden. | – |
 | **MHeard:** Liste der Stationen, die Ihr Handy selbst gehört hat. | <img src="docs/img/bedienung-08-mheard.png" width="160"> |
 | **Monitor:** alles, was gesendet und empfangen wird. | <img src="docs/img/bedienung-09-monitor.png" width="160"> |
 
@@ -528,7 +532,8 @@ Außerdem:
   letzten 24 Stunden von der Server-Mailbox ergänzt (ohne Datenbank, nur Datei); die neueste Zeile
   steht immer sofort unten.
 - **Convers direkt:** Reiter verbindet sich über `DL4QB-2` mit dem Convers-Raum und Kanal 262.
-- **Media:** letztes Bild auf Knopfdruck abholen oder ein auf 6 KB komprimiertes Bild senden.
+- **Media:** auf Knopfdruck die letzten 2 Bilder (per HAMNET alle) abholen oder ein auf 6 KB
+  komprimiertes Bild senden; Ablage als Dateien ohne Datenbank.
 - **1:1-Chat:** Weg `DL4QB-2` vorbelegt und änderbar; Verbindungsliste hebt laufende Verbindungen
   farblich hervor.
 - **Bake** ist immer aktiv (alle 15 Minuten); **Senden über Funk** ist standardmäßig erlaubt;
@@ -537,9 +542,9 @@ Außerdem:
 - **Updates:** Die App sucht automatisch nach neuen Versionen und installiert sie direkt in der
   App ([Anleitung](#updates-installieren)).
 
-**Was die App nicht kann:** keine vollständige Bilder-Pinnwand (nur das letzte Bild auf Knopfdruck),
-keine BBS-Verwaltung, kein MeshCom, keine Kurzwelle über Mercury. Dafür gibt es das vollständige
-[gnos am PC](https://github.com/DL4QB/gnos-ng).
+**Was die App nicht kann:** keine automatische Bilder-Pinnwand (nur auf Knopfdruck, auf Funk die
+letzten 2 Bilder, per HAMNET alle), keine BBS-Verwaltung, kein MeshCom, keine Kurzwelle über
+Mercury. Dafür gibt es das vollständige [gnos am PC](https://github.com/DL4QB/gnos-ng).
 
 ## Updates installieren
 

@@ -257,8 +257,9 @@ class RealCore(
     private var broadcastSyncActive = false
 
     init {
-        store.loadLastMedia()?.let { (info, data) ->
-            _media.value = MediaUiState(item = info, image = data)
+        val stored = store.loadMedia()
+        if (stored.isNotEmpty()) {
+            _media.value = MediaUiState(items = stored)
         }
         rebuildConversations()
     }
@@ -907,7 +908,11 @@ class RealCore(
     // ------------------------------------------------------------ Media
 
     override fun fetchLastMedia() {
-        scope.launch { startMediaTask(null) }
+        scope.launch {
+            val active = openSettings ?: _settings.value
+            val fetchMax = if (active.interfaceType == InterfaceType.HAMNET) null else 2
+            startMediaTask(null, fetchMax)
+        }
     }
 
     override fun uploadMedia(imageBytes: ByteArray, mime: String, text: String) {
@@ -920,7 +925,7 @@ class RealCore(
                 setMediaStatus("Bild zu groß (${imageBytes.size} > $MAX_MEDIA_BYTES Byte)")
                 return@launch
             }
-            startMediaTask(MediaClient.UploadRequest(imageBytes, mime, text))
+            startMediaTask(MediaClient.UploadRequest(imageBytes, mime, text), null)
         }
     }
 
@@ -928,7 +933,7 @@ class RealCore(
         _media.update { it.copy(busy = false, status = text) }
     }
 
-    private fun startMediaTask(upload: MediaClient.UploadRequest?) {
+    private fun startMediaTask(upload: MediaClient.UploadRequest?, fetchMax: Int?) {
         if (mediaActive || mediaSession != null) {
             setMediaStatus("Media-Abgleich läuft bereits.")
             return
@@ -963,6 +968,8 @@ class RealCore(
         }
         session.mediaClient = MediaClient(
             upload = upload,
+            fetchMax = fetchMax,
+            existingIds = _media.value.items.map { it.info.id }.toSet(),
             sender = own.toString(),
             createdSec = clockMs() / 1000.0,
             send = { line -> session.chat?.sendLine(line) },
@@ -972,7 +979,13 @@ class RealCore(
         _media.update {
             it.copy(
                 busy = true,
-                status = if (upload != null) "Bild wird gesendet …" else "Letztes Bild wird abgeholt …",
+                status = if (upload != null) {
+                    "Bild wird gesendet …"
+                } else if (fetchMax == null) {
+                    "Bilder werden abgeholt …"
+                } else {
+                    "Letzte Bilder werden abgeholt …"
+                },
             )
         }
         scheduleMediaTimeout(session, MEDIA_HELLO_TIMEOUT_MS)
@@ -1007,14 +1020,20 @@ class RealCore(
             mediaActive = false
         }
         if (result.ok) {
-            val info = result.info
-            val data = result.data
-            if (info != null && data != null) {
-                _media.value = MediaUiState(item = info, image = data, busy = false, status = result.message)
-                store.saveLastMedia(info, data)
-            } else {
-                _media.update { it.copy(busy = false, status = result.message) }
+            val active = openSettings ?: _settings.value
+            val keepMax = if (active.interfaceType == InterfaceType.HAMNET) Store.MAX_MEDIA else 2
+            val merged = LinkedHashMap<String, MediaImage>()
+            for (item in result.items) {
+                merged[item.info.id] = MediaImage(item.info, item.data)
             }
+            for (item in _media.value.items) {
+                if (item.info.id !in merged) merged[item.info.id] = item
+            }
+            val list = merged.values.sortedByDescending { it.info.timeMs }.take(keepMax)
+            if (list.isNotEmpty() || _media.value.items.isNotEmpty()) {
+                store.saveMedia(list)
+            }
+            _media.value = MediaUiState(items = list, busy = false, status = result.message)
         } else {
             _media.update { it.copy(busy = false, status = "Media fehlgeschlagen: ${result.message}") }
         }
@@ -1025,7 +1044,7 @@ class RealCore(
     }
 
     private fun failMedia(session: Session, message: String) {
-        finishMedia(session, MediaClient.Result(false, null, null, message))
+        finishMedia(session, MediaClient.Result(false, emptyList(), message))
     }
 
     override fun sendMail(to: String, subject: String, body: String) {
