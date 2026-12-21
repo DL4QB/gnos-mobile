@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.3.7
+
+- Testversion zur erneuten Pruefung des Browser-Updatewegs ohne schaedliche-App-Meldung
+  (Funktionsumfang wie 1.3.6).
+
 ## 1.3.6
 
 - Update wieder ueber Browser-Download und System-Paketinstallation: Selbst-Installer-Rechte
