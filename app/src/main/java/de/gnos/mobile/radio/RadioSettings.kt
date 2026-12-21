@@ -17,7 +17,7 @@ enum class PttMode {
 /**
  * CI-V-Geraet. Bestimmt USB-Auswahl und Vorgabeadresse fuer die PTT.
  */
-enum class CivDevice { IC7100, IC7300, IC705 }
+enum class CivDevice { IC7100, IC7300, IC705, IC9700 }
 
 /**
  * Einstellungen fuer UKW-Modem, CSMA und PTT.

@@ -74,6 +74,7 @@ object CoreProvider {
         InterfaceType.IC7100 -> CivDevice.IC7100
         InterfaceType.IC7300 -> CivDevice.IC7300
         InterfaceType.IC705 -> CivDevice.IC705
+        InterfaceType.IC9700 -> CivDevice.IC9700
         else -> CivDevice.IC7100
     }
 }

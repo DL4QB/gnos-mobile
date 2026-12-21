@@ -220,9 +220,12 @@ class CivPtt(
     companion object {
         private const val WRITE_TIMEOUT_MS = 1000
 
-        /** Zweiter Anschluss des IC-7100, Seriennummer z. B. "IC-7100 03001576 B". */
-        fun isSecondPort(serial: String?): Boolean =
-            serial != null && serial.startsWith("IC-7100") && serial.trimEnd().endsWith(" B")
+        /** Zweiter Anschluss (B) eines Icom-Geraets, z. B. "IC-7100 03001576 B" oder "IC-9700 ... B". */
+        fun isSecondPort(serial: String?): Boolean {
+            val s = serial?.trim()?.uppercase().orEmpty()
+            if (s.isEmpty()) return false
+            return s.endsWith(" B") || s.endsWith("_B") || s.endsWith("-B")
+        }
 
         /**
          * Baut einen CI-V-PTT-Rahmen: FE FE <adr> E0 1C 00 <01|00> FD.

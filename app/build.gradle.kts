@@ -16,8 +16,8 @@ android {
         applicationId = "de.gnos.mobile"
         minSdk = 26
         targetSdk = 37
-        versionCode = 35
-        versionName = "1.3.4"
+        versionCode = 36
+        versionName = "1.3.5"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     signingConfigs {

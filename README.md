@@ -41,6 +41,7 @@ Dazu: **Bake** automatisch alle 15 Minuten, **Benachrichtigungen** für Post, Ch
   | **Icom IC-7100** | USB-Kabel und OTG-Adapter |
   | **Icom IC-705** | USB-Kabel und OTG-Adapter · *noch nicht am Gerät erprobt* |
   | **Icom IC-7300** | USB-Kabel und OTG-Adapter · *noch nicht erprobt*, nur KW/6 m/4 m, kein 2 m |
+  | **Icom IC-9700** | USB-Kabel und OTG-Adapter · *noch nicht am Gerät erprobt* |
   | **Yaesu FT-991A** | USB-Kabel und OTG-Adapter · *noch nicht am Gerät erprobt* |
 
 - Ein **Kabel**, das Daten überträgt (kein reines Ladekabel), und ein **OTG-Adapter** für die
@@ -162,10 +163,11 @@ Schalter bei **Chrome** wieder aus.
 4. Am Handy **„Nicht stören“** einschalten – sonst könnte ein Klingelton das Funkgerät auf Sendung
    schalten.
 
-### Icom IC-705 und IC-7300
+### Icom IC-705, IC-7300 und IC-9700
 
-Wie IC-7100 mit dem USB-Kabel des Geräts verbinden. CI-V-Adresse: **A4h** (IC-705) bzw. **94h**
-(IC-7300). Beide sind **noch nicht am Gerät erprobt**.
+Wie IC-7100 mit dem USB-Kabel des Geräts verbinden. CI-V-Adresse: **A4h** (IC-705), **94h**
+(IC-7300), **A2h** (IC-9700, 19200 Bd). Beim IC-9700 im Gerätemenü **DATA MOD = USB** und
+**USB SEND = USB (B) DTR** einstellen. Alle drei sind **noch nicht am Gerät erprobt**.
 
 ### Yaesu FT-991A
 
@@ -201,7 +203,7 @@ Verbindung leer; für Digipeater können Sie bis zu zwei Rufzeichen eintragen.
 ### Schritt 4: Funkgerät auswählen
 
 Nach unten wischen und bei **„Schnittstelle“** Ihr Funkgerät antippen: **Digirig Lite**,
-**IC-7100**, **IC-705**, **IC-7300** oder **Yaesu FT-991A**. (Anfangs ist HAMNET markiert.)
+**IC-7100**, **IC-705**, **IC-7300**, **IC-9700** oder **Yaesu FT-991A**. (Anfangs ist HAMNET markiert.)
 
 <img src="docs/img/setup-04-funkgeraet.png" width="320">
 
@@ -212,7 +214,8 @@ Nach unten wischen und bei **„Schnittstelle“** Ihr Funkgerät antippen: **Di
 - **Bake:** läuft automatisch alle 15 Minuten.
 - **Benachrichtigungen:** für Post, Chat, Convers und Rundruf – standardmäßig an.
 - **NF-Sendepegel / TX-Delay:** Vorgaben **50 %** und **600 ms** passen meist.
-- **CI-V/CAT:** bei Icom Baudrate (19200) und Adresse (88/94/A4), bei Yaesu FT-991A **4800 Bd**.
+- **CI-V/CAT:** bei Icom Baudrate (19200) und Adresse (88 IC-7100, 94 IC-7300, A4 IC-705,
+  A2 IC-9700), bei Yaesu FT-991A **4800 Bd**.
 
 Danach auf **„Speichern“** tippen.
 

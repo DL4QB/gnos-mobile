@@ -19,7 +19,7 @@ data class CivSelection(val candidate: CivCandidate, val portIndex: Int)
 
 /** Passt der Kandidat zum CI-V-Geraet (Hersteller/Produkt)? */
 fun CivDevice.matches(candidate: CivCandidate): Boolean = when (this) {
-    CivDevice.IC7100, CivDevice.IC7300 ->
+    CivDevice.IC7100, CivDevice.IC7300, CivDevice.IC9700 ->
         candidate.vendorId == UsbPermissionHelper.CP210X_VENDOR_ID
 
     CivDevice.IC705 ->
@@ -34,11 +34,12 @@ fun CivDevice.matches(candidate: CivCandidate): Boolean = when (this) {
  * - IC-7100: zwei CP210x, CI-V auf dem Anschluss "A" (nicht "B").
  * - IC-7300: ein CP210x.
  * - IC-705: CDC-ACM mit zwei Ports, CI-V auf dem ersten ("A", Port 0).
+ * - IC-9700: zwei CP210x, CI-V auf dem Anschluss "A" (CAT), PTT ueber DTR (B).
  */
 fun selectCivPort(device: CivDevice, candidates: List<CivCandidate>): CivSelection? {
     val relevant = candidates.filter { device.matches(it) }.sortedBy { it.deviceName }
     val chosen = when (device) {
-        CivDevice.IC7100 -> relevant.firstOrNull { !CivPtt.isSecondPort(it.serialNumber) }
+        CivDevice.IC7100, CivDevice.IC9700 -> relevant.firstOrNull { !CivPtt.isSecondPort(it.serialNumber) }
         CivDevice.IC7300 -> relevant.firstOrNull()
         CivDevice.IC705 -> relevant.firstOrNull()
     } ?: return null

@@ -47,6 +47,17 @@ class CivSelectionTest {
     }
 
     @Test
+    fun ic9700WaehltAnschlussAUndErkenntAuchUnterstrichB() {
+        val a = cp210x("IC-9700_13004780_A", "/dev/bus/usb/001/010")
+        val b = cp210x("IC-9700_13004780_B", "/dev/bus/usb/001/011")
+        val selection = selectCivPort(CivDevice.IC9700, listOf(b, a))
+        assertEquals(a, selection?.candidate)
+        assertTrue(CivDevice.IC9700.matches(cp210x(null, "/dev/1")))
+        assertTrue(CivPtt.isSecondPort("IC-9700_13004780_B"))
+        assertFalse(CivPtt.isSecondPort("IC-9700_13004780_A"))
+    }
+
+    @Test
     fun ic7300WaehltDenEinenCp210x() {
         val cp = cp210x(null, "/dev/bus/usb/001/002")
 

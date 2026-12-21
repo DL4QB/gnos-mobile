@@ -293,11 +293,21 @@ fun SettingsScreen(
             )
         }
 
-        if (selectedInterface == InterfaceType.IC7300 || selectedInterface == InterfaceType.IC705) {
+        if (selectedInterface == InterfaceType.IC7300 || selectedInterface == InterfaceType.IC705 ||
+            selectedInterface == InterfaceType.IC9700
+        ) {
             Text(
                 text = "nicht am Gerät erprobt",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        if (selectedInterface == InterfaceType.IC9700) {
+            Text(
+                text = "IC-9700: 19200 Bd, CI-V-Adresse A2; am Gerät DATA MOD = USB und USB SEND = USB (B) DTR einstellen.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 

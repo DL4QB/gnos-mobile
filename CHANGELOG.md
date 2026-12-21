@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.3.5
+
+- Icom IC-9700 als Funkgeraet ergaenzt: CI-V-Adresse A2, 19200 Bd, CP210x CAT-Port A,
+  USB-Audio, PTT ueber CI-V; Hinweis auf DATA MOD = USB und USB SEND = USB (B) DTR
+
 ## 1.3.4
 
 - Neue Mail: Empfaengerfeld ist leer (kein vorbelegtes `DL4QB-2`); als grauer Hinweis steht nur

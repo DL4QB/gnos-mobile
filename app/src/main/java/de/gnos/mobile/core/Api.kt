@@ -9,14 +9,15 @@ import kotlinx.coroutines.flow.StateFlow
  */
 
 /** Gewaehlte Schnittstelle. */
-enum class InterfaceType { DIGIRIG, IC7100, IC7300, IC705, YAESU991A, HAMNET }
+enum class InterfaceType { DIGIRIG, IC7100, IC7300, IC705, IC9700, YAESU991A, HAMNET }
 
 /** Funk-Schnittstelle (kein HAMNET): braucht Mikrofon und USB-Audio. */
 fun InterfaceType.isRadio(): Boolean = this != InterfaceType.HAMNET
 
 /** PTT laeuft ueber CI-V (Icom-Geraete). */
 fun InterfaceType.usesCiv(): Boolean =
-    this == InterfaceType.IC7100 || this == InterfaceType.IC7300 || this == InterfaceType.IC705
+    this == InterfaceType.IC7100 || this == InterfaceType.IC7300 ||
+        this == InterfaceType.IC705 || this == InterfaceType.IC9700
 
 /** PTT ueber serielle CAT-Schnittstelle (Icom CI-V oder Yaesu CAT). */
 fun InterfaceType.usesSerialPtt(): Boolean = usesCiv() || this == InterfaceType.YAESU991A
@@ -29,6 +30,7 @@ fun InterfaceType.defaultCivAddress(): Int = when (this) {
     InterfaceType.IC7100 -> 0x88
     InterfaceType.IC7300 -> 0x94
     InterfaceType.IC705 -> 0xA4
+    InterfaceType.IC9700 -> 0xA2
     else -> 0x88
 }
 
@@ -36,6 +38,7 @@ fun InterfaceType.defaultCivAddress(): Int = when (this) {
 fun InterfaceType.defaultSerialBaud(): Int = when (this) {
     InterfaceType.YAESU991A -> 4800
     InterfaceType.IC7300 -> 19200
+    InterfaceType.IC9700 -> 19200
     else -> 19200
 }
 
