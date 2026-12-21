@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.1.12
+
+- Testversion zur Prüfung der Aktualisierung von 1.1.11 auf 1.1.12.
+  Funktionsumfang und Verhalten entsprechen 1.1.11.
+
 ## 1.1.11
 
 - Update-Download verwendet den versionsbezogenen Dateinamen (`gnos-mobile-<version>.apk`) statt
