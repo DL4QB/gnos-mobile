@@ -8,6 +8,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import androidx.core.content.pm.PackageInfoCompat
 import de.gnos.mobile.core.GnosCore
 import de.gnos.mobile.core.UpdateInfo
@@ -79,7 +80,13 @@ object Updater {
     private var checkJob: Job? = null
     private var updateJob: Job? = null
 
-    fun apkUrl(info: UpdateInfo): String = "$BASE_URL/download/v${info.versionName}/gnos-mobile.apk"
+    fun apkFileName(info: UpdateInfo): String = "gnos-mobile-${info.versionName}.apk"
+
+    /**
+     * Versionsbezogener Dateiname verhindert Kollisionen und "Nochmal laden"-Haenger
+     * mit einer bereits im Downloads-Ordner liegenden alten gnos-mobile.apk.
+     */
+    fun apkUrl(info: UpdateInfo): String = "$BASE_URL/download/v${info.versionName}/${apkFileName(info)}"
 
     /**
      * Prueft beim Oeffnen oder Zurueckkehren der App, sofern mindestens 6 Stunden vergangen sind.
@@ -105,12 +112,12 @@ object Updater {
     }
 
     /**
-     * Bereinigt liegengebliebene PackageInstaller-Sessions und Cache-APKs aus Versionen <= 1.1.7.
+     * Bereinigt liegengebliebene PackageInstaller-Sessions und alte APKs in
+     * den app-eigenen Verzeichnissen (ohne zusaetzliche Speicherrechte).
      */
     fun recoverInstallation(context: Context) {
         try {
-            val cacheApk = File(File(context.cacheDir, "update"), "gnos-mobile.apk")
-            if (cacheApk.exists()) cacheApk.delete()
+            cleanAppOwnedApks(context)
             val installer = context.packageManager.packageInstaller
             installer.mySessions
                 .filter { it.appPackageName == context.packageName }
@@ -123,6 +130,24 @@ object Updater {
                 }
         } catch (_: Exception) {
             // Aufraeumen darf den App-Start nicht behindern
+        }
+    }
+
+    private fun cleanAppOwnedApks(context: Context) {
+        val dirs = listOfNotNull(
+            File(context.cacheDir, "update"),
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+        )
+        for (dir in dirs) {
+            dir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }
+                ?.forEach { file ->
+                    try {
+                        file.delete()
+                    } catch (_: Exception) {
+                        // Alte Datei ignorieren
+                    }
+                }
         }
     }
 
@@ -153,6 +178,11 @@ object Updater {
                 }
             }
             _state.update { it.copy(disconnecting = false) }
+            try {
+                cleanAppOwnedApks(appContext)
+            } catch (_: Exception) {
+                // Aufraeumen darf den Browser-Download nicht blockieren
+            }
             try {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl(info))).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

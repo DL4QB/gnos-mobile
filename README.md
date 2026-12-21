@@ -4,6 +4,8 @@
 und verschicken Dateien über ihr Funkgerät – ganz ohne Internet und Mobilfunknetz. Die App ist der
 kleine Bruder von [gnos-ng](https://github.com/DL4QB/gnos-ng) für den PC.
 
+<img src="docs/img/gnos-mobile-ic705-portable.jpg" width="760" alt="gnos mobile mit Icom IC-705 im Portabelbetrieb auf 144.950 MHz">
+
 <img src="docs/img/start-postfach.png" width="320" alt="Postfach in gnos mobile">
 
 > ## ⬇ [App herunterladen (gnos-mobile.apk)](https://github.com/DL4QB/gnos-mobile/releases/latest/download/gnos-mobile.apk)

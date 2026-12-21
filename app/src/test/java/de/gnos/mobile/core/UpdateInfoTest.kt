@@ -1,5 +1,6 @@
 package de.gnos.mobile.core
 
+import de.gnos.mobile.update.Updater
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -95,5 +96,20 @@ class UpdateInfoTest {
             </html>
         """.trimIndent()
         assertNull(parseUpdateInfo(html))
+    }
+
+    @Test
+    fun apkUrlUsesVersionedFilename() {
+        val info = UpdateInfo(
+            versionCode = 15,
+            versionName = "1.1.11",
+            sha256 = validSha,
+            size = 9_800_000L,
+        )
+        assertEquals("gnos-mobile-1.1.11.apk", Updater.apkFileName(info))
+        assertEquals(
+            "https://github.com/DL4QB/gnos-mobile/releases/download/v1.1.11/gnos-mobile-1.1.11.apk",
+            Updater.apkUrl(info),
+        )
     }
 }

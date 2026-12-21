@@ -1,5 +1,11 @@
 # Aenderungen
 
+## 1.1.11
+
+- Update-Download verwendet den versionsbezogenen Dateinamen (`gnos-mobile-<version>.apk`) statt
+  `gnos-mobile.apk`, damit keine Kollision oder Hänger mit einer bereits im Downloads-Ordner
+  liegenden alten Datei entstehen; app-eigene APK-Reste werden vor dem Download bereinigt
+
 ## 1.1.10
 
 - Monitor zeigt eingeklappt die letzten **3 Zeilen** (feste Höhe) und scrollt ausgeklappt bei jedem

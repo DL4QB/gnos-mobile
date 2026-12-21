@@ -269,7 +269,7 @@ private fun UpdateBanner(
                 val message = when {
                     error != null -> error
                     state.disconnecting -> "Trenne Verbindung …"
-                    state.browserOpened && info != null -> "Download im Browser gestartet. Tippen Sie auf die Datei → Paketinstallation → Aktualisieren."
+                    state.browserOpened && info != null -> "Download von gnos-mobile-${info.versionName}.apk im Browser gestartet. Tippen Sie auf die Datei → Paketinstallation → Aktualisieren."
                     info != null -> "Neue Version ${info.versionName} ist da"
                     else -> ""
                 }
