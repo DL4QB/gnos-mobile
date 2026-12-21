@@ -1,5 +1,11 @@
 # Aenderungen
 
+## 1.3.12
+
+- Mesh-HELLO auf HAMNET mit Takt-Hinweis (`v`-Flag), damit gnos-ng die App nicht als
+  Altstation ohne Taktangabe einstuft und den gemeinsamen HAMNET-Takt nicht dauerhaft
+  auf 200 s festhaelt; auf Funk bleibt das minimale HELLO ohne Takt-Hinweis
+
 ## 1.3.11
 
 - 1:1-Chat: Der Basisruf (SSID 0) wird zusaetzlich zur eigenen SSID als Chat-Adresse

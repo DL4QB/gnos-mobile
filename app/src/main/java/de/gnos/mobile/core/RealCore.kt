@@ -79,6 +79,13 @@ private const val MEDIA_ANSWER_TIMEOUT_MS = 180_000L
 private const val MEDIA_CLOSE_DELAY_MS = 1_500L
 const val MAX_MEDIA_BYTES = 6144
 
+/**
+ * Takt-Hinweis im Mesh-HELLO auf HAMNET (v<L>): Klasse f = 249 s, passend
+ * zum gnos-ng-Grundtakt von 200 s plus Jitter. Ohne v stuft gnos-ng die App
+ * als Altstation ein und haelt den gemeinsamen HAMNET-Kanal auf 200 s fest.
+ */
+private const val MESH_HELLO_FLAGS_HAMNET = "mvf"
+
 /** Groesstes Info-Feld eines Rundrufs (bleibt FX.25-tauglich). */
 private const val MAX_BROADCAST_BYTES = 200
 
@@ -2665,7 +2672,14 @@ class RealCore(
         val current = transport ?: return
         if (!current.isReady) return
         meshHelloSeq = (meshHelloSeq + 1) and 0xFFFF
-        val info = "GNOS/1 MESH H1 $meshHelloSeq m -".toByteArray(Charsets.US_ASCII)
+        val active = openSettings ?: _settings.value
+        // Nur auf HAMNET mit Takt-Flag; auf Funk bleibt das minimale HELLO
+        val flags = if (active.interfaceType == InterfaceType.HAMNET) {
+            MESH_HELLO_FLAGS_HAMNET
+        } else {
+            "m"
+        }
+        val info = "GNOS/1 MESH H1 $meshHelloSeq $flags -".toByteArray(Charsets.US_ASCII)
         current.sendUi(own, Address("MESH"), info)
     }
 

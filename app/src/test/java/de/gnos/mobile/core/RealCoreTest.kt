@@ -1446,6 +1446,76 @@ class RealCoreTest {
     }
 
     @Test
+    fun meshHelloCarriesIntervalFlagOnlyOnHamnet() = runBlocking {
+        val hamnetLink = FakeRadioLink()
+        val hamnetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val hamnetCore = RealCore(
+            store = Store(tempFolder.newFolder("mesh_hello_hamnet")),
+            links = { hamnetLink },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = hamnetScope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        hamnetCore.saveSettings(
+            AppSettings(
+                callsign = "DF4QB-6",
+                forwarder = "",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        hamnetCore.connectLink()
+        awaitCond { hamnetCore.link.value == LinkState.Ready }
+        awaitCond(diag = { "tx=${hamnetLink.txFrames.map { it.text() }}" }) {
+            hamnetLink.txFrames.any { it.dst == Address("MESH") }
+        }
+        val hamnetHello = hamnetLink.txFrames.first { it.dst == Address("MESH") }
+        assertTrue(
+            "HAMNET-HELLO mit v-Flag erwartet: ${hamnetHello.text()}",
+            hamnetHello.text().matches(Regex("GNOS/1 MESH H1 \\d+ mvf -")),
+        )
+        hamnetCore.disconnectLink()
+        awaitCond { hamnetCore.link.value == LinkState.Closed }
+        hamnetScope.cancel()
+
+        val radioLink = FakeRadioLink()
+        val radioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val radioCore = RealCore(
+            store = Store(tempFolder.newFolder("mesh_hello_radio")),
+            links = { radioLink },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = radioScope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        radioCore.saveSettings(
+            AppSettings(
+                callsign = "DF4QB-6",
+                forwarder = "",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = true,
+                beaconEnabled = false,
+            ),
+        )
+        radioCore.connectLink()
+        awaitCond { radioCore.link.value == LinkState.Ready }
+        awaitCond(diag = { "tx=${radioLink.txFrames.map { it.text() }}" }) {
+            radioLink.txFrames.any { it.dst == Address("MESH") }
+        }
+        val radioHello = radioLink.txFrames.first { it.dst == Address("MESH") }
+        assertTrue(
+            "Funk-HELLO ohne v-Flag erwartet: ${radioHello.text()}",
+            radioHello.text().matches(Regex("GNOS/1 MESH H1 \\d+ m -")),
+        )
+        radioCore.disconnectLink()
+        awaitCond { radioCore.link.value == LinkState.Closed }
+        radioScope.cancel()
+    }
+
+    @Test
     fun incomingOnBaseAliasAcceptsOwnSsid() = runBlocking {
         val link = FakeRadioLink()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
