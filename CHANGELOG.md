@@ -1,5 +1,19 @@
 # Aenderungen
 
+## 1.1.9
+
+- AX.25-Timer an PC/CSL angeglichen: UKW nutzt `T1=8 s`, `T2=1,5 s` (mit DCD-Wartezeit), `T3=180 s`
+  und längeres TX-Overhead; HAMNET nutzt ein eigenes TCP-Profil (`T1=3 s`, `T2=50 ms`, `T3=60 s`,
+  `maxframe=7`) – weniger unnötige Einzel-`RR`s und keine vorzeitige Fensterhalbierung mehr
+- Paketfragmentierung reduziert: aufeinanderfolgende Sendungen (`HELLO`+Chat, `FDATA`+`FEND`,
+  `MAILB`+`MAILEND`) werden gebündelt und offene Restpakete in der Sendeschlange bis `paclen`
+  aufgefüllt
+- Einstellbarer **NF-Empfangspegel** (`1..200 %`, Vorgabe `100 %`) unter **Einstellungen** für
+  Funk-Schnittstellen mit Live-Wirkung ohne Verbindungsabbruch sowie Live-Pegelanzeige aus Direwolf
+  (Median/Maximum der letzten 10 Pakete, Ziel `~50`)
+- Auf empfangene Mails kann im Postfach direkt über **Antworten** geantwortet werden (`Re:`-Betreff
+  und zitierter Klartext ohne Anhang-Rohdaten)
+
 ## 1.1.8
 
 - Update-Ablauf ohne Selbst-Installer-Berechtigungen (`REQUEST_INSTALL_PACKAGES`,

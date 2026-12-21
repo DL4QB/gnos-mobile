@@ -67,6 +67,7 @@ fun MailboxScreen(
 ) {
     var selectedMailId by rememberSaveable { mutableStateOf<String?>(null) }
     var composing by rememberSaveable { mutableStateOf(false) }
+    var replying by rememberSaveable { mutableStateOf(false) }
     var deleteConfirmId by rememberSaveable { mutableStateOf<String?>(null) }
 
     var draftTo by rememberSaveable { mutableStateOf("") }
@@ -74,9 +75,18 @@ fun MailboxScreen(
     var draftBody by rememberSaveable { mutableStateOf("") }
     var draftAttachment by remember { mutableStateOf<Attachment?>(null) }
 
+    fun resetDraft() {
+        draftTo = ""
+        draftSubject = ""
+        draftBody = ""
+        draftAttachment = null
+        replying = false
+    }
+
     LaunchedEffect(pendingMailTo) {
         if (pendingMailTo != null) {
             selectedMailId = null
+            if (replying) resetDraft()
             draftTo = pendingMailTo
             composing = true
             onPendingMailToHandled()
@@ -111,8 +121,13 @@ fun MailboxScreen(
     }
 
     if (composing) {
-        BackHandler { composing = false }
+        val cancelCompose = {
+            if (replying) resetDraft()
+            composing = false
+        }
+        BackHandler(onBack = cancelCompose)
         MailComposeView(
+            title = if (replying) "Antworten" else "Neue Mail",
             hasCallsign = settings.callsign.isNotBlank(),
             isRadio = settings.interfaceType.isRadio(),
             to = draftTo,
@@ -123,13 +138,10 @@ fun MailboxScreen(
             onSubjectChange = { draftSubject = it },
             onBodyChange = { draftBody = it },
             onAttachmentChange = { draftAttachment = it },
-            onCancel = { composing = false },
+            onCancel = cancelCompose,
             onSend = { packedBody ->
                 onSendMail(draftTo, draftSubject, packedBody)
-                draftTo = ""
-                draftSubject = ""
-                draftBody = ""
-                draftAttachment = null
+                resetDraft()
                 composing = false
             },
             modifier = modifier,
@@ -145,6 +157,15 @@ fun MailboxScreen(
             hasCallsign = settings.callsign.isNotBlank(),
             isRadio = settings.interfaceType.isRadio(),
             onBack = { selectedMailId = null },
+            onReply = {
+                draftTo = selectedMail.from.trim().uppercase()
+                draftSubject = replySubject(selectedMail.subject)
+                draftBody = replyBody(selectedMail)
+                draftAttachment = null
+                replying = true
+                selectedMailId = null
+                composing = true
+            },
             onResend = {
                 onResendMail(selectedMail.id)
                 selectedMailId = null
@@ -173,6 +194,7 @@ fun MailboxScreen(
             }
             Button(
                 onClick = {
+                    if (replying) resetDraft()
                     if (draftTo.isBlank()) {
                         draftTo = settings.forwarder
                     }
@@ -292,6 +314,7 @@ private fun MailDetailView(
     hasCallsign: Boolean,
     isRadio: Boolean,
     onBack: () -> Unit,
+    onReply: () -> Unit,
     onResend: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -353,6 +376,14 @@ private fun MailDetailView(
                 Text("Zurück")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (mail.state == MailState.RECEIVED) {
+                    Button(
+                        onClick = onReply,
+                        enabled = hasCallsign && mail.from.isNotBlank(),
+                    ) {
+                        Text("Antworten")
+                    }
+                }
                 if (mail.state == MailState.FAILED) {
                     Button(
                         onClick = {
@@ -435,6 +466,7 @@ private fun MailDetailView(
 
 @Composable
 private fun MailComposeView(
+    title: String,
     hasCallsign: Boolean,
     isRadio: Boolean,
     to: String,
@@ -511,7 +543,7 @@ private fun MailComposeView(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Neue Mail",
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -589,4 +621,21 @@ private fun MailComposeView(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+internal fun replySubject(subject: String): String {
+    val clean = subject.replace("\r", " ").replace("\n", " ").trim()
+    if (clean.isEmpty()) return "Re:"
+    val lower = clean.lowercase()
+    return if (lower.startsWith("re:") || lower.startsWith("aw:")) clean else "Re: $clean"
+}
+
+internal fun replyBody(mail: MailItem): String {
+    val (plainText, _) = unpackAttachment(mail.body)
+    val trimmed = plainText.replace("\r\n", "\n").trimEnd()
+    if (trimmed.isEmpty()) return ""
+    val quoted = trimmed.lines().joinToString("\n") { line ->
+        if (line.isEmpty()) ">" else "> $line"
+    }
+    return "\n\nAm ${formatDateTime(mail.timeMs)} schrieb ${mail.from}:\n$quoted"
 }

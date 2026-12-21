@@ -16,7 +16,9 @@ import de.gnos.mobile.protocol.link.Ax25Station
 import de.gnos.mobile.ui.mailStateLabel
 import de.gnos.mobile.protocol.parseCall
 import de.gnos.mobile.protocol.sabm
+import de.gnos.mobile.protocol.ua
 import de.gnos.mobile.protocol.ui
+import de.gnos.mobile.radio.AudioModemLink
 import de.gnos.mobile.radio.LinkState
 import de.gnos.mobile.radio.RadioLink
 import kotlinx.coroutines.CoroutineScope
@@ -42,10 +44,16 @@ import java.util.concurrent.CopyOnWriteArrayList
 private class FakeRadioLink : RadioLink {
     val txFrames = CopyOnWriteArrayList<Frame>()
     private val rxChannel = Channel<ByteArray>(Channel.UNLIMITED)
+    private val rxLevelChannel = Channel<Int>(Channel.UNLIMITED)
     override val received: Flow<ByteArray> = rxChannel.receiveAsFlow()
+    override val rxLevels: Flow<Int> = rxLevelChannel.receiveAsFlow()
     override val state = MutableStateFlow<LinkState>(LinkState.Closed)
+    var openCount = 0
+    var lastRxLevelPercent = 100
+    var lastTxLevelPercent = 50
 
     override suspend fun open() {
+        openCount += 1
         state.value = LinkState.Ready
     }
 
@@ -54,12 +62,21 @@ private class FakeRadioLink : RadioLink {
         return true
     }
 
+    override fun updateAudioLevels(rxLevelPercent: Int, txLevelPercent: Int) {
+        lastRxLevelPercent = rxLevelPercent
+        lastTxLevelPercent = txLevelPercent
+    }
+
     override fun close() {
         state.value = LinkState.Closed
     }
 
     fun injectRx(frame: Frame) {
         rxChannel.trySend(frame.toBytes())
+    }
+
+    fun injectRxLevel(level: Int) {
+        rxLevelChannel.trySend(level)
     }
 }
 
@@ -762,6 +779,124 @@ class RealCoreTest {
 
         core.disconnectLink()
         awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun outgoingChatCoalescesHelloAndQueuedMessagesIntoSingleFrame() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("coalesce_chat")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DF4QB",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = true,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        core.sendChat("DL4QB", "Hallo von unterwegs")
+        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB") } }
+        link.injectRx(ua(parseCall("DL4QB"), parseCall("DF4QB"), final = true))
+
+        awaitCond { link.txFrames.any { it.type == "I" && it.dst == parseCall("DL4QB") } }
+        delay(60)
+        val iFrames = link.txFrames.filter { it.type == "I" && it.dst == parseCall("DL4QB") }
+        assertEquals("HELLO und CHAT muessen in einem gemeinsamen I-Rahmen liegen", 1, iFrames.size)
+        val payload = iFrames[0].info.toString(Charsets.UTF_8)
+        assertTrue(payload.contains("GNOS/1 HELLO DF4QB "))
+        assertTrue(payload.contains("GNOS/1 CHAT "))
+
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun rxLevelScalingEvaluationAndLiveUpdateWithoutDisconnect() = runBlocking {
+        // 1) PCM-Skalierung inkl. Saettigung pruefen
+        val src = shortArrayOf(0, 10_000, -10_000, 25_000, -25_000)
+        val dst = ShortArray(src.size)
+        assertTrue(AudioModemLink.scalePcmSamples(src, src.size, 100, dst) === src)
+
+        AudioModemLink.scalePcmSamples(src, src.size, 50, dst)
+        assertEquals(listOf<Short>(0, 5_000, -5_000, 12_500, -12_500), dst.toList())
+
+        AudioModemLink.scalePcmSamples(src, src.size, 200, dst)
+        assertEquals(listOf<Short>(0, 20_000, -20_000, Short.MAX_VALUE, Short.MIN_VALUE), dst.toList())
+
+        // 2) Schwellenwerte wie PC audiolevel.py pruefen
+        assertEquals(RxLevelStatus.NONE, computeRxLevelInfo(emptyList()).status)
+        assertEquals(RxLevelStatus.LOW, computeRxLevelInfo(listOf(10, 14, 19)).status)
+        assertEquals(RxLevelStatus.OK, computeRxLevelInfo(listOf(42, 50, 58)).status)
+        assertEquals(RxLevelStatus.HIGH, computeRxLevelInfo(listOf(80, 88, 95)).status)
+        assertEquals(RxLevelStatus.CLIP, computeRxLevelInfo(listOf(50, 52, 105)).status)
+
+        // 3) Live-Vorschau und Speichern ohne Verbindungsabbruch
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("rxlevel")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DF4QB",
+                interfaceType = InterfaceType.DIGIRIG,
+                rxLevelPercent = 100,
+                txLevelPercent = 50,
+                txAllowed = false,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        assertEquals(1, link.openCount)
+        assertEquals(100, link.lastRxLevelPercent)
+
+        link.injectRxLevel(14)
+        link.injectRxLevel(18)
+        awaitCond { core.rxLevel.value.count == 2 }
+        assertEquals(RxLevelStatus.LOW, core.rxLevel.value.status)
+        assertEquals(16, core.rxLevel.value.median)
+
+        // Vorschau im Regler wirkt sofort und setzt die alten Pegelwerte zurueck
+        core.previewRxLevel(150)
+        awaitCond { link.lastRxLevelPercent == 150 && core.rxLevel.value.status == RxLevelStatus.NONE }
+        assertEquals(LinkState.Ready, core.link.value)
+        assertEquals(1, link.openCount)
+
+        link.injectRxLevel(48)
+        link.injectRxLevel(54)
+        awaitCond { core.rxLevel.value.count == 2 }
+        assertEquals(RxLevelStatus.OK, core.rxLevel.value.status)
+        assertEquals(51, core.rxLevel.value.median)
+
+        // Speichern geaenderter Audio-Pegel haelt die Funkstrecke offen
+        core.saveSettings(core.settings.value.copy(rxLevelPercent = 150, txLevelPercent = 65))
+        awaitCond { link.lastTxLevelPercent == 65 }
+        assertEquals(LinkState.Ready, core.link.value)
+        assertEquals(1, link.openCount)
+        assertEquals(2, core.rxLevel.value.count) // gleicher RX-Wert wie Vorschau -> Historie bleibt
+
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        assertEquals(RxLevelStatus.NONE, core.rxLevel.value.status)
         scope.cancel()
     }
 }

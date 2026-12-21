@@ -38,6 +38,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.ByteArrayOutputStream
 import java.util.UUID
 
 private const val TAG = "gnosm"
@@ -98,7 +99,7 @@ class RealCore(
     private val beaconInitialDelayMs: Long = BEACON_INITIAL_DELAY_MS,
     private val beaconIntervalMs: Long = BEACON_INTERVAL_MS,
     private val mheardSaveDelayMs: Long = MHEARD_SAVE_DELAY_MS,
-    private val ax25Params: Ax25Params = Ax25Params(),
+    private val ax25Params: Ax25Params? = null,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) : GnosCore {
 
@@ -107,6 +108,9 @@ class RealCore(
 
     private val _link = MutableStateFlow<LinkState>(LinkState.Closed)
     override val link: StateFlow<LinkState> = _link.asStateFlow()
+
+    private val _rxLevel = MutableStateFlow(RxLevelInfo())
+    override val rxLevel: StateFlow<RxLevelInfo> = _rxLevel.asStateFlow()
 
     private val _monitor = MutableStateFlow<List<MonitorEntry>>(emptyList())
     override val monitor: StateFlow<List<MonitorEntry>> = _monitor.asStateFlow()
@@ -155,11 +159,17 @@ class RealCore(
         var pendingFileSend: FileSendSession? = null
         var fileReceiver: FileReceiver? = null
         var fileTickJob: Job? = null
+        var batchingSend = false
+        val sendBatch = ByteArrayOutputStream()
     }
 
     private val linkMutex = Mutex()
     private var transport: Transport? = null
+    private var activeRadioLink: RadioLink? = null
     private var openSettings: AppSettings? = null
+    private var appliedRxLevelPercent: Int = _settings.value.rxLevelPercent
+    private val rxRecentLevels = ArrayDeque<Int>()
+    private var rxTotalLevelCount: Int = 0
     private val sessions = LinkedHashMap<Long, Session>()
     private val openedPeers = LinkedHashMap<String, Long>()
     private val peerPaths = LinkedHashMap<String, List<Address>>()
@@ -187,14 +197,24 @@ class RealCore(
         _settings.value = settings
         scope.launch {
             store.saveSettings(settings)
+            val rxClamped = settings.rxLevelPercent.coerceIn(1, 200)
+            val txClamped = settings.txLevelPercent.coerceIn(1, 100)
+            if (rxClamped != appliedRxLevelPercent) {
+                appliedRxLevelPercent = rxClamped
+                resetRxLevelHistory()
+            }
+            activeRadioLink?.updateAudioLevels(rxClamped, txClamped)
+
             val used = openSettings
             if (used == null) {
                 if (!settings.beaconEnabled) stopBeaconLoop()
                 return@launch
             }
-            // Sperre, Forwarder, Weg, Benachrichtigung und Bake wirken sofort
+            // Sperre, Audio-Pegel, Forwarder, Weg, Benachrichtigung und Bake wirken sofort
             val same = used.copy(
                 txAllowed = settings.txAllowed,
+                rxLevelPercent = settings.rxLevelPercent,
+                txLevelPercent = settings.txLevelPercent,
                 forwarder = settings.forwarder,
                 forwarderPath = settings.forwarderPath,
                 notifyBroadcasts = settings.notifyBroadcasts,
@@ -204,11 +224,23 @@ class RealCore(
                 closeLink()
                 return@launch
             }
+            openSettings = settings
             if (!settings.beaconEnabled) {
                 stopBeaconLoop()
             } else if (_link.value == LinkState.Ready && beaconJob == null) {
                 startBeaconLoop()
             }
+        }
+    }
+
+    override fun previewRxLevel(rxLevelPercent: Int) {
+        scope.launch {
+            val clamped = rxLevelPercent.coerceIn(1, 200)
+            if (clamped != appliedRxLevelPercent) {
+                appliedRxLevelPercent = clamped
+                resetRxLevelHistory()
+            }
+            activeRadioLink?.updateAudioLevels(clamped, _settings.value.txLevelPercent)
         }
     }
 
@@ -319,7 +351,7 @@ class RealCore(
             }
             val sendSession = FileSendSession(
                 sender = sender,
-                send = { bytes -> transport?.send(session.conn, bytes) },
+                send = { bytes -> sendSessionBytes(session, bytes) },
             )
             sendSession.onDone = { ok, detail ->
                 if (session.fileSend === sendSession) session.fileSend = null
@@ -514,14 +546,25 @@ class RealCore(
                 return
             }
             val isHamnet = current.interfaceType == InterfaceType.HAMNET
+            val effectiveAx25 = ax25Params ?: if (isHamnet) {
+                Ax25Params.HAMNET
+            } else {
+                Ax25Params.UKW.copy(
+                    txOverheadMs = maxOf(1_000L, current.txDelayMs.toLong() + 400L),
+                )
+            }
+            appliedRxLevelPercent = current.rxLevelPercent.coerceIn(1, 200)
+            resetRxLevelHistory()
+            radio.updateAudioLevels(appliedRxLevelPercent, current.txLevelPercent)
             val created = Transport(
                 scope = scope,
                 link = radio,
                 localAddresses = listOf(own, Address(own.call, SMTP_SSID)),
                 maySend = { isHamnet || _settings.value.txAllowed },
                 events = events,
-                ax25Params = ax25Params,
+                ax25Params = effectiveAx25,
             )
+            activeRadioLink = radio
             transport = created
             openSettings = current
             keepAlive.start(microphone = !isHamnet, text = "Schnittstelle wird geöffnet …")
@@ -541,7 +584,9 @@ class RealCore(
             }
             current.stop()
             transport = null
+            activeRadioLink = null
             openSettings = null
+            resetRxLevelHistory()
             sessions.values.toList().also { sessions.clear() }.forEach { dropped(it, "Schnittstelle getrennt") }
             _link.value = LinkState.Closed
             keepAlive.stop()
@@ -574,6 +619,7 @@ class RealCore(
         }
 
         override fun rxFrame(frame: Frame) = onRxFrame(frame)
+        override fun rxAudioLevel(level: Int) = onRxAudioLevel(level)
         override fun uiFrame(frame: Frame) = onUiFrame(frame)
         override fun connected(conn: Ax25Connection, incoming: Boolean) = onConnected(conn, incoming)
         override fun data(conn: Ax25Connection, bytes: ByteArray) = onData(conn, bytes)
@@ -630,106 +676,108 @@ class RealCore(
     private fun onConnected(conn: Ax25Connection, incoming: Boolean) {
         val session = sessions.getOrPut(conn.id) { Session(conn, conn.remote.toString()) }
         session.connected = true
-        val send: (ByteArray) -> Unit = { transport?.send(conn, it) }
-        if (incoming && conn.local.ssid == SMTP_SSID) {
-            val receiver = MailReceiver(
-                conn.local.toString(),
-                send,
-                resumeStore = store.transfers,
-                resumePeer = session.peer,
-            )
-            receiver.onMail = { receiveMail(it) }
-            receiver.onFinish = { closeLater(session) }
-            session.receiver = receiver
-            setMailStatus("Post von ${session.peer} kommt …")
-            receiver.start()
-        } else {
-            val chat = ChatSession(conn.local.toString(), HOSTNAME, session.peer, send)
-            chat.onHello = { _, hello ->
-                session.peerCaps = hello.caps
-                if (!session.helloSent) {
-                    session.helloSent = true
-                    chat.sendHello()
-                }
-                trySendPendingMail(session)
-            }
-            chat.onChat = { peer, text ->
-                addMessage(peer, false, text)
-                if (!isForeground()) notifier.notify("Chat von $peer", text)
-            }
-            chat.onMail = { receiveMail(it) }
-            val fileReceiver = FileReceiver(
-                send = send,
-                maxSize = MAX_CHAT_FILE_BYTES,
-                autoAccept = true,
-            )
-            var currentStartTid: String? = null
-            var currentStartSize = 0
-            var currentStartTotal = 0
-            fileReceiver.onAccepted = { filename, size ->
-                val tid = currentStartTid ?: UUID.randomUUID().toString().take(8)
-                val total = if (currentStartTotal > 0) currentStartTotal else size
-                addFileMessage(
-                    session.peer,
-                    false,
-                    ChatFileInfo(tid, filename, size, 0, total, FileTransferState.TRANSFERRING, "Empfange …"),
+        val send: (ByteArray) -> Unit = { sendSessionBytes(session, it) }
+        withBatchedSend(session) {
+            if (incoming && conn.local.ssid == SMTP_SSID) {
+                val receiver = MailReceiver(
+                    conn.local.toString(),
+                    send,
+                    resumeStore = store.transfers,
+                    resumePeer = session.peer,
                 )
-            }
-            fileReceiver.onProgress = { filename, received, total ->
-                updateIncomingFileProgress(session.peer, filename, received, total)
-            }
-            fileReceiver.onFinished = { file ->
-                val storedName = store.saveSharedFile(file.data)
-                updateFileTransfer(
-                    file.transferId,
-                    transferred = file.size,
-                    total = file.size,
-                    state = FileTransferState.DONE,
-                    detail = "Empfangen",
-                    storedName = storedName,
-                )
-                if (!isForeground()) {
-                    notifier.notify("Datei von ${session.peer}", "${file.filename} (${file.size} Byte)")
+                receiver.onMail = { receiveMail(it) }
+                receiver.onFinish = { closeLater(session) }
+                session.receiver = receiver
+                setMailStatus("Post von ${session.peer} kommt …")
+                receiver.start()
+            } else {
+                val chat = ChatSession(conn.local.toString(), HOSTNAME, session.peer, send)
+                chat.onHello = { _, hello ->
+                    session.peerCaps = hello.caps
+                    if (!session.helloSent) {
+                        session.helloSent = true
+                        chat.sendHello()
+                    }
+                    trySendPendingMail(session)
                 }
-            }
-            fileReceiver.onRefused = { filename, reason ->
-                val tid = currentStartTid
-                val msg = translateFileError(reason)
-                if (tid != null) {
+                chat.onChat = { peer, text ->
+                    addMessage(peer, false, text)
+                    if (!isForeground()) notifier.notify("Chat von $peer", text)
+                }
+                chat.onMail = { receiveMail(it) }
+                val fileReceiver = FileReceiver(
+                    send = send,
+                    maxSize = MAX_CHAT_FILE_BYTES,
+                    autoAccept = true,
+                )
+                var currentStartTid: String? = null
+                var currentStartSize = 0
+                var currentStartTotal = 0
+                fileReceiver.onAccepted = { filename, size ->
+                    val tid = currentStartTid ?: UUID.randomUUID().toString().take(8)
+                    val total = if (currentStartTotal > 0) currentStartTotal else size
                     addFileMessage(
                         session.peer,
                         false,
-                        ChatFileInfo(tid, filename, currentStartSize, 0, currentStartSize, FileTransferState.FAILED, msg),
+                        ChatFileInfo(tid, filename, size, 0, total, FileTransferState.TRANSFERRING, "Empfange …"),
                     )
-                } else {
-                    failIncomingFile(session.peer, filename, msg)
                 }
-            }
-            session.fileReceiver = fileReceiver
-            chat.onFileStart = { arg ->
-                val parsed = parseStartEx(arg)
-                currentStartTid = parsed?.transferId
-                currentStartSize = parsed?.size ?: 0
-                currentStartTotal = if (parsed != null && parsed.wireSize >= 0) parsed.wireSize else (parsed?.size ?: 0)
-                fileReceiver.start(arg)
-                currentStartTid = null
-            }
-            chat.onFileData = { arg -> fileReceiver.data(arg) }
-            chat.onFileEnd = { arg -> fileReceiver.end(arg) }
-            chat.onFileAck = { arg -> session.fileSend?.onAck(arg) }
-            session.chat = chat
-            if (!incoming) {
-                session.helloSent = true
-                chat.sendHello()
-                session.queuedTexts.forEach { chat.sendChat(it) }
-                session.queuedTexts.clear()
-                session.pendingFileSend?.let { pending ->
-                    session.pendingFileSend = null
-                    session.fileSend = pending
-                    pending.start(System.currentTimeMillis())
-                    startFileTick(session)
+                fileReceiver.onProgress = { filename, received, total ->
+                    updateIncomingFileProgress(session.peer, filename, received, total)
                 }
-                trySendPendingMail(session)
+                fileReceiver.onFinished = { file ->
+                    val storedName = store.saveSharedFile(file.data)
+                    updateFileTransfer(
+                        file.transferId,
+                        transferred = file.size,
+                        total = file.size,
+                        state = FileTransferState.DONE,
+                        detail = "Empfangen",
+                        storedName = storedName,
+                    )
+                    if (!isForeground()) {
+                        notifier.notify("Datei von ${session.peer}", "${file.filename} (${file.size} Byte)")
+                    }
+                }
+                fileReceiver.onRefused = { filename, reason ->
+                    val tid = currentStartTid
+                    val msg = translateFileError(reason)
+                    if (tid != null) {
+                        addFileMessage(
+                            session.peer,
+                            false,
+                            ChatFileInfo(tid, filename, currentStartSize, 0, currentStartSize, FileTransferState.FAILED, msg),
+                        )
+                    } else {
+                        failIncomingFile(session.peer, filename, msg)
+                    }
+                }
+                session.fileReceiver = fileReceiver
+                chat.onFileStart = { arg ->
+                    val parsed = parseStartEx(arg)
+                    currentStartTid = parsed?.transferId
+                    currentStartSize = parsed?.size ?: 0
+                    currentStartTotal = if (parsed != null && parsed.wireSize >= 0) parsed.wireSize else (parsed?.size ?: 0)
+                    fileReceiver.start(arg)
+                    currentStartTid = null
+                }
+                chat.onFileData = { arg -> fileReceiver.data(arg) }
+                chat.onFileEnd = { arg -> fileReceiver.end(arg) }
+                chat.onFileAck = { arg -> session.fileSend?.onAck(arg) }
+                session.chat = chat
+                if (!incoming) {
+                    session.helloSent = true
+                    chat.sendHello()
+                    session.queuedTexts.forEach { chat.sendChat(it) }
+                    session.queuedTexts.clear()
+                    session.pendingFileSend?.let { pending ->
+                        session.pendingFileSend = null
+                        session.fileSend = pending
+                        pending.start(System.currentTimeMillis())
+                        startFileTick(session)
+                    }
+                    trySendPendingMail(session)
+                }
             }
         }
         rebuildConversations()
@@ -737,13 +785,66 @@ class RealCore(
 
     private fun onData(conn: Ax25Connection, bytes: ByteArray) {
         val session = sessions[conn.id] ?: return
-        val receiver = session.receiver
-        if (receiver != null) {
-            receiver.onData(bytes)
-            return
+        withBatchedSend(session) {
+            val receiver = session.receiver
+            if (receiver != null) {
+                receiver.onData(bytes)
+                return@withBatchedSend
+            }
+            session.chat?.onData(bytes)
+            session.sender?.onData(bytes)
         }
-        session.chat?.onData(bytes)
-        session.sender?.onData(bytes)
+    }
+
+    private fun sendSessionBytes(session: Session, bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        if (session.batchingSend && !session.closing) {
+            session.sendBatch.write(bytes)
+        } else {
+            transport?.send(session.conn, bytes)
+        }
+    }
+
+    private fun flushSendBatch(session: Session) {
+        if (session.sendBatch.size() <= 0) return
+        val combined = session.sendBatch.toByteArray()
+        session.sendBatch.reset()
+        if (session.connected && !session.closing) {
+            transport?.send(session.conn, combined)
+        }
+    }
+
+    private inline fun withBatchedSend(session: Session, block: () -> Unit) {
+        val outer = session.batchingSend
+        session.batchingSend = true
+        try {
+            block()
+        } finally {
+            if (!outer) {
+                session.batchingSend = false
+                flushSendBatch(session)
+            }
+        }
+    }
+
+    private fun onRxAudioLevel(level: Int) {
+        if (level < 0) return
+        rxTotalLevelCount += 1
+        if (rxRecentLevels.size >= RX_LEVEL_RECENT_WINDOW) {
+            rxRecentLevels.removeFirst()
+        }
+        rxRecentLevels.addLast(level)
+        _rxLevel.value = computeRxLevelInfo(
+            recentLevels = rxRecentLevels.toList(),
+            totalCount = rxTotalLevelCount,
+            updatedAtMs = clockMs(),
+        )
+    }
+
+    private fun resetRxLevelHistory() {
+        rxRecentLevels.clear()
+        rxTotalLevelCount = 0
+        _rxLevel.value = RxLevelInfo()
     }
 
     private fun dropped(session: Session, reason: String) {
@@ -769,6 +870,7 @@ class RealCore(
     }
 
     private fun close(session: Session) {
+        flushSendBatch(session)
         session.closing = true
         transport?.disconnect(session.conn)
     }
@@ -837,7 +939,7 @@ class RealCore(
         )
         if (session == null) return false
         val mail = Mail(item.from, item.to, item.subject, item.body, item.id)
-        val sender = MailSender(item.from) { transport?.send(session.conn, it) }
+        val sender = MailSender(item.from) { sendSessionBytes(session, it) }
         sender.onResult = { ok, detail -> mailResult(session, ok, detail) }
         mailCurrentPeer = peer
         mailCurrentIsForwarder = isForwarder
@@ -874,7 +976,9 @@ class RealCore(
         if (session.mailSent || !session.connected) return
         val caps = session.peerCaps ?: return // auf HELLO oder Zeitueberwachung warten
         session.mailSent = true
-        sender.sendMail(mail, resume = MAIL_RESUME_CAP in caps)
+        withBatchedSend(session) {
+            sender.sendMail(mail, resume = MAIL_RESUME_CAP in caps)
+        }
     }
 
     private fun mailResult(session: Session, ok: Boolean, detail: String) {

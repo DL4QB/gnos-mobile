@@ -13,6 +13,7 @@
 typedef struct {
 	uint8_t *data;
 	int len;
+	int level;
 } rx_frame_item_t;
 
 static struct {
@@ -20,6 +21,8 @@ static struct {
 	int count;
 } g_rx_batch;
 
+static int g_jni_last_levels[MAX_RX_BATCH];
+static int g_jni_last_level_count = 0;
 static int g_jni_sample_rate = 0;
 
 static void jni_frame_cb(const uint8_t *frame, int len, int fec_corrected, void *user)
@@ -39,6 +42,7 @@ static void jni_frame_cb(const uint8_t *frame, int len, int fec_corrected, void 
 
 	g_rx_batch.items[g_rx_batch.count].data = copy;
 	g_rx_batch.items[g_rx_batch.count].len = len;
+	g_rx_batch.items[g_rx_batch.count].level = gm_last_rx_level();
 	g_rx_batch.count++;
 }
 
@@ -59,6 +63,7 @@ Java_de_gnos_mobile_modem_NativeModem_init(JNIEnv *env, jobject thiz, jint sampl
 	(void)thiz;
 
 	clear_rx_batch();
+	g_jni_last_level_count = 0;
 	if (gm_init((int)sampleRate, jni_frame_cb, NULL) == 0) {
 		g_jni_sample_rate = (int)sampleRate;
 		return JNI_TRUE;
@@ -73,6 +78,7 @@ Java_de_gnos_mobile_modem_NativeModem_receive(JNIEnv *env, jobject thiz,
 	(void)thiz;
 
 	clear_rx_batch();
+	g_jni_last_level_count = 0;
 
 	if (samples != NULL && count > 0) {
 		jsize arr_len = (*env)->GetArrayLength(env, samples);
@@ -98,8 +104,10 @@ Java_de_gnos_mobile_modem_NativeModem_receive(JNIEnv *env, jobject thiz,
 		return NULL;
 	}
 
+	g_jni_last_level_count = g_rx_batch.count;
 	for (int i = 0; i < g_rx_batch.count; i++) {
 		int len = g_rx_batch.items[i].len;
+		g_jni_last_levels[i] = g_rx_batch.items[i].level;
 		jbyteArray item = (*env)->NewByteArray(env, len);
 		if (item != NULL) {
 			(*env)->SetByteArrayRegion(env, item, 0, len, (const jbyte *)g_rx_batch.items[i].data);
@@ -110,6 +118,17 @@ Java_de_gnos_mobile_modem_NativeModem_receive(JNIEnv *env, jobject thiz,
 
 	clear_rx_batch();
 	return result;
+}
+
+JNIEXPORT jintArray JNICALL
+Java_de_gnos_mobile_modem_NativeModem_lastRxLevels(JNIEnv *env, jobject thiz)
+{
+	(void)thiz;
+	jintArray arr = (*env)->NewIntArray(env, g_jni_last_level_count);
+	if (arr != NULL && g_jni_last_level_count > 0) {
+		(*env)->SetIntArrayRegion(env, arr, 0, g_jni_last_level_count, (const jint *)g_jni_last_levels);
+	}
+	return arr;
 }
 
 JNIEXPORT jboolean JNICALL

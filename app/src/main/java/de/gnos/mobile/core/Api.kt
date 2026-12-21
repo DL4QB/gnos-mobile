@@ -43,6 +43,8 @@ data class AppSettings(
     val beaconEnabled: Boolean = true,
     /** Beim Oeffnen automatisch nach neuen Versionen suchen (Standard an). */
     val updateCheck: Boolean = true,
+    /** NF-Empfangspegel 1..200 % (100 % = unveraenderter USB-Pegel). */
+    val rxLevelPercent: Int = 100,
     /** NF-Sendepegel 1..100. */
     val txLevelPercent: Int = 50,
     val txDelayMs: Int = 600,
@@ -133,9 +135,62 @@ data class MHeardEntry(
     val isGnos: Boolean = false,
 )
 
+/** Bewertung des gemessenen Direwolf-Empfangspegels (wie PC gnos-ng audiolevel.py). */
+enum class RxLevelStatus { NONE, LOW, OK, HIGH, CLIP }
+
+/** Gemessener NF-Empfangspegel aus den letzten dekodierten Rahmen (~50 optimal). */
+data class RxLevelInfo(
+    val count: Int = 0,
+    val last: Int = 0,
+    val median: Int = 0,
+    val max: Int = 0,
+    val status: RxLevelStatus = RxLevelStatus.NONE,
+    val updatedAtMs: Long = 0L,
+)
+
+private const val RX_LEVEL_LOW = 20
+private const val RX_LEVEL_HIGH = 80
+private const val RX_LEVEL_CLIP = 100
+const val RX_LEVEL_RECENT_WINDOW = 10
+
+/** Berechnet Median, Maximum und Bewertung aus den letzten [RX_LEVEL_RECENT_WINDOW] Pegeln. */
+fun computeRxLevelInfo(
+    recentLevels: List<Int>,
+    totalCount: Int = recentLevels.size,
+    updatedAtMs: Long = 0L,
+): RxLevelInfo {
+    if (recentLevels.isEmpty()) return RxLevelInfo()
+    val window = recentLevels.takeLast(RX_LEVEL_RECENT_WINDOW)
+    val sorted = window.sorted()
+    val mid = sorted.size / 2
+    val median = if (sorted.size % 2 == 1) {
+        sorted[mid]
+    } else {
+        (sorted[mid - 1] + sorted[mid]) / 2
+    }
+    val maximum = sorted.last()
+    val status = when {
+        maximum > RX_LEVEL_CLIP || median > RX_LEVEL_CLIP -> RxLevelStatus.CLIP
+        median < RX_LEVEL_LOW -> RxLevelStatus.LOW
+        median < RX_LEVEL_HIGH -> RxLevelStatus.OK
+        else -> RxLevelStatus.HIGH
+    }
+    return RxLevelInfo(
+        count = maxOf(totalCount, window.size),
+        last = window.last(),
+        median = median,
+        max = maximum,
+        status = status,
+        updatedAtMs = updatedAtMs,
+    )
+}
+
 interface GnosCore {
     val settings: StateFlow<AppSettings>
     val link: StateFlow<LinkState>
+
+    /** Gemessener NF-Empfangspegel der aktiven Funk-Schnittstelle. */
+    val rxLevel: StateFlow<RxLevelInfo>
 
     /** Die letzten 500 Rahmen, aelteste zuerst. */
     val monitor: StateFlow<List<MonitorEntry>>
@@ -157,6 +212,9 @@ interface GnosCore {
     val mheard: StateFlow<List<MHeardEntry>>
 
     fun saveSettings(settings: AppSettings)
+
+    /** Setzt den NF-Empfangspegel sofort auf der offenen Funkstrecke (Vorschau im Regler). */
+    fun previewRxLevel(rxLevelPercent: Int)
 
     /** Schnittstelle oeffnen bzw. schliessen. */
     fun connectLink()

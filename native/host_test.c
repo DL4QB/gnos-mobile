@@ -235,6 +235,11 @@ static int run_tx_and_loopback(int sample_rate, int fx25_check, const char *out_
 		fprintf(stderr, "gm_init(%d) fehlgeschlagen\n", sample_rate);
 		return 1;
 	}
+	if (gm_last_rx_level() != -1) {
+		fprintf(stderr, "Erwartet gm_last_rx_level() == -1 nach gm_init, war %d\n",
+		        gm_last_rx_level());
+		return 1;
+	}
 
 	/* Zu kleiner Puffer muss -(benoetigte Anzahl) liefern */
 	int16_t tiny[10];
@@ -317,7 +322,15 @@ static int run_tx_and_loopback(int sample_rate, int fx25_check, const char *out_
 		}
 	}
 
-	printf("TX_LOOPBACK_OK sr=%d fx25=%d samples=%d\n", sample_rate, fx25_check, written);
+	int last_level = gm_last_rx_level();
+	if (last_level <= 0 || last_level > 150) {
+		fprintf(stderr, "Unerwarteter Empfangspegel nach Loopback: %d\n", last_level);
+		free_collector(&col);
+		return 1;
+	}
+
+	printf("TX_LOOPBACK_OK sr=%d fx25=%d samples=%d level=%d\n",
+	       sample_rate, fx25_check, written, last_level);
 	free_collector(&col);
 	return 0;
 }

@@ -2,6 +2,7 @@ package de.gnos.mobile.radio
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Zustand einer Funk- oder Netzwerkschnittstelle.
@@ -20,6 +21,9 @@ interface RadioLink {
     /** Empfangene AX.25-Rahmen ohne FCS. */
     val received: Flow<ByteArray>
 
+    /** Gemessene NF-Empfangspegel dekodierter Rahmen (Direwolf-Skala, ~50 optimal). */
+    val rxLevels: Flow<Int> get() = emptyFlow()
+
     /** Kanal gerade belegt (nur Funk, DCD des Modems). */
     val channelBusy: Boolean get() = false
 
@@ -31,6 +35,9 @@ interface RadioLink {
 
     /** Sendet alle uebergebenen Rahmen in einer gemeinsamen Aussendung. */
     suspend fun send(frames: List<ByteArray>): Boolean
+
+    /** Aktualisiert NF-Empfangs- und Sendepegel im laufenden Betrieb (falls unterstuetzt). */
+    fun updateAudioLevels(rxLevelPercent: Int, txLevelPercent: Int) {}
 
     /** Schliesst die Schnittstelle und gibt Ressourcen frei. */
     fun close()

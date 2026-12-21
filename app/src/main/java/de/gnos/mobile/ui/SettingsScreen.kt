@@ -44,6 +44,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.gnos.mobile.core.AppSettings
 import de.gnos.mobile.core.InterfaceType
+import de.gnos.mobile.core.RxLevelInfo
+import de.gnos.mobile.core.RxLevelStatus
 import de.gnos.mobile.core.defaultCivAddress
 import de.gnos.mobile.core.isRadio
 import de.gnos.mobile.core.usesCiv
@@ -55,15 +57,21 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     currentSettings: AppSettings,
+    rxLevel: RxLevelInfo = RxLevelInfo(),
+    onPreviewRxLevel: (Int) -> Unit = {},
     onSave: (AppSettings) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val hasSavedCallsign = currentSettings.callsign.isNotBlank()
+    val handleCancel = {
+        onPreviewRxLevel(currentSettings.rxLevelPercent)
+        onClose()
+    }
 
     if (hasSavedCallsign) {
-        BackHandler(onBack = onClose)
+        BackHandler(onBack = handleCancel)
     }
 
     var callsign by rememberSaveable { mutableStateOf(currentSettings.callsign) }
@@ -75,6 +83,7 @@ fun SettingsScreen(
     var beaconEnabled by rememberSaveable { mutableStateOf(currentSettings.beaconEnabled) }
     var updateCheck by rememberSaveable { mutableStateOf(currentSettings.updateCheck) }
     val updateState by Updater.state.collectAsState()
+    var rxLevelPercent by rememberSaveable { mutableIntStateOf(currentSettings.rxLevelPercent) }
     var txLevelPercent by rememberSaveable { mutableIntStateOf(currentSettings.txLevelPercent) }
     var txDelayText by rememberSaveable { mutableStateOf(currentSettings.txDelayMs.toString()) }
     var civBaudText by rememberSaveable { mutableStateOf(currentSettings.civBaud.toString()) }
@@ -85,6 +94,11 @@ fun SettingsScreen(
     var hamnetPortText by rememberSaveable { mutableStateOf(currentSettings.hamnetPort.toString()) }
     val hamnetKeyState = rememberTextFieldState(initialText = currentSettings.hamnetKey)
     var showHamnetKey by rememberSaveable { mutableStateOf(false) }
+
+    val rxSliderState = rememberSliderState(
+        value = rxLevelPercent.toFloat(),
+        trackRange = 1f..200f,
+    )
 
     val sliderState = rememberSliderState(
         value = txLevelPercent.toFloat(),
@@ -303,6 +317,34 @@ fun SettingsScreen(
         if (selectedInterface.isRadio()) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
+                    text = "NF-Empfangspegel: $rxLevelPercent %",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Slider(
+                    state = rxSliderState,
+                    onValueChange = {
+                        rxSliderState.value = it
+                        val next = it.roundToInt().coerceIn(1, 200)
+                        if (next != rxLevelPercent) {
+                            rxLevelPercent = next
+                            onPreviewRxLevel(next)
+                        }
+                    },
+                )
+                Text(
+                    text = rxLevelSummaryText(rxLevel),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when (rxLevel.status) {
+                        RxLevelStatus.CLIP, RxLevelStatus.LOW -> MaterialTheme.colorScheme.error
+                        RxLevelStatus.HIGH -> MaterialTheme.colorScheme.tertiary
+                        RxLevelStatus.OK -> MaterialTheme.colorScheme.primary
+                        RxLevelStatus.NONE -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
                     text = "NF-Sendepegel: $txLevelPercent %",
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -457,7 +499,7 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
             if (hasSavedCallsign) {
-                OutlinedButton(onClick = onClose) {
+                OutlinedButton(onClick = handleCancel) {
                     Text("Abbrechen")
                 }
             }
@@ -474,6 +516,7 @@ fun SettingsScreen(
                             notifyBroadcasts = notifyBroadcasts,
                             beaconEnabled = beaconEnabled,
                             updateCheck = updateCheck,
+                            rxLevelPercent = rxLevelPercent.coerceIn(1, 200),
                             txLevelPercent = txLevelPercent.coerceIn(1, 100),
                             txDelayMs = txDelayVal ?: currentSettings.txDelayMs,
                             civBaud = civBaudVal ?: currentSettings.civBaud,
@@ -489,6 +532,17 @@ fun SettingsScreen(
                 Text("Speichern")
             }
         }
+    }
+}
+
+internal fun rxLevelSummaryText(rxLevel: RxLevelInfo): String {
+    val stats = "letztes ${rxLevel.last}, Median ${rxLevel.median}, Max ${rxLevel.max}"
+    return when (rxLevel.status) {
+        RxLevelStatus.NONE -> "Gemessen: noch keine Pakete empfangen (Ziel ~50)"
+        RxLevelStatus.LOW -> "Gemessen: zu leise – Empfang höher stellen ($stats)"
+        RxLevelStatus.OK -> "Gemessen: Pegel gut ($stats)"
+        RxLevelStatus.HIGH -> "Gemessen: recht hoch – Empfang etwas senken ($stats)"
+        RxLevelStatus.CLIP -> "Gemessen: übersteuert – Empfang senken ($stats)"
     }
 }
 

@@ -56,6 +56,7 @@ object CoreProvider {
             RadioSettings(
                 pttMode = mode,
                 txDelayMs = settings.txDelayMs,
+                rxLevelPercent = settings.rxLevelPercent,
                 amplitude = settings.txLevelPercent,
                 civAddress = settings.civAddress,
                 civBaudRate = settings.civBaud,

@@ -27,6 +27,7 @@ class StoreTest {
             txAllowed = true,
             notifyBroadcasts = true,
             beaconEnabled = false,
+            rxLevelPercent = 145,
             txLevelPercent = 73,
             txDelayMs = 450,
             civBaud = 9600,
@@ -280,8 +281,17 @@ class StoreTest {
         val store = Store(dir)
         val loaded = store.loadSettings()
         assertTrue(loaded.updateCheck)
+        assertEquals(100, loaded.rxLevelPercent)
 
-        store.saveSettings(loaded.copy(updateCheck = false))
-        assertEquals(false, store.loadSettings().updateCheck)
+        store.saveSettings(loaded.copy(updateCheck = false, rxLevelPercent = 165))
+        val saved = store.loadSettings()
+        assertEquals(false, saved.updateCheck)
+        assertEquals(165, saved.rxLevelPercent)
+
+        File(dir, "settings.dat").writeText(
+            "callsign=DL1ABC\nrxLevelPercent=999\n",
+            Charsets.UTF_8,
+        )
+        assertEquals(200, store.loadSettings().rxLevelPercent)
     }
 }

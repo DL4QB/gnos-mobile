@@ -52,8 +52,17 @@ class AudioModemLink(
     private val _received = MutableSharedFlow<ByteArray>(extraBufferCapacity = 64)
     override val received: Flow<ByteArray> = _received.asSharedFlow()
 
+    private val _rxLevels = MutableSharedFlow<Int>(extraBufferCapacity = 64)
+    override val rxLevels: Flow<Int> = _rxLevels.asSharedFlow()
+
     private val _state = MutableStateFlow<LinkState>(LinkState.Closed)
     override val state: StateFlow<LinkState> = _state.asStateFlow()
+
+    @Volatile
+    private var rxGainPercent: Int = settings.rxLevelPercent.coerceIn(MIN_RX_LEVEL_PERCENT, MAX_RX_LEVEL_PERCENT)
+
+    @Volatile
+    private var txAmplitude: Int = settings.amplitude.coerceIn(1, 100)
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val rxMutex = Mutex()
@@ -211,13 +220,14 @@ class AudioModemLink(
             }
             track.setPreferredDevice(usbOutput)
 
+            val amp = txAmplitude
             val monoSamples = withContext(Dispatchers.Default) {
                 NativeModem.modulate(
                     frames.toTypedArray(),
                     settings.txDelayMs,
                     settings.txTailMs,
                     settings.fx25,
-                    settings.amplitude
+                    amp
                 )
             }
             if (monoSamples.isEmpty()) {
@@ -347,6 +357,11 @@ class AudioModemLink(
         }
     }
 
+    override fun updateAudioLevels(rxLevelPercent: Int, txLevelPercent: Int) {
+        rxGainPercent = rxLevelPercent.coerceIn(MIN_RX_LEVEL_PERCENT, MAX_RX_LEVEL_PERCENT)
+        txAmplitude = txLevelPercent.coerceIn(1, 100)
+    }
+
     override fun close() {
         cleanupInternal()
         setState(LinkState.Closed)
@@ -354,6 +369,7 @@ class AudioModemLink(
 
     private suspend fun runRxLoop(record: AudioRecord) {
         val buffer = ShortArray(RX_CHUNK_SAMPLES)
+        val scaledBuffer = ShortArray(RX_CHUNK_SAMPLES)
         try {
             while (currentCoroutineContext().isActive) {
                 val read = record.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
@@ -369,12 +385,20 @@ class AudioModemLink(
                     continue
                 }
 
+                val pcm = scalePcmSamples(buffer, read, rxGainPercent, scaledBuffer)
+                var levels = EMPTY_INTS
                 val frames = rxMutex.withLock {
-                    val decoded = NativeModem.receive(buffer, read)
+                    val decoded = NativeModem.receive(pcm, read)
+                    if (decoded.isNotEmpty()) {
+                        levels = NativeModem.lastRxLevels()
+                    }
                     lastDcd.set(NativeModem.dcd())
                     decoded
                 }
 
+                for (lvl in levels) {
+                    if (lvl >= 0) _rxLevels.tryEmit(lvl)
+                }
                 for (frame in frames) {
                     Log.i(TAG, "RX len=${frame.size} head=${formatHead(frame)}")
                     _received.tryEmit(frame)
@@ -442,11 +466,34 @@ class AudioModemLink(
         const val TAG = "gnosm"
         const val SAMPLE_RATE = 48000
         const val MAX_TX_DURATION_MS = 30_000L
+        const val MIN_RX_LEVEL_PERCENT = 1
+        const val MAX_RX_LEVEL_PERCENT = 200
+        private val EMPTY_INTS = IntArray(0)
         private const val RX_CHUNK_SAMPLES = 960 // 20 ms bei 48 kHz
         private const val TX_CHUNK_SHORTS = 4096
         private const val TX_MARGIN_MS = 3_000L
         private const val SILENCE_FRAMES = 960 // 20 ms
         private const val ROUTE_WAIT_MS = 200
+
+        /**
+         * Skaliert 16-Bit-PCM-Empfangssamples mit [gainPercent] (100 % = unveraendert,
+         * Sättigung auf -32768..32767).
+         */
+        internal fun scalePcmSamples(
+            src: ShortArray,
+            count: Int,
+            gainPercent: Int,
+            dst: ShortArray,
+        ): ShortArray {
+            val gain = gainPercent.coerceIn(MIN_RX_LEVEL_PERCENT, MAX_RX_LEVEL_PERCENT)
+            if (gain == 100 || count <= 0) return src
+            val n = minOf(count, src.size, dst.size)
+            for (i in 0 until n) {
+                val scaled = (src[i].toInt() * gain) / 100
+                dst[i] = scaled.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+            return dst
+        }
 
         fun createPtt(context: Context, settings: RadioSettings): Ptt = when (settings.pttMode) {
             PttMode.TONE_VOX -> TonePtt(

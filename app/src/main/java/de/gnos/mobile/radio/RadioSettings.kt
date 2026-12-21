@@ -27,6 +27,7 @@ data class RadioSettings(
     val txDelayMs: Int = 600,
     val txTailMs: Int = 100,
     val fx25: Int = 16,
+    val rxLevelPercent: Int = 100,
     val amplitude: Int = 50,
     val toneFreqHz: Int = 2000,
     val toneAmplitudePercent: Int = 80,

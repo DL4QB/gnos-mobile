@@ -21,6 +21,9 @@ private const val FX25_FRAME = 263
 /** Mindestabstand zwischen zwei DM-Antworten auf unverlangte I-Frames (ms). */
 private const val DM_THROTTLE_MS = 2000L
 
+/** Solange DCD aktiv ist, verzoegerte T2-Quittung kurz zurueckhalten (ms). */
+private const val DCD_HOLD_MS = 150L
+
 /** Kennzeichnung noch nicht an die uebergebene Uhr gebundener Zeitstempel. */
 private const val UNSET_TIME = Long.MIN_VALUE
 
@@ -31,11 +34,11 @@ data class Ax25Params(
     val paclen: Int = 200,
     val maxframe: Int = 4,
     val retry: Int = 8,
-    val t1Ms: Long = 4000L,
-    val t2Ms: Long = 0L,
-    val t3Ms: Long = 30_000L,
+    val t1Ms: Long = 8_000L,
+    val t2Ms: Long = 1_500L,
+    val t3Ms: Long = 180_000L,
     val baud: Int = 2400,
-    val txOverheadMs: Long = 600L,
+    val txOverheadMs: Long = 1_000L,
     val acceptIncoming: Boolean = true,
 ) {
     val effectivePaclen: Int = paclen.coerceIn(32, 200)
@@ -46,6 +49,23 @@ data class Ax25Params(
     val effectiveT3Ms: Long = t3Ms.coerceAtLeast(0L)
     val effectiveBaud: Int = baud.coerceAtLeast(0)
     val effectiveTxOverheadMs: Long = txOverheadMs.coerceAtLeast(0L)
+
+    companion object {
+        /** Vorgaben fuer 2400-Bd-UKW-Halbduplex mit FX.25 (wie CSL gnos-ng). */
+        val UKW = Ax25Params()
+
+        /** Vorgaben fuer HAMNET-TCP-Tunnel (wie CSL gnos-ng). */
+        val HAMNET = Ax25Params(
+            paclen = 200,
+            maxframe = 7,
+            retry = 10,
+            t1Ms = 3_000L,
+            t2Ms = 50L,
+            t3Ms = 60_000L,
+            baud = 0,
+            txOverheadMs = 0L,
+        )
+    }
 }
 
 /**
@@ -136,6 +156,7 @@ class Ax25Station(
     private var hasClock = false
     private var lastNowMs = 0L
     private var airBusyUntilMs = 0L
+    private var lastDcdBusyMs = UNSET_TIME
     private val lastDmByKey = mutableMapOf<Pair<Address, Address>, Long>()
 
     /**
@@ -191,6 +212,18 @@ class Ax25Station(
 
         val paclen = params.effectivePaclen
         var offset = 0
+        if (slot.sendq.isNotEmpty()) {
+            val tail = slot.sendq.last()
+            if (tail.size < paclen) {
+                val take = minOf(paclen - tail.size, bytes.size)
+                val merged = ByteArray(tail.size + take)
+                System.arraycopy(tail, 0, merged, 0, tail.size)
+                System.arraycopy(bytes, 0, merged, tail.size, take)
+                slot.sendq.removeLast()
+                slot.sendq.addLast(merged)
+                offset = take
+            }
+        }
         while (offset < bytes.size) {
             val end = minOf(offset + paclen, bytes.size)
             slot.sendq.addLast(bytes.copyOfRange(offset, end))
@@ -352,9 +385,10 @@ class Ax25Station(
         }
     }
 
-    /** Solange der Kanal belegt ist (DCD), regelmaessig aufrufen: verzoegert T1. */
+    /** Solange der Kanal belegt ist (DCD), regelmaessig aufrufen: verzoegert T1 und T2. */
     fun channelBusy(nowMs: Long) {
         updateClock(nowMs)
+        lastDcdBusyMs = nowMs
         airBusyUntilMs = maxOf(airBusyUntilMs, nowMs)
     }
 
@@ -651,7 +685,8 @@ class Ax25Station(
         val local = slot.conn.local
         val remote = slot.conn.remote
 
-        if (slot.ackDueMs > 0L && nowMs >= slot.ackDueMs) {
+        val dcdActive = lastDcdBusyMs != UNSET_TIME && nowMs - lastDcdBusyMs <= DCD_HOLD_MS
+        if (slot.ackDueMs > 0L && nowMs >= slot.ackDueMs && !dcdActive) {
             queueFrame(out, rr(local, remote, slot.vr, final = false, command = false), slot.path)
             slot.ackDueMs = 0L
         }
@@ -902,6 +937,12 @@ class Ax25Station(
             )
         } else {
             frame
+        }
+        if (frame.type == "I" || frame.type == "RR" || frame.type == "RNR" || frame.type == "REJ") {
+            findSlot(
+                Address(frame.src.call, frame.src.ssid),
+                Address(frame.dst.call, frame.dst.ssid),
+            )?.ackDueMs = 0L
         }
         out.add(withPath)
     }

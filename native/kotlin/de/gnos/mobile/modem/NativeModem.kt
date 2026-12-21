@@ -12,6 +12,8 @@ object NativeModem {
 
     external fun receive(samples: ShortArray, count: Int): Array<ByteArray>
 
+    external fun lastRxLevels(): IntArray
+
     external fun dcd(): Boolean
 
     external fun modulate(

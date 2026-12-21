@@ -20,6 +20,10 @@ void gm_rx(const int16_t *samples, int n);
 /* Gibt 1 zurueck, wenn der Kanal aktuell belegt ist (DCD), sonst 0. */
 int  gm_dcd(void);
 
+/* Liefert den Direwolf-Empfangspegel (alevel.rec, ~50 optimal) des zuletzt
+ * dekodierten Rahmens oder -1, falls noch kein Rahmen dekodiert wurde. */
+int  gm_last_rx_level(void);
+
 /* Moduliert alle angegebenen AX.25-Rahmen (ohne FCS) in EINER Tastung.
  * fx25_check: 0, 16, 32 oder 64. amplitude: Prozent wie gen_packets -a (0..200).
  * Rueckgabe: Anzahl geschriebener Samples, bei zu kleinem Puffer -(benoetigte Anzahl), bei Fehler 0. */

@@ -26,6 +26,7 @@ static void *g_rx_user = NULL;
 static int g_sample_rate = 0;
 static int g_initialized = 0;
 static int g_fx25_initialized = 0;
+static int g_last_rx_level = -1;
 
 /* TX-Pufferzustand (nur waehrend gm_tx verwendet). */
 static int16_t *g_tx_out = NULL;
@@ -66,6 +67,7 @@ int gm_init(int sample_rate, gm_frame_cb cb, void *user)
 	g_rx_cb = cb;
 	g_rx_user = user;
 	g_sample_rate = sample_rate;
+	g_last_rx_level = -1;
 
 	multi_modem_init(&g_rx_audio_config);
 	g_initialized = 1;
@@ -90,6 +92,14 @@ int gm_dcd(void)
 		return 0;
 	}
 	return hdlc_rec_data_detect_any(0) ? 1 : 0;
+}
+
+int gm_last_rx_level(void)
+{
+	if (!g_initialized) {
+		return -1;
+	}
+	return g_last_rx_level;
 }
 
 int gm_tx(const uint8_t *const *frames, const int *lens, int count,
@@ -224,12 +234,13 @@ void dlq_rec_frame(int chan, int subchan, int slice, packet_t pp,
 	(void)chan;
 	(void)subchan;
 	(void)slice;
-	(void)alevel;
 	(void)spectrum;
 
 	if (pp == NULL) {
 		return;
 	}
+
+	g_last_rx_level = alevel.rec;
 
 	if (g_rx_cb != NULL) {
 		unsigned char buf[AX25_MAX_PACKET_LEN];

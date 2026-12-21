@@ -45,6 +45,7 @@ fun GnosApp(
 ) {
     val settings by core.settings.collectAsState()
     val linkState by core.link.collectAsState()
+    val rxLevel by core.rxLevel.collectAsState()
     val monitor by core.monitor.collectAsState()
     val conversations by core.conversations.collectAsState()
     val messages by core.messages.collectAsState()
@@ -115,6 +116,8 @@ fun GnosApp(
                     if (showSettings) {
                         SettingsScreen(
                             currentSettings = settings,
+                            rxLevel = rxLevel,
+                            onPreviewRxLevel = { core.previewRxLevel(it) },
                             onSave = { core.saveSettings(it) },
                             onClose = { showSettings = false },
                             modifier = Modifier.weight(1f),

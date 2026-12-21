@@ -33,6 +33,9 @@ interface TransportEvents : Ax25Listener {
     /** Jeder gueltig dekodierte Empfangsrahmen (RX). */
     fun rxFrame(frame: Frame) {}
 
+    /** Gemessener NF-Empfangspegel eines dekodierten Rahmens (Direwolf-Skala). */
+    fun rxAudioLevel(level: Int) {}
+
     /** Empfangene UI-Rahmen aller Ziele (Rundruf, MAILQA). */
     fun uiFrame(frame: Frame)
     fun linkState(state: LinkState)
@@ -80,6 +83,7 @@ class Transport(
     fun start() {
         jobs += scope.launch { link.state.collect { events.linkState(it) } }
         jobs += scope.launch { link.received.collect { onReceived(it) } }
+        jobs += scope.launch { link.rxLevels.collect { events.rxAudioLevel(it) } }
         jobs += scope.launch { sendLoop() }
         jobs += scope.launch { tickLoop() }
         jobs += scope.launch { link.open() }
