@@ -899,4 +899,85 @@ class RealCoreTest {
         assertEquals(RxLevelStatus.NONE, core.rxLevel.value.status)
         scope.cancel()
     }
+
+    @Test
+    fun mailRetryQueueRetriesFiveTimesThenStopsUntilManualOrRestart() = runBlocking {
+        val dir = tempFolder.newFolder("mail_retry_queue")
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val params = Ax25Params(t1Ms = 60L, txOverheadMs = 0L, baud = 0, retry = 1)
+        val core = RealCore(
+            store = Store(dir),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            mailRetryIntervalMs = 150L,
+            mailMaxAutoRetries = 5,
+            ax25Params = params,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DF4QB",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = false,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        // Senden bei gesperrtem TX: schlaegt fehl, verbraucht aber keinen Versuch
+        core.sendMail("DL9ZZZ", "Warteschlange", "Testtext")
+        awaitCond { core.mails.value.firstOrNull()?.state == MailState.FAILED }
+        delay(350)
+        assertEquals(0, link.txFrames.size)
+
+        // Jetzt TX erlauben: Timer probiert bis zu 5 Versuche (je 3 SABM) und gibt dann auf
+        core.saveSettings(core.settings.value.copy(txAllowed = true))
+        awaitCond(timeoutMs = 15_000) {
+            core.mailStatus.value.contains("nach 5 Versuchen fehlgeschlagen")
+        }
+        val sabmsAfterFive = link.txFrames.count { it.type == "SABM" && it.dst == parseCall("DL4QB-2") }
+        assertEquals(15, sabmsAfterFive) // 5 Versuche * (1 + MAIL_CONNECT_RETRIES=2)
+
+        // Danach keine weiteren automatischen Versuche
+        delay(450)
+        assertEquals(sabmsAfterFive, link.txFrames.count { it.type == "SABM" && it.dst == parseCall("DL4QB-2") })
+
+        // Manueller Anstoss setzt den Zaehler zurueck (startet wieder neue Versuche)
+        val mailId = core.mails.value.first().id
+        core.resendMail(mailId)
+        awaitCond(timeoutMs = 5_000) {
+            link.txFrames.count { it.type == "SABM" && it.dst == parseCall("DL4QB-2") } > sabmsAfterFive
+        }
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+
+        // Simulierter Neustart (neue RealCore-Instanz auf demselben Store): startet wieder Versuche
+        val link2 = FakeRadioLink()
+        val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core2 = RealCore(
+            store = Store(dir),
+            links = { link2 },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope2,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            mailRetryIntervalMs = 150L,
+            mailMaxAutoRetries = 5,
+            ax25Params = params,
+        )
+        core2.connectLink()
+        awaitCond { core2.link.value == LinkState.Ready }
+        awaitCond(timeoutMs = 5_000) {
+            link2.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB-2") }
+        }
+        core2.disconnectLink()
+        awaitCond { core2.link.value == LinkState.Closed }
+        scope2.cancel()
+    }
 }

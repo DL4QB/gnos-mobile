@@ -56,6 +56,8 @@ private const val MHEARD_SAVE_DELAY_MS = 3_000L
 private const val MHEARD_CANDIDATE_MAX_AGE_MS = 30 * 60_000L
 private const val MAIL_CONNECT_RETRIES = 2
 private const val MAX_MAIL_CANDIDATES = 3
+private const val MAIL_RETRY_INTERVAL_MS = 60_000L
+private const val MAIL_MAX_AUTO_RETRIES = 5
 private val GNOS1_PREFIX = "GNOS/1 ".toByteArray(Charsets.US_ASCII)
 private const val FILE_TICK_MS = 1_000L
 private const val FILE_STALE_TIMEOUT_MS = 600_000L
@@ -99,6 +101,8 @@ class RealCore(
     private val beaconInitialDelayMs: Long = BEACON_INITIAL_DELAY_MS,
     private val beaconIntervalMs: Long = BEACON_INTERVAL_MS,
     private val mheardSaveDelayMs: Long = MHEARD_SAVE_DELAY_MS,
+    private val mailRetryIntervalMs: Long = MAIL_RETRY_INTERVAL_MS,
+    private val mailMaxAutoRetries: Int = MAIL_MAX_AUTO_RETRIES,
     private val ax25Params: Ax25Params? = null,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) : GnosCore {
@@ -174,6 +178,8 @@ class RealCore(
     private val openedPeers = LinkedHashMap<String, Long>()
     private val peerPaths = LinkedHashMap<String, List<Address>>()
     private val outbox = ArrayDeque<String>()
+    private val mailAttempts = mutableMapOf<String, Int>()
+    private var mailRetryJob: Job? = null
     private var sendingId: String? = null
     private var mailAttemptForwarder: String? = null
     private val mailCandidates = ArrayDeque<String>()
@@ -451,6 +457,7 @@ class RealCore(
                 setMailStatus("Ungültiger Empfänger: $recipient")
                 return@launch
             }
+            mailAttempts[item.id] = 0
             outbox.addLast(item.id)
             pumpOutbox()
         }
@@ -469,6 +476,8 @@ class RealCore(
                 setMailStatus("Ungültiger Empfänger: ${item.to}")
                 return@launch
             }
+            // Manueller Anstoss startet einen neuen Versuchszyklus (bis zu 5 Versuche)
+            mailAttempts[id] = 0
             setMailState(id, MailState.SENDING, forwardedVia = "")
             outbox.addLast(id)
             pumpOutbox()
@@ -506,6 +515,7 @@ class RealCore(
     override fun deleteMail(id: String) {
         scope.launch {
             outbox.remove(id)
+            mailAttempts.remove(id)
             saveMails(_mails.value.filterNot { it.id == id })
         }
     }
@@ -575,6 +585,7 @@ class RealCore(
     private suspend fun closeLink() {
         linkMutex.withLock {
             stopBeaconLoop()
+            stopMailRetryLoop()
             mheardSaveJob?.cancel()
             mheardSaveJob = null
             flushMHeard()
@@ -606,8 +617,12 @@ class RealCore(
                 if (_settings.value.beaconEnabled && beaconJob == null) {
                     startBeaconLoop()
                 }
+                if (mailRetryJob == null) {
+                    startMailRetryLoop()
+                }
             } else {
                 stopBeaconLoop()
+                stopMailRetryLoop()
             }
             val text = when (state) {
                 LinkState.Ready -> "Empfang läuft"
@@ -903,6 +918,7 @@ class RealCore(
             }
             sendingId = id
             mailAttemptForwarder = forwarder
+            mailAttempts[id] = (mailAttempts[id] ?: 0) + 1
             mailCandidates.clear()
             mailCandidatesComputed = false
             if (!startMailAttempt(item, forwarder, isForwarder = true, via = forwarderVia())) {
@@ -1000,6 +1016,7 @@ class RealCore(
             mailCandidates.clear()
             mailCandidatesComputed = false
             mailCurrentPeer = null
+            mailAttempts.remove(id)
             val forwardedVia = if (wasForwarder) "" else peer
             setMailState(id, MailState.SENT, forwardedVia = forwardedVia)
             setMailStatus(
@@ -1055,8 +1072,47 @@ class RealCore(
         mailCandidates.clear()
         mailCandidatesComputed = false
         mailCurrentPeer = null
+        val attempts = mailAttempts[id] ?: 0
         setMailState(id, MailState.FAILED, forwardedVia = "")
-        setMailStatus("Senden fehlgeschlagen: $detail")
+        val status = when {
+            attempts >= mailMaxAutoRetries ->
+                "Senden nach $mailMaxAutoRetries Versuchen fehlgeschlagen: $detail"
+            attempts > 0 ->
+                "Senden fehlgeschlagen (Versuch $attempts/$mailMaxAutoRetries): $detail"
+            else ->
+                "Senden fehlgeschlagen: $detail"
+        }
+        setMailStatus(status)
+        pumpOutbox()
+    }
+
+    private fun startMailRetryLoop() {
+        mailRetryJob?.cancel()
+        mailRetryJob = scope.launch {
+            while (isActive) {
+                delay(mailRetryIntervalMs)
+                retryFailedMails()
+            }
+        }
+    }
+
+    private fun stopMailRetryLoop() {
+        mailRetryJob?.cancel()
+        mailRetryJob = null
+    }
+
+    private fun retryFailedMails() {
+        if (sendingId != null || outbox.isNotEmpty()) return
+        if (ownAddress() == null || normalize(_settings.value.forwarder) == null) return
+        val current = transport ?: return
+        if (!current.isReady || !current.mayTransmit) return
+        val next = _mails.value.asReversed().firstOrNull { item ->
+            item.state == MailState.FAILED &&
+                validCall(item.to) &&
+                (mailAttempts[item.id] ?: 0) < mailMaxAutoRetries
+        } ?: return
+        setMailState(next.id, MailState.SENDING, forwardedVia = "")
+        outbox.addLast(next.id)
         pumpOutbox()
     }
 

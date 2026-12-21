@@ -17,9 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -40,28 +37,13 @@ fun MonitorBar(
     }
 
     val listState = rememberLazyListState()
-    val isAtBottom by remember {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val total = info.totalItemsCount
-            if (total == 0) {
-                true
-            } else {
-                val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-                lastVisible >= total - 2
-            }
-        }
-    }
+    val lastEntry = entries.lastOrNull()
 
-    LaunchedEffect(expanded) {
+    // Auch nach Erreichen von 500 Eintraegen (entries.size bleibt konstant)
+    // auf den jeweils neuesten Eintrag scrollen.
+    LaunchedEffect(expanded, entries.size, lastEntry) {
         if (expanded && entries.isNotEmpty()) {
-            listState.scrollToItem(entries.lastIndex)
-        }
-    }
-
-    LaunchedEffect(entries.size) {
-        if (expanded && entries.isNotEmpty() && isAtBottom) {
-            listState.animateScrollToItem(entries.lastIndex)
+            listState.scrollToItem(entries.lastIndex, Int.MAX_VALUE)
         }
     }
 
@@ -91,18 +73,48 @@ fun MonitorBar(
             }
 
             if (!expanded) {
-                val last = entries.lastOrNull()
-                Text(
-                    text = if (last != null) formatMonitorLine(last) else "Kein Funkverkehr",
-                    color = if (last != null) monitorColorFor(last) else GnosTheme.colors.monSys,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                val recent = entries.takeLast(COLLAPSED_LINES)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onToggleExpand)
                         .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (recent.isEmpty()) {
+                        Text(
+                            text = "Kein Funkverkehr",
+                            color = GnosTheme.colors.monSys,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        repeat(COLLAPSED_LINES - 1) {
+                            Text(
+                                text = "",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        recent.forEach { entry ->
+                            Text(
+                                text = formatMonitorLine(entry),
+                                color = monitorColorFor(entry),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        repeat(COLLAPSED_LINES - recent.size) {
+                            Text(
+                                text = "",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             } else {
                 if (entries.isEmpty()) {
                     Text(
@@ -128,6 +140,8 @@ fun MonitorBar(
         }
     }
 }
+
+private const val COLLAPSED_LINES = 3
 
 @Composable
 private fun MonitorLineRow(entry: MonitorEntry) {

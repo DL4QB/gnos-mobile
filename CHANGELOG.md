@@ -1,5 +1,14 @@
 # Aenderungen
 
+## 1.1.10
+
+- Monitor zeigt eingeklappt die letzten **3 Zeilen** (feste Höhe) und scrollt ausgeklappt bei jedem
+  neuen Eintrag – auch über 500 Einträge hinaus – zuverlässig ans Ende
+- Automatische Mail-Warteschlange: bei bereiter Schnittstelle prüft ein Timer alle **60 Sekunden**
+  auf fehlgeschlagene ausgehende Mails und versucht bis zu **5 Mal** erneut (keine Versuche
+  verbraucht ohne Verbindung/bei Sendesperre; neuer Zyklus bei manuellem **Erneut senden** oder
+  App-Start)
+
 ## 1.1.9
 
 - AX.25-Timer an PC/CSL angeglichen: UKW nutzt `T1=8 s`, `T2=1,5 s` (mit DCD-Wartezeit), `T3=180 s`
