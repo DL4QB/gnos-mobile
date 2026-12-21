@@ -1,5 +1,9 @@
 # Aenderungen
 
+## 1.1.16
+
+- Testversion zur Pruefung des neuen In-App-Updates (Funktionsumfang wie 1.1.15).
+
 ## 1.1.15
 
 - In-App-Update wieder direkt in der App: laedt die neue APK mit Fortschritt, prueft

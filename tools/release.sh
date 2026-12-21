@@ -130,6 +130,12 @@ TMP=$(mktemp)
 curl -fsSL --max-time 60 -o "$TMP" "https://github.com/$REPO/releases/latest/download/gnos-mobile.apk"
 cmp "$TMP" "$AUS/gnos-mobile.apk" || fehler "Download weicht von der gebauten APK ab"
 rm -f "$TMP"
-curl -fsSL --max-time 30 "https://github.com/$REPO/releases/latest/download/update.properties" \
-    | cmp - "$AUS/update.properties" || fehler "update.properties auf GitHub weicht ab"
+# GitHub liefert releases/latest/download/ kurz ueber den CDN-Cache noch aus der Vorversion
+OK=0
+for i in 1 2 3 4 5 6 7 8; do
+    if curl -fsSL --max-time 30 "https://github.com/$REPO/releases/latest/download/update.properties" \
+        | cmp -s - "$AUS/update.properties"; then OK=1; break; fi
+    sleep 8
+done
+[ "$OK" = 1 ] || fehler "update.properties auf GitHub weicht ab"
 echo "Fertig: https://github.com/$REPO/releases/tag/$TAG"
