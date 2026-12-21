@@ -41,8 +41,21 @@ bestaetigen() {
     [ "$a" = "ja" ] || fehler "nicht bestaetigt"
 }
 oeffentlicher_commit() {   # $1 Meldung, weitere Argumente: Eltern
+    # KI-/Agenten-Artefakte gehoeren nie in das oeffentliche Repository
+    local tmpidx tree
+    tmpidx=$(mktemp -u /tmp/gnos-mobile-index.XXXXXX)
+    GIT_INDEX_FILE=$tmpidx git read-tree HEAD
+    GIT_INDEX_FILE=$tmpidx git rm -r --cached --quiet --ignore-unmatch -- \
+        CLAUDE.md AGENTS.md GEMINI.md .claude .opencode .codex .cursorrules \
+        .aider.conf.yml .github/copilot-instructions.md >/dev/null 2>&1 || true
+    # weitere KI-Dateien in Unterverzeichnissen entfernen
+    while IFS= read -r path; do
+        [ -n "$path" ] && GIT_INDEX_FILE=$tmpidx git rm --cached --quiet --ignore-unmatch -- "$path" >/dev/null 2>&1 || true
+    done < <(GIT_INDEX_FILE=$tmpidx git ls-files | grep -Ei '(^|/)(CLAUDE|AGENTS|GEMINI)(\.[A-Za-z0-9]+)?$|(^|/)\.(claude|opencode|codex|aider)(/|$)|copilot-instructions\.md$' || true)
+    tree=$(GIT_INDEX_FILE=$tmpidx git write-tree)
+    rm -f "$tmpidx"
     GIT_AUTHOR_NAME=$AUTOR GIT_AUTHOR_EMAIL=$MAIL GIT_COMMITTER_NAME=$AUTOR GIT_COMMITTER_EMAIL=$MAIL \
-        git commit-tree 'HEAD^{tree}' "${@:2}" -m "$1"
+        git commit-tree "$tree" "${@:2}" -m "$1"
 }
 
 if [ "$NUR_ANLEITUNG" = 1 ]; then
