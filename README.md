@@ -395,10 +395,9 @@ Die App sucht selbst nach neuen Versionen; oben erscheint dann ein Hinweis.
 > Installation sauber über den Browser und die Android-Paketinstallation; so bleibt gnos mobile für
 > Play Protect unauffällig.
 
-> **Ältere Versionen bis 1.1.14** öffnen beim Aktualisieren noch den Browser – dann einfach wie
-> oben im Rückfall beschrieben vorgehen. **Version 1.0.0:** Die neue APK einmal wie bei der ersten
-> Installation herunterladen und **über die alte Version** installieren; vorher **nicht**
-> deinstallieren.
+> **Ältere Versionen** laden die neue APK ebenfalls über den Browser; gehen Sie dann wie oben
+> beschrieben vor. **Version 1.0.0:** Die neue APK einmal wie bei der ersten Installation
+> herunterladen und **über die alte Version** installieren; vorher **nicht** deinstallieren.
 
 **Nicht automatisch nachfragen?** Zahnrad → unten **Programm** → „Beim Öffnen nach neuen Versionen
 suchen“ ausschalten. Mit **„Nach neuer Version suchen“** prüfen Sie dann selbst.

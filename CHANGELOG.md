@@ -1,5 +1,16 @@
 # Aenderungen
 
+## 1.3.8
+
+- Update wieder ueber Browser-Download und Android-Paketinstallation: die Selbst-Installer-Rechte
+  (`REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`) wurden entfernt, damit Google
+  Play Protect die App nicht mehr als schaedliche App einstuft; alte APK-Dateien werden weiterhin
+  vorher aufgeraeumt
+- 1:1-Chat: kein fest vorbelegter Digipeater-Weg mehr; `DL4QB-2` steht nur noch als grauer Hinweis
+  im leeren Feld und wird nur genutzt, wenn der Nutzer ihn eintraegt
+- Update-Anzeige: nach dem Start des Browser-Downloads fuehrt der Hinweis durch die Installation
+  (Datei oeffnen, Paketinstallation, Aktualisieren)
+
 ## 1.3.7
 
 - Testversion zur erneuten Pruefung des Browser-Updatewegs ohne schaedliche-App-Meldung
