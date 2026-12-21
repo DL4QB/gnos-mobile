@@ -1,5 +1,12 @@
 # Aenderungen
 
+## 1.1.25
+
+- Abschlussversion der Update-Umstellung: In-App-Download und Installation ueber
+  PackageInstaller, geduldiges Warten auf die Android-Pruefung (bis zu einer Minute),
+  Aufraeumen alter gnos-APK-Dateien vor jedem Update und automatische Fortsetzung nach den
+  einmaligen Freigaben; Anleitung entsprechend aktualisiert
+
 ## 1.1.24
 
 - Testversion zur zweiten Pruefung des Update-Ablaufs mit Downloads-Cleanup und zwei
