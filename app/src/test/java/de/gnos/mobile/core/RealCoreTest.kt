@@ -548,7 +548,8 @@ class RealCoreTest {
         core.disconnectLink()
         awaitCond { core.link.value == LinkState.Closed }
         assertEquals(4, Store(dir).loadMHeard().size)
-        assertEquals(0, link.txFrames.size)
+        // HAMNET sendet beim Verbinden ein Mesh-HELLO; keine Funk-/Nutzdaten
+        assertEquals(0, link.txFrames.count { it.dst != Address("MESH") })
 
         // Leeren loescht Liste und Datei
         core.clearMHeard()
@@ -1439,6 +1440,152 @@ class RealCoreTest {
         awaitCond { !core.convers.value.active }
 
         pump.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun incomingOnBaseAliasAcceptsOwnSsid() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("basealias")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-5",
+                forwarder = "",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        // Eingehender Anruf an den Basisruf (SSID 0), obwohl die App auf -5 laeuft
+        link.injectRx(sabm(parseCall("DL4QB-7"), Address("DL1ABC", 0)))
+        awaitCond(diag = { "mon=${core.monitor.value}" }) {
+            link.txFrames.any { it.type == "UA" && it.dst == parseCall("DL4QB-7") }
+        }
+        val ua = link.txFrames.first { it.type == "UA" && it.dst == parseCall("DL4QB-7") }
+        assertEquals(Address("DL1ABC", 0), ua.src)
+        awaitCond { core.conversations.value.any { it.peer == "DL4QB-7" && it.state == PeerState.CONNECTED } }
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun automaticViaFromMeshHelloAndManualOverride() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("autovia")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DF4QB-6",
+                forwarder = "",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        link.injectRx(
+            ui(
+                parseCall("DF4QB-4"),
+                Address("MESH"),
+                "GNOS/1 MESH H1 7 m +DL4QB-5/9,+DL1ABC/9".toByteArray(),
+            ),
+        )
+        // Ohne manuellen Weg: Basisruf-Ziel wird ueber den Gateway gerufen
+        core.openChat("DL4QB", "")
+        awaitCond(diag = { "tx=${link.txFrames.map { "${it.src}>${it.dst}/${it.digis}" }}" }) {
+            link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB") }
+        }
+        val autoSabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL4QB") }
+        assertEquals(listOf(parseCall("DF4QB-4")), autoSabm.digis)
+        assertTrue(core.messages.value.any {
+            it.peer == "DL4QB" && it.text == "*** Verbindung über DF4QB-4 (Mesh-Route)"
+        })
+        // Manueller Weg hat Vorrang
+        core.openChat("DL4QB-5", "DB0CCC")
+        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB-5") } }
+        val manualSabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL4QB-5") }
+        assertEquals(listOf(parseCall("DB0CCC")), manualSabm.digis)
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun automaticViaRetriesNextRouteAfterTimeout() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        var now = 1_000L
+        val params = Ax25Params(t1Ms = 120L, retry = 1, baud = 0, txOverheadMs = 0L)
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("autovia_retry")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            ax25Params = params,
+            clockMs = { now },
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DF4QB-6",
+                forwarder = "",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        link.injectRx(
+            ui(
+                parseCall("DF4QB-4"),
+                Address("MESH"),
+                "GNOS/1 MESH H1 1 m +DL4QB-5/9".toByteArray(),
+            ),
+        )
+        now = 2_000L
+        link.injectRx(
+            ui(
+                parseCall("DL8SRV-3"),
+                Address("MESH"),
+                "GNOS/1 MESH H1 2 m +DL4QB-5/3".toByteArray(),
+            ),
+        )
+        core.openChat("DL4QB", "")
+        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB") } }
+        val first = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL4QB") }
+        assertEquals(listOf(parseCall("DF4QB-4")), first.digis)
+        awaitCond(timeoutMs = 5_000, diag = { "tx=${link.txFrames.map { "${it.dst}/${it.digis}" }}" }) {
+            link.txFrames.any {
+                it.type == "SABM" && it.dst == parseCall("DL4QB") &&
+                    it.digis == listOf(parseCall("DL8SRV-3"))
+            }
+        }
+        assertTrue(core.messages.value.any {
+            it.text == "*** Keine Antwort über DF4QB-4; versuche DL8SRV-3 (Mesh-Route)"
+        })
         core.disconnectLink()
         awaitCond { core.link.value == LinkState.Closed }
         scope.cancel()

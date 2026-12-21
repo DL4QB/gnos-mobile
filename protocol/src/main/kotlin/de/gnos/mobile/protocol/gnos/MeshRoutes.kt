@@ -1,0 +1,229 @@
+package de.gnos.mobile.protocol.gnos
+
+import de.gnos.mobile.protocol.Address
+import de.gnos.mobile.protocol.parseCall
+
+/** Eine passiv aus HELLO gelernte Mesh-Route. */
+data class MeshRoute(
+    val dest: String,
+    val via: List<Address>,
+    val hops: Int,
+    val quality: Int,
+    val seenMs: Long,
+)
+
+/**
+ * Passive RIP-Client-Auswertung der GNOS-Mesh-HELLOs (`GNOS/1 MESH H1`).
+ *
+ * Die App ist nur Client: sie sendet keine Routensuche und leitet keine
+ * Mesh-Rahmen weiter. Aus den HELLOs eines direkt gehoerten Gateways lernt
+ * sie 2-Hop-Routen (Gateway + Ziel) und daraus den Digipeater-Weg
+ * (`via = [Gateway]`) fuer den 1:1-Chat. Direkte Nachbarn brauchen keinen
+ * Digipeater; ein direkter Eintrag unterdrueckt den automatischen Weg.
+ */
+class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() }) {
+
+    private class Entry(
+        val dest: String,
+        val via: List<Address>,
+        val hops: Int,
+        var quality: Int,
+        var seenMs: Long,
+        var ttlMs: Long,
+    )
+
+    private val routes = HashMap<String, MutableList<Entry>>()
+
+    companion object {
+        const val PREFIX = "GNOS/1 MESH "
+        const val DEFAULT_TTL_MS = 700_000L
+        const val MAX_ALTERNATIVES = 5
+        private val CALL_RE = Regex("^[A-Z0-9]{1,6}(-([0-9]|1[0-5]))?$")
+        private val SEQ_RE = Regex("^[0-9]{1,5}$")
+        private val FLAGS_RE = Regex("^[a-z]+$")
+        private val INTERVAL_CLASSES = IntArray(26) {
+            Math.round(100.0 * Math.pow(1.2, it.toDouble())).toInt()
+        }
+
+        private fun normalize(call: String?): String? {
+            val text = call?.trim()?.uppercase() ?: return null
+            if (text.isEmpty()) return null
+            var clean = text
+            if (clean.endsWith("-0")) clean = clean.dropLast(2)
+            if (!CALL_RE.matches(clean)) return null
+            return clean
+        }
+
+        private fun parseIntervalSeconds(flags: String): Double? {
+            if (flags == "-") return null
+            var i = 0
+            while (i < flags.length) {
+                if (flags[i] == 'v' && i + 1 < flags.length && flags[i + 1] in 'a'..'z') {
+                    val idx = flags[i + 1] - 'a'
+                    if (idx in INTERVAL_CLASSES.indices) {
+                        return INTERVAL_CLASSES[idx].toDouble()
+                    }
+                    i += 2
+                    continue
+                }
+                i += 1
+            }
+            return null
+        }
+    }
+
+    fun clear() {
+        routes.clear()
+    }
+
+    fun prune(now: Long = clockMs()) {
+        val it = routes.entries.iterator()
+        while (it.hasNext()) {
+            val list = it.next().value
+            list.removeAll { now - it.seenMs > it.ttlMs }
+            if (list.isEmpty()) it.remove()
+        }
+    }
+
+    /**
+     * Wertet einen empfangenen Mesh-Frame aus. Liefert true, wenn der Text ein
+     * Mesh-Frame war (auch ein nicht auswertbarer oder nicht direkt
+     * empfangener); solche Rahmen werden nicht als Chat/Rundruf behandelt.
+     */
+    fun onHello(
+        text: String,
+        source: String,
+        direct: Boolean,
+        ownCall: String? = null,
+        now: Long = clockMs(),
+    ): Boolean {
+        if (!text.startsWith(PREFIX)) return false
+        if (!direct) return true
+        val cleanText = text.trim()
+        if (cleanText.length > 300) return true
+        val parts = cleanText.removePrefix(PREFIX).split(Regex("\\s+"))
+        if (parts.size != 4 || parts[0] != "H1") return true
+        if (!SEQ_RE.matches(parts[1])) return true
+        val seq = parts[1].toIntOrNull() ?: return true
+        if (seq !in 0..65535) return true
+        val flags = parts[2]
+        if (flags != "-" && !FLAGS_RE.matches(flags)) return true
+        val src = normalize(source) ?: return true
+        val own = normalize(ownCall)
+        val ownBase = own?.substringBefore('-')
+        val interval = parseIntervalSeconds(flags)
+        val ttlMs = maxOf(DEFAULT_TTL_MS, ((interval ?: 0.0) * 3.5 * 1000.0).toLong())
+        prune(now)
+        put(Entry(src, emptyList(), 1, 9, now, ttlMs))
+
+        val itemsText = parts[3]
+        if (itemsText == "-") return true
+        var count = 0
+        for (token in itemsText.split(',')) {
+            if (count >= 32) break
+            val parsed = parseItem(token) ?: continue
+            count += 1
+            if (!parsed.bidir) continue
+            val dest = parsed.call
+            if (dest == src || dest == own) continue
+            if (ownBase != null && dest.substringBefore('-') == ownBase) continue
+            val viaCall = try {
+                parseCall(src)
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            put(Entry(dest, listOf(viaCall), 2, parsed.quality, now, ttlMs))
+        }
+        return true
+    }
+
+    private data class ParsedItem(val call: String, val bidir: Boolean, val quality: Int)
+
+    private fun parseItem(tokenIn: String): ParsedItem? {
+        var token = tokenIn.trim()
+        if (token.isEmpty()) return null
+        var bidir = false
+        if (token.startsWith("+")) {
+            bidir = true
+            token = token.substring(1)
+        }
+        var quality = 0
+        if ('/' in token) {
+            val idx = token.lastIndexOf('/')
+            val tail = token.substring(idx + 1)
+            if (tail.length != 1 || tail[0] !in '0'..'9') return null
+            quality = tail[0] - '0'
+            token = token.substring(0, idx)
+        }
+        val call = normalize(token) ?: return null
+        return ParsedItem(call, bidir, quality)
+    }
+
+    private fun put(entry: Entry, now: Long = entry.seenMs) {
+        val list = routes.getOrPut(entry.dest) { mutableListOf() }
+        val existing = list.firstOrNull { it.via == entry.via && it.hops == entry.hops }
+        if (existing != null) {
+            existing.quality = entry.quality
+            existing.seenMs = now
+            existing.ttlMs = entry.ttlMs
+            return
+        }
+        list.add(Entry(entry.dest, entry.via, entry.hops, entry.quality, now, entry.ttlMs))
+        while (list.size > MAX_ALTERNATIVES) {
+            val worst = list.minWithOrNull(
+                compareBy<Entry> { it.seenMs }.thenByDescending { it.hops },
+            ) ?: break
+            list.remove(worst)
+        }
+    }
+
+    /** Alle gueltigen Routen zum Ziel; Basisruf-Fallback bei Eingabe ohne SSID. */
+    private fun matching(peer: String, now: Long): List<Entry> {
+        prune(now)
+        val norm = normalize(peer) ?: return emptyList()
+        val base = norm.substringBefore('-')
+        val allowBase = '-' !in peer.trim() || norm == base
+        val out = mutableListOf<Entry>()
+        for ((dest, list) in routes) {
+            if (dest == norm || (allowBase && dest.substringBefore('-') == base)) {
+                out.addAll(list)
+            }
+        }
+        return out
+    }
+
+    /** Kandidaten-Digipeaterwege (ohne direkte Route); bester zuerst. */
+    fun viaCandidates(peer: String, now: Long = clockMs()): List<List<Address>> {
+        val all = matching(peer, now)
+        if (all.isEmpty()) return emptyList()
+        if (all.any { it.hops <= 1 || it.via.isEmpty() }) return emptyList()
+        val sorted = all.filter { it.via.isNotEmpty() && it.via.size <= 2 }
+            .sortedWith(
+                compareBy<Entry> { it.hops }
+                    .thenByDescending { it.quality }
+                    .thenByDescending { it.seenMs },
+            )
+        val out = ArrayList<List<Address>>()
+        val seen = HashSet<String>()
+        for (entry in sorted) {
+            val key = entry.via.joinToString(",") { it.toString() }
+            if (seen.add(key)) out.add(entry.via)
+        }
+        return out
+    }
+
+    fun viaFor(peer: String, now: Long = clockMs()): List<Address> =
+        viaCandidates(peer, now).firstOrNull() ?: emptyList()
+
+    /** Momentaufnahme fuer Anzeige/Tests. */
+    fun snapshot(now: Long = clockMs()): List<MeshRoute> {
+        prune(now)
+        val out = ArrayList<MeshRoute>()
+        for ((dest, list) in routes) {
+            for (e in list) out.add(MeshRoute(dest, e.via, e.hops, e.quality, e.seenMs))
+        }
+        return out.sortedWith(
+            compareBy<MeshRoute> { it.hops }.thenBy { it.dest },
+        )
+    }
+}

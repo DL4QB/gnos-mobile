@@ -14,6 +14,7 @@ import de.gnos.mobile.protocol.gnos.FileSender
 import de.gnos.mobile.protocol.gnos.HELLO_CAPS
 import de.gnos.mobile.protocol.gnos.Imgsync
 import de.gnos.mobile.protocol.gnos.Mail
+import de.gnos.mobile.protocol.gnos.MeshRoutes
 import de.gnos.mobile.protocol.gnos.MAIL_RESUME_CAP
 import de.gnos.mobile.protocol.gnos.MailQuery
 import de.gnos.mobile.protocol.gnos.MailReceiver
@@ -224,7 +225,15 @@ class RealCore(
         var mediaClient: MediaClient? = null
         var mediaClientStarted = false
         var mediaTimeoutJob: Job? = null
+
+        /** Automatisch aus Mesh-Routen gewaehlter Digipeater-Weg und Alternativen. */
+        var autoRouteCurrent: List<Address> = emptyList()
+        val autoRouteRemaining = mutableListOf<List<Address>>()
+        val autoRouteTried = mutableListOf<List<Address>>()
     }
+
+    private val meshRoutes = MeshRoutes(clockMs)
+    private var meshHelloSeq = 0
 
     private val linkMutex = Mutex()
     private var transport: Transport? = null
@@ -344,7 +353,9 @@ class RealCore(
                 peerPaths[name] = parsedVia
             }
             openedPeers[name] = System.currentTimeMillis()
-            val (session, problem) = ensureSession(name, mailOnly = false, viaOverride = parsedVia)
+            val (session, problem) = ensureSession(
+                name, mailOnly = false, viaOverride = parsedVia, autoRoute = true,
+            )
             if (session == null) addMessage(name, false, "*** Keine Verbindung: $problem")
             rebuildConversations()
         }
@@ -364,7 +375,7 @@ class RealCore(
             val line = text.replace("\r", " ").replace("\n", " ").trim()
             if (line.isEmpty()) return@launch
             if (name !in openedPeers) openedPeers[name] = System.currentTimeMillis()
-            val (session, problem) = ensureSession(name, mailOnly = false)
+            val (session, problem) = ensureSession(name, mailOnly = false, autoRoute = true)
             when {
                 session == null -> addMessage(name, true, "*** Nicht gesendet ($problem): $line")
                 !session.connected -> {
@@ -400,7 +411,7 @@ class RealCore(
                 return@launch
             }
             val sender = FileSender(data, safeName, maxSize = MAX_CHAT_FILE_BYTES)
-            val (session, problem) = ensureSession(name, mailOnly = false)
+            val (session, problem) = ensureSession(name, mailOnly = false, autoRoute = true)
             if (session == null) {
                 addFileMessage(
                     name,
@@ -1188,10 +1199,13 @@ class RealCore(
             appliedRxLevelPercent = current.rxLevelPercent.coerceIn(1, 200)
             resetRxLevelHistory()
             radio.updateAudioLevels(appliedRxLevelPercent, current.txLevelPercent)
+            // Basisruf (SSID 0) zusaetzlich als 1:1-Chat-Adresse annehmen,
+            // auch wenn die Station eine eigene SSID nutzt (wie PC-gnos).
+            val localAddresses = linkedSetOf(own, Address(own.call, SMTP_SSID), Address(own.call, 0))
             val created = Transport(
                 scope = scope,
                 link = radio,
-                localAddresses = listOf(own, Address(own.call, SMTP_SSID)),
+                localAddresses = localAddresses.toList(),
                 maySend = { isHamnet || _settings.value.txAllowed },
                 events = events,
                 ax25Params = effectiveAx25,
@@ -1246,6 +1260,7 @@ class RealCore(
                     startMailRetryLoop()
                 }
                 startAutoBroadcastSync()
+                sendMeshHello()
             } else {
                 stopBeaconLoop()
                 stopMailRetryLoop()
@@ -1268,6 +1283,10 @@ class RealCore(
 
         override fun disconnected(conn: Ax25Connection, reason: String) {
             val session = sessions.remove(conn.id) ?: return
+            if (retryAutoRoute(session, reason)) {
+                rebuildConversations()
+                return
+            }
             dropped(session, reason)
             rebuildConversations()
         }
@@ -1281,6 +1300,7 @@ class RealCore(
         mailOnly: Boolean,
         viaOverride: List<Address>? = null,
         connectRetry: Int? = null,
+        autoRoute: Boolean = false,
     ): Pair<Session?, String> {
         val existing = sessions.values.firstOrNull { it.peer == peer && it.receiver == null }
         if (existing != null) {
@@ -1290,10 +1310,18 @@ class RealCore(
         }
         val own = ownAddress() ?: return null to "kein Rufzeichen"
         val current = transport ?: return null to "Schnittstelle nicht verbunden"
-        val via = viaOverride ?: peerPaths[peer] ?: if (peer == normalize(_settings.value.forwarder)) {
-            forwarderVia()
+        val forwarder = normalize(_settings.value.forwarder)
+        val manual = viaOverride ?: peerPaths[peer]
+        val autoCandidates = if (autoRoute && manual == null && peer != forwarder) {
+            meshRoutes.viaCandidates(peer)
         } else {
             emptyList()
+        }
+        val autoVia = autoCandidates.firstOrNull() ?: emptyList()
+        val via = when {
+            manual != null -> manual
+            peer == forwarder -> forwarderVia()
+            else -> autoVia
         }
         val conn = try {
             current.connect(parseCall(peer), own, via, connectRetry = connectRetry)
@@ -1302,8 +1330,46 @@ class RealCore(
         } ?: return null to sendProblem()
         val session = Session(conn, peer)
         session.mailOnly = mailOnly
+        if (autoVia.isNotEmpty()) {
+            session.autoRouteCurrent = autoVia
+            session.autoRouteTried.add(autoVia)
+            session.autoRouteRemaining.addAll(autoCandidates.drop(1))
+            addMessage(peer, false, "*** Verbindung über ${autoVia.joinToString(",")} (Mesh-Route)")
+        }
         sessions[conn.id] = session
         return session to ""
+    }
+
+    /** Automatischer Routen-Weg ohne Antwort: naechste Route versuchen. */
+    private fun retryAutoRoute(session: Session, reason: String): Boolean {
+        if (session.connected || session.closing) return false
+        if (session.autoRouteCurrent.isEmpty() || session.autoRouteRemaining.isEmpty()) return false
+        if (!(reason.startsWith("no answer") || reason == "peer refuses")) return false
+        val own = ownAddress() ?: return false
+        val current = transport ?: return false
+        if (!current.isReady || !current.mayTransmit) return false
+        val next = session.autoRouteRemaining.firstOrNull() ?: return false
+        val conn = try {
+            current.connect(parseCall(session.peer), own, next)
+        } catch (_: IllegalArgumentException) {
+            return false
+        } ?: return false
+        session.autoRouteRemaining.removeAt(0)
+        addMessage(
+            session.peer,
+            false,
+            "*** Keine Antwort über ${session.autoRouteCurrent.joinToString(",")}; " +
+                "versuche ${next.joinToString(",")} (Mesh-Route)",
+        )
+        val replacement = Session(conn, session.peer)
+        replacement.mailOnly = session.mailOnly
+        replacement.queuedTexts.addAll(session.queuedTexts)
+        replacement.autoRouteCurrent = next
+        replacement.autoRouteTried.addAll(session.autoRouteTried)
+        replacement.autoRouteTried.add(next)
+        replacement.autoRouteRemaining.addAll(session.autoRouteRemaining)
+        sessions[conn.id] = replacement
+        return true
     }
 
     private fun sendProblem(): String {
@@ -1593,7 +1659,9 @@ class RealCore(
             setMailStatus("Empfang von ${session.peer} abgebrochen")
         }
         if (!session.connected && session.receiver == null && !session.mailOnly && !session.closing) {
-            addMessage(session.peer, false, "*** Keine Verbindung: $reason")
+            val tried = session.autoRouteTried.joinToString(" / ") { it.joinToString(",") }
+            val suffix = if (tried.isNotEmpty()) " (Mesh-Routen: $tried)" else ""
+            addMessage(session.peer, false, "*** Keine Verbindung: $reason$suffix")
         }
     }
 
@@ -1986,6 +2054,10 @@ class RealCore(
     private fun onUiFrame(frame: Frame) {
         val text = frame.info.toString(Charsets.UTF_8).trim()
         val own = ownAddress()
+        if (text.startsWith(MeshRoutes.PREFIX)) {
+            meshRoutes.onHello(text, frame.src.toString(), frame.digis.isEmpty(), own?.toString())
+            return
+        }
         if (text.startsWith("GNOS/1 BROADCAST")) {
             val info = Broadcast.parse(text, frame.src.toString()) ?: return
             if (own != null && info.call == own.toString()) return
@@ -2585,6 +2657,16 @@ class RealCore(
         if (!current.isReady) return
         val info = "GNOS/1 BEACON $own QRV mobil".toByteArray(Charsets.UTF_8)
         current.sendUi(own, Address("BEACON"), info, digis = forwarderVia())
+    }
+
+    /** Minimales HELLO als Mesh-Client: loest beim Gateway ein Schnell-HELLO aus. */
+    private fun sendMeshHello() {
+        val own = ownAddress() ?: return
+        val current = transport ?: return
+        if (!current.isReady) return
+        meshHelloSeq = (meshHelloSeq + 1) and 0xFFFF
+        val info = "GNOS/1 MESH H1 $meshHelloSeq m -".toByteArray(Charsets.US_ASCII)
+        current.sendUi(own, Address("MESH"), info)
     }
 
     // ------------------------------------------------------------ Hilfen

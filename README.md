@@ -20,7 +20,7 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 | | |
 |---|---|
 | **Postfach** | Mails schreiben, senden, abholen – mit Anhängen bis 50 kB. Gesendete Mails im eigenen Ordner. |
-| **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Einen Digipeater-Weg (z. B. `DL4QB-2`) kann man bei Bedarf eintragen. |
+| **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Einen Digipeater-Weg (z. B. `DL4QB-2`) kann man bei Bedarf eintragen; ist eine Mesh-Route bekannt, wählt die App ihn automatisch. |
 | **Rundruf** | Eine Nachricht an alle, die zuhören. Verpasste Rundrufe holt die App auf Wunsch von der Server-Mailbox nach. |
 | **Convers** | Der Konferenz-Kanal: ein Tipp, und die App verbindet sich über `DL4QB-2` direkt in Kanal 262. |
 | **Media** | Bilder anschauen und senden: auf Funk die letzten 2 Bilder, per HAMNET alle – immer nur auf Knopfdruck. |
@@ -268,9 +268,11 @@ Eine Mail schreiben:
 ### Chat (1:1)
 
 Im Bereich **Chat** oben **„Chat“** wählen, das Rufzeichen der Gegenstelle eintragen und
-**„Öffnen“** tippen. Das Feld **Digipeater-Weg** ist leer; **`DL4QB-2`** steht nur als grauer
-Hinweis darin. Nur wenn Sie einen Digipeater-Weg brauchen, tippen Sie ihn dort ein (z. B.
-`DL4QB-2` oder zwei Rufzeichen mit Komma).
+**„Öffnen“** tippen. Das Feld **Digipeater-Weg** bleibt leer; **`DL4QB-2`** steht nur als grauer
+Hinweis darin. Die App wählt den Weg automatisch aus den gehörten Mesh-Routen, auch zwischen
+UKW und HAMNET. Nur wenn Sie einen bestimmten Digipeater-Weg erzwingen wollen, tippen Sie ihn
+dort ein (z. B. `DL4QB-2` oder zwei Rufzeichen mit Komma). Das Rufzeichen ohne SSID steht für
+den Basisruf (SSID 0); die eigene SSID bleibt erhalten.
 
 Darunter zeigen die **Verbindungen** alle bisherigen Gegenstellen. **Laufende Verbindungen sind
 farblich hervorgehoben** und mit ● markiert, getrennte bleiben sichtbar.

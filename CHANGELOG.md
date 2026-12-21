@@ -1,5 +1,14 @@
 # Aenderungen
 
+## 1.3.11
+
+- 1:1-Chat: Der Basisruf (SSID 0) wird zusaetzlich zur eigenen SSID als Chat-Adresse
+  angenommen; `c DL4ABC` ohne SSID erreicht die Station ueber ihren Basisruf
+- Automatischer Digipeater-Weg aus passiv gehoerten Mesh-HELLO-Routen (auch zwischen
+  UKW und HAMNET); ein manuell eingetragener Weg hat weiter Vorrang
+- Hinweis im Chat, wenn eine Mesh-Route genutzt wird; ohne Antwort probiert die App
+  die naechste bekannte Route und meldet das
+
 ## 1.3.10
 
 - **App beenden** beendet jetzt auch den App-Prozess endgueltig (zusaetzlich zu sauberem Trennen
