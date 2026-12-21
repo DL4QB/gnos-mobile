@@ -1,5 +1,9 @@
 # Aenderungen
 
+## 1.1.21
+
+- Testversion zur Pruefung des Update-Ablaufs mit Downloads-Cleanup (Funktionsumfang wie 1.1.20).
+
 ## 1.1.20
 
 - Alte gnos-APK-Dateien im oeffentlichen Downloads-Ordner werden vor jedem Update
