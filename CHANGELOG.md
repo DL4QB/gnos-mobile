@@ -1,5 +1,11 @@
 # Aenderungen
 
+## 1.1.17
+
+- In-App-Update: Freigabe "Unbekannte Apps installieren" wird nach der Rueckkehr aus den
+  Android-Einstellungen zuverlaessig erkannt und das Update automatisch fortgesetzt
+- Release-Skript wartet bei der Gegenprobe auf den GitHub-CDN-Cache
+
 ## 1.1.16
 
 - Testversion zur Pruefung des neuen In-App-Updates (Funktionsumfang wie 1.1.15).

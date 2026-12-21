@@ -126,10 +126,16 @@ gh release create "$TAG" -R "$REPO" --target main --title "gnos mobile $VERSION"
     "$AUS/gnos-mobile-$VERSION.apk" "$AUS/gnos-mobile-$VERSION.apk.sha256" "$AUS/update.properties"
 
 # Gegenprobe: der feste Link liefert genau die gebaute Datei
+# (GitHub liefert releases/latest/download/ kurz ueber den CDN-Cache noch aus der Vorversion)
 TMP=$(mktemp)
-curl -fsSL --max-time 60 -o "$TMP" "https://github.com/$REPO/releases/latest/download/gnos-mobile.apk"
-cmp "$TMP" "$AUS/gnos-mobile.apk" || fehler "Download weicht von der gebauten APK ab"
+OK=0
+for i in 1 2 3 4 5 6 7 8; do
+    if curl -fsSL --max-time 60 -o "$TMP" "https://github.com/$REPO/releases/latest/download/gnos-mobile.apk" \
+        && cmp -s "$TMP" "$AUS/gnos-mobile.apk"; then OK=1; break; fi
+    sleep 8
+done
 rm -f "$TMP"
+[ "$OK" = 1 ] || fehler "Download weicht von der gebauten APK ab"
 # GitHub liefert releases/latest/download/ kurz ueber den CDN-Cache noch aus der Vorversion
 OK=0
 for i in 1 2 3 4 5 6 7 8; do

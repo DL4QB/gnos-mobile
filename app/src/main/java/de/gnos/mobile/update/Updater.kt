@@ -284,7 +284,9 @@ object Updater {
     @Synchronized
     fun startUpdate(context: Context, core: GnosCore, info: UpdateInfo) {
         val appContext = context.applicationContext
-        if (updateJob?.isActive == true || _state.value.busy) return
+        val busyWithoutPermission = _state.value.busy &&
+            _state.value.phase != UpdatePhase.NEEDS_PERMISSION
+        if (updateJob?.isActive == true || busyWithoutPermission) return
         if (!canInstallPackages(appContext)) {
             _state.update {
                 it.copy(
