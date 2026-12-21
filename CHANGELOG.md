@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.3.16
+
+- **Beenden**-Knopf in der Kopfzeile leicht rot hinterlegt und rot umrandet, damit er
+  deutlicher von Verbinden/Trennen unterscheidbar ist
+
 ## 1.3.15
 
 - Mesh-HELLO auf HAMNET nennt jetzt direkt gehoerte Gateways als bidirektionale Nachbarn

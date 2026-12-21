@@ -1,5 +1,6 @@
 package de.gnos.mobile.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.res.painterResource
 import de.gnos.mobile.R
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -121,7 +123,14 @@ fun HeaderBar(
                             Text("Verbinden")
                         }
                     }
-                    OutlinedButton(onClick = onExit) {
+                    OutlinedButton(
+                        onClick = onExit,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = GnosTheme.colors.err.copy(alpha = 0.22f),
+                            contentColor = GnosTheme.colors.err,
+                        ),
+                        border = BorderStroke(1.dp, GnosTheme.colors.err.copy(alpha = 0.55f)),
+                    ) {
                         Text("Beenden")
                     }
                     // Symbol statt Wort: daneben bleibt Platz fuer das Rufzeichen.
