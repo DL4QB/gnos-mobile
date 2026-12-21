@@ -275,6 +275,7 @@ private fun UpdateBanner(
                 val message = when {
                     phase == UpdatePhase.NEEDS_PERMISSION ->
                         "Bitte erlauben Sie gnos mobile, Updates zu installieren."
+                    phase == UpdatePhase.CLEANING -> "Alte Update-Dateien werden gelöscht …"
                     phase == UpdatePhase.DISCONNECTING -> "Trenne Verbindung …"
                     phase == UpdatePhase.DOWNLOADING -> {
                         val percent = state.downloadPercent
@@ -303,6 +304,7 @@ private fun UpdateBanner(
                                 Text("Erlauben")
                             }
                         }
+                        UpdatePhase.CLEANING,
                         UpdatePhase.DISCONNECTING,
                         UpdatePhase.DOWNLOADING,
                         UpdatePhase.INSTALLING -> {

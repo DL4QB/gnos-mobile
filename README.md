@@ -458,21 +458,40 @@ eine Internetverbindung. Wenn die App eine neuere Version findet, erscheint oben
 ### 1. „Aktualisieren“ antippen
 
 Ist eine Funk- oder Netzschnittstelle aktiv, fragt die App kurz nach und trennt sie, damit Ihr
-Funkgerät nicht auf Sendung bleibt. Danach öffnet sich direkt der offizielle Download auf GitHub
-im Browser.
+Funkgerät nicht auf Sendung bleibt. Danach lädt **gnos mobile** die neue Version selbst im
+Hintergrund herunter (mit Fortschritt im Hinweisstreifen) und prüft Größe und Prüfsumme.
+Ein Browser ist dafür nicht nötig.
 
-**gnos mobile** braucht dafür **keine** Android-Freigabe **„Unbekannte Apps installieren“** mehr.
-Auch **Entwickleroptionen** und **USB-Debugging** sind nicht nötig.
+Vor dem Download räumt die App alte gnos-APK-Dateien auf: App-eigene Reste werden sofort
+gelöscht; liegen noch ältere APK-Dateien im öffentlichen **Downloads**-Ordner, fragt Android
+einmalig nach und entfernt sie. Während des Updates bleibt nur die gerade geladene neue APK
+erhalten.
 
-### 2. Datei öffnen und „Aktualisieren“ bestätigen
+### 2. Einmalig erlauben: „Unbekannte Apps installieren“
 
-Tippen Sie nach dem Download auf die heruntergeladene Datei (`gnos-mobile.apk`), wählen Sie
-**Paketinstallation** und bestätigen Sie **Aktualisieren**. Falls Chrome fragt, erlauben Sie
-**„Unbekannte Apps installieren“** für Chrome und schalten es danach auf Wunsch wieder aus.
+Beim ersten Mal zeigt der Hinweisstreifen **„Bitte erlauben Sie gnos mobile, Updates zu
+installieren.“** Tippen Sie auf **„Erlauben“**, schalten Sie in der sich öffnenden Liste den
+Schalter bei **„gnos mobile“** ein und gehen Sie mit der **Zurück-Taste** in die App zurück.
+Das Update läuft dann von selbst weiter. Diese Freigabe gilt dauerhaft für künftige Updates
+dieser Installation; nach einer Neuinstallation ist sie wieder einmal nötig.
+
+**Entwickleroptionen** und **USB-Debugging** sind nicht nötig.
+
+### 3. Warten, bis Android installiert
+
+Im Hinweisstreifen steht **„Android installiert …“**. Das kann **bis zu einer Minute** dauern,
+weil Android die Datei prüft. Schließen Sie die App in dieser Zeit nicht. Danach startet die
+neue Version; Ihre Einstellungen und Nachrichten bleiben erhalten.
 
 **Wenn Google Play Protect nachfragt:** Tippen Sie auf **App scannen** — Play Protect meldet
-**„Diese App ist anscheinend sicher“** — und anschließend auf **Installieren**. Ihre
-Einstellungen und Nachrichten bleiben erhalten.
+**„Diese App ist anscheinend sicher“** — und anschließend auf **Installieren**.
+
+### 4. Wenn es nicht klappt: Browser als Rückfall
+
+Meldet die App einen Fehler, tippen Sie auf **„Browser“**. Dann öffnet sich wie früher der
+offizielle Download auf GitHub im Browser. Tippen Sie nach dem Download auf die Datei, wählen Sie
+**Paketinstallation** und bestätigen Sie **Aktualisieren**. Falls Chrome fragt, erlauben Sie
+**„Unbekannte Apps installieren“** für Chrome.
 
 ### Sie haben noch Version 1.0.0?
 
@@ -490,8 +509,15 @@ suchen“** können Sie dann selbst nachsehen.
 ## Hilfe, wenn etwas nicht klappt
 
 **Die Datei lässt sich nicht installieren.**
-Haben Sie in [Schritt 5](#5-lange-liste-bei-chrome-einschalten) den Schalter bei **Chrome** eingeschaltet? Ist der Download vollständig? Hat Ihr Handy
-mindestens Android 8? Laden Sie die Datei sonst noch einmal.
+Beim Update: Haben Sie im Hinweisstreifen auf **„Erlauben“** getippt und den Schalter bei
+**„gnos mobile“** eingeschaltet ([Schritt 2](#2-einmalig-erlauben-unbekannte-apps-installieren))?
+Beim Browser-Weg: Haben Sie in [Schritt 5](#5-lange-liste-bei-chrome-einschalten) den Schalter
+bei **Chrome** eingeschaltet? Ist der Download vollständig? Hat Ihr Handy mindestens Android 8?
+Laden Sie die Datei sonst noch einmal.
+
+**Das Update scheint zu hängen.**
+Im Hinweisstreifen steht „Android installiert …“. Android prüft die Datei; auf manchen Handys
+dauert das bis zu einer Minute. Bitte so lange warten, die App nicht schließen.
 
 **Es kommt eine Warnung. Ist das gefährlich?**
 Die Warnung erscheint bei Apps, die nicht aus dem Play Store stammen. Laden Sie die Datei nur von

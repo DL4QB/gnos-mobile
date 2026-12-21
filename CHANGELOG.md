@@ -1,5 +1,14 @@
 # Aenderungen
 
+## 1.1.18
+
+- Anleitung fuer das In-App-Update ohne Browser ueberarbeitet (einmalige Freigabe
+  "Unbekannte Apps installieren", Wartezeit bei der Android-Pruefung, Browser als Rueckfall)
+- Laufende Installation wird bei einem Konfigurationswechsel der App nicht mehr abgebrochen
+- Alte gnos-APK-Dateien werden vor dem Update aufgeraeumt: app-eigene Bestaende sofort,
+  alte Dateien im Downloads-Ordner ueber Androids einmalige Loeschbestaetigung; waehrend
+  des Updates bleibt nur die gerade geladene APK erhalten
+
 ## 1.1.17
 
 - In-App-Update: Freigabe "Unbekannte Apps installieren" wird nach der Rueckkehr aus den

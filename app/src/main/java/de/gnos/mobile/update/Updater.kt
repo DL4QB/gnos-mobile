@@ -1,8 +1,10 @@
 package de.gnos.mobile.update
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -11,6 +13,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.pm.PackageInfoCompat
 import de.gnos.mobile.core.GnosCore
@@ -43,6 +46,7 @@ import java.security.MessageDigest
 enum class UpdatePhase {
     IDLE,
     NEEDS_PERMISSION,
+    CLEANING,
     DISCONNECTING,
     DOWNLOADING,
     INSTALLING,
@@ -63,6 +67,7 @@ data class UpdateUiState(
 ) {
     val busy: Boolean
         get() = phase == UpdatePhase.NEEDS_PERMISSION ||
+            phase == UpdatePhase.CLEANING ||
             phase == UpdatePhase.DISCONNECTING ||
             phase == UpdatePhase.DOWNLOADING ||
             phase == UpdatePhase.INSTALLING
@@ -95,6 +100,7 @@ object Updater {
     private const val RETRY_AFTER_FAILURE_MS = 15L * 60L * 1000L
     private const val INSTALL_PREFS = "updates"
     private const val KEY_PENDING_VERSION = "pendingVersion"
+    const val REQUEST_CLEANUP_APKS = 40041
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(UpdateUiState())
@@ -106,6 +112,11 @@ object Updater {
     private var checkJob: Job? = null
     private var updateJob: Job? = null
     private var installSessionId: Int? = null
+
+    private var pendingCleanupActivity: Activity? = null
+    private var pendingCleanupContext: Context? = null
+    private var pendingCleanupCore: GnosCore? = null
+    private var pendingCleanupInfo: UpdateInfo? = null
 
     fun apkFileName(info: UpdateInfo): String = "gnos-mobile-${info.versionName}.apk"
 
@@ -176,6 +187,8 @@ object Updater {
      */
     @Synchronized
     fun recoverInstallation(context: Context) {
+        // Bei einem Konfigurationswechsel laeuft eine eigene Installation weiter; nicht abbrechen.
+        if (_state.value.busy) return
         try {
             cleanAppOwnedApks(context)
             val prefs = context.getSharedPreferences(INSTALL_PREFS, Context.MODE_PRIVATE)
@@ -250,6 +263,10 @@ object Updater {
         val appContext = context.applicationContext
         val phase = _state.value.phase
         if (!_state.value.busy) return
+        pendingCleanupActivity = null
+        pendingCleanupContext = null
+        pendingCleanupCore = null
+        pendingCleanupInfo = null
         updateJob?.cancel()
         updateJob = null
         val sessionId = installSessionId
@@ -280,6 +297,10 @@ object Updater {
      * Laedt die angebotene APK herunter, prueft Groesse, Pruefsumme, Paketname und Version
      * und installiert sie ueber eine PackageInstaller-Sitzung. Trennt vorher zwingend die
      * aktive Funk- oder Netzschnittstelle (PTT los).
+     *
+     * Vorher werden alte gnos-APK-Dateien aufgeraeumt: app-eigene Bestaende sofort, alte
+     * Dateien im oeffentlichen Downloads-Ordner ueber Androids einmalige Loeschbestaetigung.
+     * Nur die gerade geladene APK bleibt waehrend der Installation erhalten.
      */
     @Synchronized
     fun startUpdate(context: Context, core: GnosCore, info: UpdateInfo) {
@@ -287,6 +308,85 @@ object Updater {
         val busyWithoutPermission = _state.value.busy &&
             _state.value.phase != UpdatePhase.NEEDS_PERMISSION
         if (updateJob?.isActive == true || busyWithoutPermission) return
+        if (!canInstallPackages(appContext)) {
+            _state.update {
+                it.copy(
+                    available = info,
+                    bannerDismissed = false,
+                    bannerError = null,
+                    phase = UpdatePhase.NEEDS_PERMISSION,
+                    downloadPercent = null,
+                )
+            }
+            return
+        }
+        val activity = context as? Activity
+        if (activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val oldFiles = findOldDownloadApks(appContext)
+            if (oldFiles.isNotEmpty()) {
+                pendingCleanupActivity = activity
+                pendingCleanupContext = appContext
+                pendingCleanupCore = core
+                pendingCleanupInfo = info
+                _state.update {
+                    it.copy(
+                        bannerDismissed = false,
+                        bannerError = null,
+                        phase = UpdatePhase.CLEANING,
+                        downloadPercent = null,
+                    )
+                }
+                try {
+                    val request = MediaStore.createDeleteRequest(activity.contentResolver, oldFiles)
+                    activity.startIntentSenderForResult(
+                        request.intentSender,
+                        REQUEST_CLEANUP_APKS,
+                        null,
+                        0,
+                        0,
+                        0,
+                    )
+                    return
+                } catch (_: Exception) {
+                    // Ohne Systemdialog weiter; app-eigene Dateien werden trotzdem aufgeraeumt
+                    pendingCleanupActivity = null
+                    pendingCleanupContext = null
+                    pendingCleanupCore = null
+                    pendingCleanupInfo = null
+                }
+            }
+        }
+        beginUpdate(activity, appContext, core, info)
+    }
+
+    /**
+     * Wird nach der optionalen Systembestaetigung zum Loeschen alter APK-Dateien aufgerufen.
+     * Das Update laeuft auch dann weiter, wenn der Nutzer das Aufraeumen ueberspringt.
+     */
+    @Synchronized
+    fun onCleanupFinished() {
+        val activity = pendingCleanupActivity
+        val appContext = pendingCleanupContext
+        val core = pendingCleanupCore
+        val info = pendingCleanupInfo
+        pendingCleanupActivity = null
+        pendingCleanupContext = null
+        pendingCleanupCore = null
+        pendingCleanupInfo = null
+        if (_state.value.phase != UpdatePhase.CLEANING) return
+        if (appContext == null || core == null || info == null) {
+            _state.update { it.copy(phase = UpdatePhase.IDLE) }
+            return
+        }
+        beginUpdate(activity, appContext, core, info)
+    }
+
+    private fun beginUpdate(
+        activity: Activity?,
+        appContext: Context,
+        core: GnosCore,
+        info: UpdateInfo,
+    ) {
         if (!canInstallPackages(appContext)) {
             _state.update {
                 it.copy(
@@ -308,6 +408,9 @@ object Updater {
             )
         }
         updateJob = scope.launch {
+            // Nur die aktuelle APK behalten: alte Dateien in app-eigenen Ordnern entfernen.
+            cleanAppOwnedApks(appContext)
+
             // Sicherheit am Funkgeraet: aktive Schnittstelle vor dem Prozessende trennen (PTT los).
             if (core.link.value !is LinkState.Closed) {
                 core.disconnectLink()
@@ -335,6 +438,31 @@ object Updater {
                 apkFile.delete()
                 failUpdate(appContext, installError)
             }
+        }
+    }
+
+    /**
+     * Sucht alte gnos-APK-Dateien im oeffentlichen Downloads-Ordner.
+     * Die aktuelle Update-APK liegt im app-eigenen Cache und wird hier nicht beruehrt.
+     */
+    private fun findOldDownloadApks(context: Context): List<Uri> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
+        return try {
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val projection = arrayOf(MediaStore.Downloads._ID)
+            val selection = "${MediaStore.Downloads.DISPLAY_NAME} LIKE ? AND " +
+                "${MediaStore.Downloads.DISPLAY_NAME} LIKE ?"
+            val args = arrayOf("gnos-mobile%", "%.apk")
+            context.contentResolver.query(collection, projection, selection, args, null)?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+                val result = ArrayList<Uri>()
+                while (cursor.moveToNext()) {
+                    result.add(ContentUris.withAppendedId(collection, cursor.getLong(idColumn)))
+                }
+                result
+            } ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
