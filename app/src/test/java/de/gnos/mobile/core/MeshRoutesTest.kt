@@ -1,6 +1,7 @@
 package de.gnos.mobile.core
 
 import de.gnos.mobile.protocol.Address
+import de.gnos.mobile.protocol.gnos.MeshNeighbor
 import de.gnos.mobile.protocol.gnos.MeshRoutes
 import de.gnos.mobile.protocol.parseCall
 import org.junit.Assert.assertEquals
@@ -67,5 +68,16 @@ class MeshRoutesTest {
         routes.onHello(hello("DF4QB-4", "+DL4QB-5/9", flags = "mvz"), "DF4QB-4", true, "DL1ABC")
         now += 1_000_000L
         assertEquals(listOf(parseCall("DF4QB-4")), routes.viaFor("DL4QB-5"))
+    }
+
+    @Test
+    fun directNeighborsForOwnHelloOnlyDirectAndUnexpired() {
+        var now = 1_000L
+        val routes = MeshRoutes { now }
+        routes.onHello(hello("DL4QB-2", "+DL1ABC/9"), "DL4QB-2", true, "DF4QB-5")
+        routes.onHello(hello("DF4QB-4", "+DL4QB-5/9"), "DF4QB-4", false, "DF4QB-5")
+        assertEquals(listOf(MeshNeighbor("DL4QB-2", 9)), routes.directNeighbors())
+        now += 701_000L
+        assertTrue(routes.directNeighbors().isEmpty())
     }
 }

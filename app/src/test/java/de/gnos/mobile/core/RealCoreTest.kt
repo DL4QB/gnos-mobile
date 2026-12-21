@@ -1516,6 +1516,54 @@ class RealCoreTest {
     }
 
     @Test
+    fun hamnetMeshHelloListsHeardGateway() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("mesh_hello_gateway")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DF4QB-5",
+                forwarder = "",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        awaitCond { link.txFrames.any { it.dst == Address("MESH") } }
+        // Gateway-HELLO empfangen: die App antwortet mit einem HELLO, das den
+        // direkt gehoerten Gateway als bidirektionalen Nachbarn meldet.
+        link.injectRx(
+            ui(
+                parseCall("DL4QB-2"),
+                Address("MESH"),
+                "GNOS/1 MESH H1 1 mvj +DL4QB-5/9".toByteArray(),
+            ),
+        )
+        awaitCond(diag = { "tx=${link.txFrames.map { it.text() }}" }) {
+            link.txFrames.any {
+                it.dst == Address("MESH") && it.text().contains(" +DL4QB-2/9")
+            }
+        }
+        val hello = link.txFrames.last { it.dst == Address("MESH") }
+        assertTrue(
+            "HELLO mit Gateway-Eintrag erwartet: ${hello.text()}",
+            hello.text().matches(Regex("GNOS/1 MESH H1 \\d+ mvf \\+DL4QB-2/9")),
+        )
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
     fun incomingOnBaseAliasAcceptsOwnSsid() = runBlocking {
         val link = FakeRadioLink()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))

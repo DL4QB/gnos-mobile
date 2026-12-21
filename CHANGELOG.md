@@ -1,5 +1,12 @@
 # Aenderungen
 
+## 1.3.15
+
+- Mesh-HELLO auf HAMNET nennt jetzt direkt gehoerte Gateways als bidirektionale Nachbarn
+  (z. B. `+DL4QB-2/9`) und wird waehrend der Verbindung alle 200 s erneuert; dadurch
+  erscheint die App im Mesh-Routing der Gegenstelle und andere Stationen lernen die Route
+  ueber das Gateway. Auf Funk bleibt das minimale HELLO ohne Tastliste.
+
 ## 1.3.14
 
 - **Chat aus MHeard** verbindet jetzt immer den Basisruf (SSID 0), auch wenn die gehoerte

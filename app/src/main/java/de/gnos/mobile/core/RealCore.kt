@@ -86,6 +86,10 @@ const val MAX_MEDIA_BYTES = 6144
  */
 private const val MESH_HELLO_FLAGS_HAMNET = "mvf"
 
+/** Abstand fuer periodische Mesh-HELLOs auf HAMNET (kleiner als die 249-s-Klasse). */
+private const val MESH_HELLO_REFRESH_MS = 200_000L
+private const val MAX_MESH_HELLO_ITEMS = 12
+
 /** Groesstes Info-Feld eines Rundrufs (bleibt FX.25-tauglich). */
 private const val MAX_BROADCAST_BYTES = 200
 
@@ -241,6 +245,8 @@ class RealCore(
 
     private val meshRoutes = MeshRoutes(clockMs)
     private var meshHelloSeq = 0
+    private var meshHelloJob: Job? = null
+    private var meshHelloKeys: String = ""
 
     private val linkMutex = Mutex()
     private var transport: Transport? = null
@@ -1235,6 +1241,8 @@ class RealCore(
             stopBeaconLoop()
             stopMailRetryLoop()
             stopAutoBroadcastSync()
+            stopMeshHelloLoop()
+            meshHelloKeys = ""
             clearInvite()
             mheardSaveJob?.cancel()
             mheardSaveJob = null
@@ -1274,11 +1282,13 @@ class RealCore(
                     startMailRetryLoop()
                 }
                 startAutoBroadcastSync()
+                startMeshHelloLoop()
                 sendMeshHello()
             } else {
                 stopBeaconLoop()
                 stopMailRetryLoop()
                 stopAutoBroadcastSync()
+                stopMeshHelloLoop()
             }
             val text = when (state) {
                 LinkState.Ready -> "Empfang läuft"
@@ -2070,6 +2080,14 @@ class RealCore(
         val own = ownAddress()
         if (text.startsWith(MeshRoutes.PREFIX)) {
             meshRoutes.onHello(text, frame.src.toString(), frame.digis.isEmpty(), own?.toString())
+            val active = openSettings ?: _settings.value
+            if (active.interfaceType == InterfaceType.HAMNET) {
+                val neighbors = meshRoutes.directNeighbors()
+                if (neighbors.isNotEmpty()) {
+                    val keys = neighbors.joinToString(",") { it.call }
+                    if (keys != meshHelloKeys) sendMeshHello()
+                }
+            }
             return
         }
         if (text.startsWith("GNOS/1 BROADCAST")) {
@@ -2673,21 +2691,46 @@ class RealCore(
         current.sendUi(own, Address("BEACON"), info, digis = forwarderVia())
     }
 
-    /** Minimales HELLO als Mesh-Client: loest beim Gateway ein Schnell-HELLO aus. */
+    /** Mesh-HELLO als Client; auf HAMNET mit Takt-Flag und direkten Gateways. */
     private fun sendMeshHello() {
         val own = ownAddress() ?: return
         val current = transport ?: return
         if (!current.isReady) return
         meshHelloSeq = (meshHelloSeq + 1) and 0xFFFF
         val active = openSettings ?: _settings.value
-        // Nur auf HAMNET mit Takt-Flag; auf Funk bleibt das minimale HELLO
-        val flags = if (active.interfaceType == InterfaceType.HAMNET) {
-            MESH_HELLO_FLAGS_HAMNET
+        val isHamnet = active.interfaceType == InterfaceType.HAMNET
+        // Nur auf HAMNET mit Takt-Flag und Nachbarliste; auf Funk bleibt das
+        // minimale HELLO wie bisher.
+        val flags = if (isHamnet) MESH_HELLO_FLAGS_HAMNET else "m"
+        val neighbors = if (isHamnet) meshRoutes.directNeighbors() else emptyList()
+        val items = if (neighbors.isEmpty()) {
+            "-"
         } else {
-            "m"
+            neighbors.take(MAX_MESH_HELLO_ITEMS).joinToString(",") {
+                "+${it.call}/${it.quality.coerceIn(0, 9)}"
+            }
         }
-        val info = "GNOS/1 MESH H1 $meshHelloSeq $flags -".toByteArray(Charsets.US_ASCII)
-        current.sendUi(own, Address("MESH"), info)
+        val info = "GNOS/1 MESH H1 $meshHelloSeq $flags $items".toByteArray(Charsets.US_ASCII)
+        if (current.sendUi(own, Address("MESH"), info) && isHamnet) {
+            meshHelloKeys = neighbors.joinToString(",") { it.call }
+        }
+    }
+
+    private fun startMeshHelloLoop() {
+        stopMeshHelloLoop()
+        val active = openSettings ?: _settings.value
+        if (active.interfaceType != InterfaceType.HAMNET) return
+        meshHelloJob = scope.launch {
+            while (isActive) {
+                delay(MESH_HELLO_REFRESH_MS)
+                if (transport?.isReady == true) sendMeshHello()
+            }
+        }
+    }
+
+    private fun stopMeshHelloLoop() {
+        meshHelloJob?.cancel()
+        meshHelloJob = null
     }
 
     // ------------------------------------------------------------ Hilfen

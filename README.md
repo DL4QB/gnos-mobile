@@ -270,9 +270,11 @@ Eine Mail schreiben:
 Im Bereich **Chat** oben **„Chat“** wählen, das Rufzeichen der Gegenstelle eintragen und
 **„Öffnen“** tippen. Das Feld **Digipeater-Weg** bleibt leer; **`DL4QB-2`** steht nur als grauer
 Hinweis darin. Die App wählt den Weg automatisch aus den gehörten Mesh-Routen, auch zwischen
-UKW und HAMNET. Nur wenn Sie einen bestimmten Digipeater-Weg erzwingen wollen, tippen Sie ihn
-dort ein (z. B. `DL4QB-2` oder zwei Rufzeichen mit Komma). Das Rufzeichen ohne SSID steht für
-den Basisruf (SSID 0); die eigene SSID bleibt erhalten.
+UKW und HAMNET. Auf HAMNET meldet sie ihre direkt gehörten Gateways im Mesh-HELLO und
+erneuert das HELLO während der Verbindung, damit die Gegenstelle die Route kennt. Nur wenn Sie
+einen bestimmten Digipeater-Weg erzwingen wollen, tippen Sie ihn dort ein (z. B. `DL4QB-2` oder
+zwei Rufzeichen mit Komma). Das Rufzeichen ohne SSID steht für den Basisruf (SSID 0); die
+eigene SSID bleibt erhalten.
 
 Darunter zeigen die **Verbindungen** alle bisherigen Gegenstellen. **Laufende Verbindungen sind
 farblich hervorgehoben** und mit ● markiert, getrennte bleiben sichtbar.

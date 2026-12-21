@@ -12,6 +12,9 @@ data class MeshRoute(
     val seenMs: Long,
 )
 
+/** Ein direkt gehoertes Gateway fuer die eigene HELLO-Nachbarliste. */
+data class MeshNeighbor(val call: String, val quality: Int)
+
 /**
  * Passive RIP-Client-Auswertung der GNOS-Mesh-HELLOs (`GNOS/1 MESH H1`).
  *
@@ -214,6 +217,21 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
 
     fun viaFor(peer: String, now: Long = clockMs()): List<Address> =
         viaCandidates(peer, now).firstOrNull() ?: emptyList()
+
+    /**
+     * Direkt gehoerte Gateways (1-Hop) fuer die eigene HELLO-Nachbarliste.
+     * Nur so erkennt das Gateway die Strecke als bidirektional und nimmt die
+     * App in seine RIP-Angaben auf.
+     */
+    fun directNeighbors(now: Long = clockMs()): List<MeshNeighbor> {
+        prune(now)
+        val best = LinkedHashMap<String, MeshNeighbor>()
+        for ((dest, list) in routes) {
+            val direct = list.firstOrNull { it.hops <= 1 && it.via.isEmpty() } ?: continue
+            best[dest] = MeshNeighbor(dest, direct.quality.coerceIn(0, 9))
+        }
+        return best.values.sortedBy { it.call }
+    }
 
     /** Momentaufnahme fuer Anzeige/Tests. */
     fun snapshot(now: Long = clockMs()): List<MeshRoute> {
