@@ -1,5 +1,9 @@
 # Aenderungen
 
+## 1.1.14
+
+- Testversion zur zweiten Prüfung des Update-Ablaufs (Funktionsumfang wie 1.1.13).
+
 ## 1.1.13
 
 - Testversion zur erneuten Prüfung des Update-Ablaufs (Funktionsumfang wie 1.1.12).
