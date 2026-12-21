@@ -1,5 +1,11 @@
 # Aenderungen
 
+## 1.3.9
+
+- Neuer Knopf **App beenden** in den Einstellungen unter **Programm**: trennt eine bestehende
+  Funkverbindung sauber (PTT loesen, Sitzungen und Dienst schliessen) und beendet gnos mobile
+  vollstaendig samt Benachrichtigungen und Eintrag in der Uebersicht
+
 ## 1.3.8
 
 - Update wieder ueber Browser-Download und Android-Paketinstallation: die Selbst-Installer-Rechte

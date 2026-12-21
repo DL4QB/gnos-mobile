@@ -53,6 +53,7 @@ private class FakeRadioLink : RadioLink {
     override val rxLevels: Flow<Int> = rxLevelChannel.receiveAsFlow()
     override val state = MutableStateFlow<LinkState>(LinkState.Closed)
     var openCount = 0
+    var closeCount = 0
     var lastRxLevelPercent = 100
     var lastTxLevelPercent = 50
 
@@ -72,6 +73,7 @@ private class FakeRadioLink : RadioLink {
     }
 
     override fun close() {
+        closeCount += 1
         state.value = LinkState.Closed
     }
 
@@ -107,6 +109,45 @@ class RealCoreTest {
             Thread.sleep(20)
         }
         error("Zeitueberschreitung beim Warten auf Bedingung: ${diag()}")
+    }
+
+    @Test
+    fun shutdownDisconnectsLinkAndStopsKeepAlive() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        var starts = 0
+        var stops = 0
+        val keepAlive = object : KeepAlive {
+            override fun start(microphone: Boolean, text: String) { starts += 1 }
+            override fun update(text: String) {}
+            override fun stop() { stops += 1 }
+        }
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("shutdown")),
+            links = { link },
+            keepAlive = keepAlive,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        assertTrue(starts >= 1)
+
+        core.shutdown()
+
+        assertEquals(LinkState.Closed, core.link.value)
+        assertEquals(1, link.closeCount)
+        assertTrue(stops >= 1)
+        scope.cancel()
     }
 
     @Test

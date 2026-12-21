@@ -136,6 +136,15 @@ object Updater {
         _state.update { it.copy(bannerDismissed = true, bannerError = null) }
     }
 
+    /** Beendet laufende Update-Pruefungen beim vollstaendigen Schliessen der App. */
+    fun cancelPendingWork() {
+        checkJob?.cancel()
+        checkJob = null
+        updateJob?.cancel()
+        updateJob = null
+        _state.update { UpdateUiState() }
+    }
+
     /** Kompatibilitaetsfunktion (frueherer Selbst-Installer-Weg). */
     fun canInstallPackages(context: Context): Boolean = false
 

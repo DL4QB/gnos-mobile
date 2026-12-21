@@ -64,6 +64,7 @@ fun SettingsScreen(
     onPreviewRxLevel: (Int) -> Unit = {},
     onSave: (AppSettings) -> Unit,
     onClose: () -> Unit,
+    onExit: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -496,6 +497,24 @@ fun SettingsScreen(
             Switch(
                 checked = updateCheck,
                 onCheckedChange = { updateCheck = it },
+            )
+        }
+
+        Spacer(Modifier.height(4.dp))
+        HorizontalDivider()
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedButton(
+                onClick = onExit,
+                enabled = !updateState.busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("App beenden")
+            }
+            Text(
+                text = "Trennt die Funkverbindung sauber und beendet gnos mobile vollständig.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 

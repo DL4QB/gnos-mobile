@@ -321,6 +321,12 @@ class RealCore(
         scope.launch { closeLink() }
     }
 
+    override suspend fun shutdown() {
+        closeLink()
+        // Auch ohne offenen Transport darf kein Vordergrunddienst weiterlaufen.
+        keepAlive.stop()
+    }
+
     override fun openChat(peer: String, via: String) {
         scope.launch {
             val name = normalize(peer) ?: return@launch
@@ -1208,6 +1214,7 @@ class RealCore(
             mheardSaveJob = null
             flushMHeard()
             val current = transport ?: run {
+                keepAlive.stop()
                 _link.value = LinkState.Closed
                 return
             }

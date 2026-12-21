@@ -402,6 +402,10 @@ Die App sucht selbst nach neuen Versionen; oben erscheint dann ein Hinweis.
 **Nicht automatisch nachfragen?** Zahnrad → unten **Programm** → „Beim Öffnen nach neuen Versionen
 suchen“ ausschalten. Mit **„Nach neuer Version suchen“** prüfen Sie dann selbst.
 
+**App beenden:** Zahnrad → unten **Programm** → **„App beenden“**. Eine aktive Funkverbindung wird
+vorher sauber getrennt; anschließend schließt die App vollständig, auch im Hintergrund und in der
+Übersicht der zuletzt verwendeten Apps.
+
 ## Hilfe, wenn etwas nicht klappt
 
 **Die Datei lässt sich nicht installieren.** Ist der Schalter bei **Chrome** unter „Unbekannte Apps

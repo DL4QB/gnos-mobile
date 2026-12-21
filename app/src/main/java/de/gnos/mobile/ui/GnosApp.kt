@@ -44,6 +44,7 @@ import de.gnos.mobile.update.Updater
 fun GnosApp(
     core: GnosCore,
     onRequestConnect: () -> Unit,
+    onExit: () -> Unit = {},
 ) {
     val settings by core.settings.collectAsState()
     val linkState by core.link.collectAsState()
@@ -126,6 +127,7 @@ fun GnosApp(
                             onPreviewRxLevel = { core.previewRxLevel(it) },
                             onSave = { core.saveSettings(it) },
                             onClose = { showSettings = false },
+                            onExit = onExit,
                             modifier = Modifier.weight(1f),
                         )
                     } else {

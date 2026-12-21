@@ -1,6 +1,8 @@
 package de.gnos.mobile
 
 import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -12,16 +14,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import de.gnos.mobile.core.CoreProvider
 import de.gnos.mobile.core.GnosCore
 import de.gnos.mobile.core.InterfaceType
 import de.gnos.mobile.core.isRadio
+import de.gnos.mobile.radio.RadioService
 import de.gnos.mobile.ui.GnosApp
 import de.gnos.mobile.update.Updater
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var core: GnosCore
+    private var exitInProgress = false
 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -58,6 +64,7 @@ class MainActivity : ComponentActivity() {
             GnosApp(
                 core = core,
                 onRequestConnect = { handleConnectRequest() },
+                onExit = { exitApp() },
             )
         }
     }
@@ -79,6 +86,26 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         CoreProvider.setForeground(false)
         super.onStop()
+    }
+
+    /**
+     * Beendet die App vollstaendig: zuerst die Funkverbindung sauber schliessen
+     * (PTT loesen, Sitzungen trennen, Dienst stoppen), dann Task und Benachrichtigungen entfernen.
+     */
+    private fun exitApp() {
+        if (exitInProgress) return
+        exitInProgress = true
+        Updater.cancelPendingWork()
+        lifecycleScope.launch {
+            try {
+                core.shutdown()
+            } catch (_: Exception) {
+                // Beenden darf nicht haengen bleiben
+            }
+            RadioService.stop(applicationContext)
+            (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancelAll()
+            finishAndRemoveTask()
+        }
     }
 
     private fun handleConnectRequest() {

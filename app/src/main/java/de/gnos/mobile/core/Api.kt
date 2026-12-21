@@ -305,6 +305,9 @@ interface GnosCore {
     fun connectLink()
     fun disconnectLink()
 
+    /** Trennt die Funkverbindung sauber und beendet den Hintergrunddienst. */
+    suspend fun shutdown()
+
     fun openChat(peer: String, via: String = "")
     fun closeChat(peer: String)
 
