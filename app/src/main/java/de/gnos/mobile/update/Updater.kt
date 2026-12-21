@@ -280,12 +280,17 @@ object Updater {
      */
     fun resumeAfterPermission(context: Context, core: GnosCore) {
         val st = _state.value
-        if (st.phase != UpdatePhase.NEEDS_PERMISSION &&
-            st.phase != UpdatePhase.NEEDS_DELETE_PERMISSION
-        ) return
+        val appContext = context.applicationContext
         val info = st.available ?: return
-        if (!canInstallPackages(context.applicationContext)) return
-        if (!canManageAllFiles(context.applicationContext)) return
+        when (st.phase) {
+            UpdatePhase.NEEDS_PERMISSION -> {
+                if (!canInstallPackages(appContext)) return
+            }
+            UpdatePhase.NEEDS_DELETE_PERMISSION -> {
+                if (!canManageAllFiles(appContext)) return
+            }
+            else -> return
+        }
         startUpdate(context, core, info)
     }
 

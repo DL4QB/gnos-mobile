@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.1.22
+
+- Nach der ersten einmaligen Freigabe wird nun zuverlaessig die zweite Freigabe
+  ("Alle Dateien lesen und schreiben") angefragt und danach das Update fortgesetzt
+
 ## 1.1.21
 
 - Testversion zur Pruefung des Update-Ablaufs mit Downloads-Cleanup (Funktionsumfang wie 1.1.20).
