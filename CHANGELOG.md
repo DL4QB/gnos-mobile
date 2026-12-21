@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.3.10
+
+- **App beenden** beendet jetzt auch den App-Prozess endgueltig (zusaetzlich zu sauberem Trennen
+  der Funkverbindung, Stoppen des Dienstes, Entfernen der Benachrichtigungen und des Tasks)
+
 ## 1.3.9
 
 - Neuer Knopf **App beenden** in den Einstellungen unter **Programm**: trennt eine bestehende

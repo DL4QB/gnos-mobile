@@ -105,6 +105,10 @@ class MainActivity : ComponentActivity() {
             RadioService.stop(applicationContext)
             (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancelAll()
             finishAndRemoveTask()
+            // Prozess endgueltig beenden, damit kein gecachter Rest weiterlaeuft.
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }, 250L)
         }
     }
 
