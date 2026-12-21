@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.1.24
+
+- Testversion zur zweiten Pruefung des Update-Ablaufs mit Downloads-Cleanup und zwei
+  Freigaben (Funktionsumfang wie 1.1.23).
+
 ## 1.1.23
 
 - Testversion zur Pruefung des Update-Ablaufs mit Downloads-Cleanup und zwei Freigaben
