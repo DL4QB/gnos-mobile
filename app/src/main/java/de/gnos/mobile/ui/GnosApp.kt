@@ -275,6 +275,8 @@ private fun UpdateBanner(
                 val message = when {
                     phase == UpdatePhase.NEEDS_PERMISSION ->
                         "Bitte erlauben Sie gnos mobile, Updates zu installieren."
+                    phase == UpdatePhase.NEEDS_DELETE_PERMISSION ->
+                        "Bitte erlauben Sie gnos mobile, alte Update-Dateien zu löschen."
                     phase == UpdatePhase.CLEANING -> "Alte Update-Dateien werden gelöscht …"
                     phase == UpdatePhase.DISCONNECTING -> "Trenne Verbindung …"
                     phase == UpdatePhase.DOWNLOADING -> {
@@ -301,6 +303,11 @@ private fun UpdateBanner(
                     when (phase) {
                         UpdatePhase.NEEDS_PERMISSION -> {
                             Button(onClick = { Updater.openInstallPermissionSettings(context) }) {
+                                Text("Erlauben")
+                            }
+                        }
+                        UpdatePhase.NEEDS_DELETE_PERMISSION -> {
+                            Button(onClick = { Updater.openAllFilesAccessSettings(context) }) {
                                 Text("Erlauben")
                             }
                         }

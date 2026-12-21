@@ -1,10 +1,8 @@
 package de.gnos.mobile.update
 
-import android.app.Activity
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
-import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -13,7 +11,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.pm.PackageInfoCompat
 import de.gnos.mobile.core.GnosCore
@@ -46,6 +43,7 @@ import java.security.MessageDigest
 enum class UpdatePhase {
     IDLE,
     NEEDS_PERMISSION,
+    NEEDS_DELETE_PERMISSION,
     CLEANING,
     DISCONNECTING,
     DOWNLOADING,
@@ -67,6 +65,7 @@ data class UpdateUiState(
 ) {
     val busy: Boolean
         get() = phase == UpdatePhase.NEEDS_PERMISSION ||
+            phase == UpdatePhase.NEEDS_DELETE_PERMISSION ||
             phase == UpdatePhase.CLEANING ||
             phase == UpdatePhase.DISCONNECTING ||
             phase == UpdatePhase.DOWNLOADING ||
@@ -100,7 +99,6 @@ object Updater {
     private const val RETRY_AFTER_FAILURE_MS = 15L * 60L * 1000L
     private const val INSTALL_PREFS = "updates"
     private const val KEY_PENDING_VERSION = "pendingVersion"
-    const val REQUEST_CLEANUP_APKS = 40041
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(UpdateUiState())
@@ -112,11 +110,6 @@ object Updater {
     private var checkJob: Job? = null
     private var updateJob: Job? = null
     private var installSessionId: Int? = null
-
-    private var pendingCleanupActivity: Activity? = null
-    private var pendingCleanupContext: Context? = null
-    private var pendingCleanupCore: GnosCore? = null
-    private var pendingCleanupInfo: UpdateInfo? = null
 
     fun apkFileName(info: UpdateInfo): String = "gnos-mobile-${info.versionName}.apk"
 
@@ -179,6 +172,45 @@ object Updater {
                 // Einstellungen nicht erreichbar
             }
         }
+    }
+
+    /**
+     * Fur das Aufraeumen alter APK-Dateien im oeffentlichen Downloads-Ordner braucht
+     * Android ab Version 11 die Freigabe "Alle Dateien lesen und schreiben".
+     */
+    fun canManageAllFiles(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true
+        return Environment.isExternalStorageManager()
+    }
+
+    /**
+     * Oeffnet die Android-Einstellungen "Alle Dateien lesen und schreiben" fuer diese App.
+     */
+    fun openAllFilesAccessSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val appIntent = Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}"),
+            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            try {
+                context.startActivity(appIntent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Hersteller ohne app-spezifische Seite
+            } catch (_: Exception) {
+                // Weiter mit allgemeiner Seite
+            }
+            val allIntent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                context.startActivity(allIntent)
+                return
+            } catch (_: Exception) {
+                // Einstellungen nicht erreichbar
+            }
+        }
+        openInstallPermissionSettings(context)
     }
 
     /**
@@ -248,9 +280,12 @@ object Updater {
      */
     fun resumeAfterPermission(context: Context, core: GnosCore) {
         val st = _state.value
-        if (st.phase != UpdatePhase.NEEDS_PERMISSION) return
+        if (st.phase != UpdatePhase.NEEDS_PERMISSION &&
+            st.phase != UpdatePhase.NEEDS_DELETE_PERMISSION
+        ) return
         val info = st.available ?: return
         if (!canInstallPackages(context.applicationContext)) return
+        if (!canManageAllFiles(context.applicationContext)) return
         startUpdate(context, core, info)
     }
 
@@ -263,10 +298,6 @@ object Updater {
         val appContext = context.applicationContext
         val phase = _state.value.phase
         if (!_state.value.busy) return
-        pendingCleanupActivity = null
-        pendingCleanupContext = null
-        pendingCleanupCore = null
-        pendingCleanupInfo = null
         updateJob?.cancel()
         updateJob = null
         val sessionId = installSessionId
@@ -305,8 +336,9 @@ object Updater {
     @Synchronized
     fun startUpdate(context: Context, core: GnosCore, info: UpdateInfo) {
         val appContext = context.applicationContext
-        val busyWithoutPermission = _state.value.busy &&
-            _state.value.phase != UpdatePhase.NEEDS_PERMISSION
+        val allowedPhases = _state.value.phase == UpdatePhase.NEEDS_PERMISSION ||
+            _state.value.phase == UpdatePhase.NEEDS_DELETE_PERMISSION
+        val busyWithoutPermission = _state.value.busy && !allowedPhases
         if (updateJob?.isActive == true || busyWithoutPermission) return
         if (!canInstallPackages(appContext)) {
             _state.update {
@@ -320,99 +352,44 @@ object Updater {
             }
             return
         }
-        val activity = context as? Activity
-        if (activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val oldFiles = findOldDownloadApks(appContext)
-            if (oldFiles.isNotEmpty()) {
-                pendingCleanupActivity = activity
-                pendingCleanupContext = appContext
-                pendingCleanupCore = core
-                pendingCleanupInfo = info
-                _state.update {
-                    it.copy(
-                        bannerDismissed = false,
-                        bannerError = null,
-                        phase = UpdatePhase.CLEANING,
-                        downloadPercent = null,
-                    )
-                }
-                try {
-                    val request = MediaStore.createDeleteRequest(activity.contentResolver, oldFiles)
-                    activity.startIntentSenderForResult(
-                        request.intentSender,
-                        REQUEST_CLEANUP_APKS,
-                        null,
-                        0,
-                        0,
-                        0,
-                    )
-                    return
-                } catch (_: Exception) {
-                    // Ohne Systemdialog weiter; app-eigene Dateien werden trotzdem aufgeraeumt
-                    pendingCleanupActivity = null
-                    pendingCleanupContext = null
-                    pendingCleanupCore = null
-                    pendingCleanupInfo = null
-                }
-            }
-        }
-        beginUpdate(activity, appContext, core, info)
-    }
-
-    /**
-     * Wird nach der optionalen Systembestaetigung zum Loeschen alter APK-Dateien aufgerufen.
-     * Das Update laeuft auch dann weiter, wenn der Nutzer das Aufraeumen ueberspringt.
-     */
-    @Synchronized
-    fun onCleanupFinished() {
-        val activity = pendingCleanupActivity
-        val appContext = pendingCleanupContext
-        val core = pendingCleanupCore
-        val info = pendingCleanupInfo
-        pendingCleanupActivity = null
-        pendingCleanupContext = null
-        pendingCleanupCore = null
-        pendingCleanupInfo = null
-        if (_state.value.phase != UpdatePhase.CLEANING) return
-        if (appContext == null || core == null || info == null) {
-            _state.update { it.copy(phase = UpdatePhase.IDLE) }
-            return
-        }
-        beginUpdate(activity, appContext, core, info)
-    }
-
-    private fun beginUpdate(
-        activity: Activity?,
-        appContext: Context,
-        core: GnosCore,
-        info: UpdateInfo,
-    ) {
-        if (!canInstallPackages(appContext)) {
+        if (!canManageAllFiles(appContext)) {
             _state.update {
                 it.copy(
                     available = info,
                     bannerDismissed = false,
                     bannerError = null,
-                    phase = UpdatePhase.NEEDS_PERMISSION,
+                    phase = UpdatePhase.NEEDS_DELETE_PERMISSION,
                     downloadPercent = null,
                 )
             }
             return
         }
+        beginUpdate(appContext, core, info)
+    }
+
+    private fun beginUpdate(
+        appContext: Context,
+        core: GnosCore,
+        info: UpdateInfo,
+    ) {
         _state.update {
             it.copy(
                 bannerDismissed = false,
                 bannerError = null,
-                phase = UpdatePhase.DISCONNECTING,
+                phase = UpdatePhase.CLEANING,
                 downloadPercent = null,
             )
         }
         updateJob = scope.launch {
-            // Nur die aktuelle APK behalten: alte Dateien in app-eigenen Ordnern entfernen.
+            // Alte gnos-APK-Dateien entfernen: oeffentlicher Downloads-Ordner und app-eigene
+            // Bestaende. Die gerade geladene APK entsteht erst danach und bleibt bis zur
+            // Installation erhalten.
+            cleanOldDownloadedApks(appContext)
             cleanAppOwnedApks(appContext)
 
             // Sicherheit am Funkgeraet: aktive Schnittstelle vor dem Prozessende trennen (PTT los).
             if (core.link.value !is LinkState.Closed) {
+                _state.update { it.copy(phase = UpdatePhase.DISCONNECTING) }
                 core.disconnectLink()
                 val closed = withTimeoutOrNull(DISCONNECT_TIMEOUT_MS) {
                     core.link.first { it is LinkState.Closed }
@@ -442,27 +419,25 @@ object Updater {
     }
 
     /**
-     * Sucht alte gnos-APK-Dateien im oeffentlichen Downloads-Ordner.
-     * Die aktuelle Update-APK liegt im app-eigenen Cache und wird hier nicht beruehrt.
+     * Loescht alte gnos-APK-Dateien im oeffentlichen Downloads-Ordner. Braucht ab Android 11
+     * die Freigabe "Alle Dateien lesen und schreiben"; ohne Freigabe bleibt der Ordner unberuehrt.
      */
-    private fun findOldDownloadApks(context: Context): List<Uri> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
-        return try {
-            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-            val projection = arrayOf(MediaStore.Downloads._ID)
-            val selection = "${MediaStore.Downloads.DISPLAY_NAME} LIKE ? AND " +
-                "${MediaStore.Downloads.DISPLAY_NAME} LIKE ?"
-            val args = arrayOf("gnos-mobile%", "%.apk")
-            context.contentResolver.query(collection, projection, selection, args, null)?.use { cursor ->
-                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
-                val result = ArrayList<Uri>()
-                while (cursor.moveToNext()) {
-                    result.add(ContentUris.withAppendedId(collection, cursor.getLong(idColumn)))
+    private fun cleanOldDownloadedApks(context: Context) {
+        if (!canManageAllFiles(context)) return
+        try {
+            val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            downloads.listFiles()?.forEach { file ->
+                val name = file.name.lowercase()
+                if (file.isFile && name.startsWith("gnos-mobile") && name.endsWith(".apk")) {
+                    try {
+                        file.delete()
+                    } catch (_: Exception) {
+                        // Einzelne Datei ignorieren
+                    }
                 }
-                result
-            } ?: emptyList()
+            }
         } catch (_: Exception) {
-            emptyList()
+            // Aufraeumen darf das Update nicht verhindern
         }
     }
 

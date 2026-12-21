@@ -463,19 +463,26 @@ Hintergrund herunter (mit Fortschritt im Hinweisstreifen) und prüft Größe und
 Ein Browser ist dafür nicht nötig.
 
 Vor dem Download räumt die App alte gnos-APK-Dateien auf: App-eigene Reste werden sofort
-gelöscht; liegen noch ältere APK-Dateien im öffentlichen **Downloads**-Ordner, fragt Android
-einmalig nach und entfernt sie. Während des Updates bleibt nur die gerade geladene neue APK
-erhalten.
+gelöscht, ältere APK-Dateien im öffentlichen **Downloads**-Ordner werden entfernt (siehe
+Schritt 2). Während des Updates bleibt nur die gerade geladene neue APK erhalten.
 
-### 2. Einmalig erlauben: „Unbekannte Apps installieren“
+### 2. Einmalig freigeben
 
-Beim ersten Mal zeigt der Hinweisstreifen **„Bitte erlauben Sie gnos mobile, Updates zu
-installieren.“** Tippen Sie auf **„Erlauben“**, schalten Sie in der sich öffnenden Liste den
-Schalter bei **„gnos mobile“** ein und gehen Sie mit der **Zurück-Taste** in die App zurück.
-Das Update läuft dann von selbst weiter. Diese Freigabe gilt dauerhaft für künftige Updates
-dieser Installation; nach einer Neuinstallation ist sie wieder einmal nötig.
+Die App braucht auf Android zwei einmalige Freigaben. Beide gelten dauerhaft für künftige
+Updates dieser Installation; nach einer Neuinstallation sind sie wieder einmal nötig.
 
-**Entwickleroptionen** und **USB-Debugging** sind nicht nötig.
+**a) „Unbekannte Apps installieren“:** Steht im Hinweisstreifen **„Bitte erlauben Sie gnos
+mobile, Updates zu installieren.“**, tippen Sie auf **„Erlauben“**, schalten Sie in der Liste
+den Schalter bei **„gnos mobile“** ein und gehen Sie mit der **Zurück-Taste** in die App zurück.
+
+**b) „Alle Dateien lesen und schreiben“:** Steht dort **„Bitte erlauben Sie gnos mobile, alte
+Update-Dateien zu löschen.“**, tippen Sie auf **„Erlauben“**, schalten Sie auf der Seite für
+**gnos mobile** den Schalter für **alle Dateien** ein und gehen Sie mit der **Zurück-Taste**
+zurück. Damit entfernt die App vor jedem Update alte gnos-APK-Dateien aus dem
+**Downloads**-Ordner. (Auf Android 8–10 entfällt diese Freigabe.)
+
+Nach jeder Freigabe läuft das Update automatisch weiter. **Entwickleroptionen** und
+**USB-Debugging** sind nicht nötig.
 
 ### 3. Warten, bis Android installiert
 

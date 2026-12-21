@@ -1,5 +1,13 @@
 # Aenderungen
 
+## 1.1.20
+
+- Alte gnos-APK-Dateien im oeffentlichen Downloads-Ordner werden vor jedem Update
+  tatsaechlich geloescht; dafuer einmalige Freigabe "Alle Dateien lesen und schreiben"
+  ab Android 11 (Android 8-10 brauchen sie nicht); app-eigene APK-Reste werden immer entfernt,
+  waehrend des Updates bleibt nur die gerade geladene APK erhalten
+- Anleitung um die zweite einmalige Freigabe ergaenzt
+
 ## 1.1.19
 
 - Testversion zur Pruefung des Update-Ablaufs auf dem Geraet (Funktionsumfang wie 1.1.18).

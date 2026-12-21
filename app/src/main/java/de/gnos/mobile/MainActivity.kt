@@ -1,7 +1,6 @@
 package de.gnos.mobile
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -75,14 +74,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         Updater.onAppResumed(applicationContext)
         Updater.resumeAfterPermission(this, core)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == Updater.REQUEST_CLEANUP_APKS) {
-            Updater.onCleanupFinished()
-        }
     }
 
     override fun onStop() {
