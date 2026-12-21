@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import de.gnos.mobile.core.AppLog
 import de.gnos.mobile.core.GnosCore
 import de.gnos.mobile.core.InterfaceType
 import de.gnos.mobile.radio.LinkState
@@ -71,6 +72,10 @@ fun GnosApp(
 
     fun onUpdateClick() {
         val info = updateState.available ?: return
+        AppLog.info(
+            "UpdateUI",
+            "Aktualisieren geklickt: Version ${info.versionName} (${info.versionCode}), Link=$linkState",
+        )
         if (linkState !is LinkState.Closed) {
             showDisconnectUpdateDialog = true
         } else {
@@ -98,10 +103,17 @@ fun GnosApp(
                     linkState = linkState,
                     onConnect = onRequestConnect,
                     connectBlocked = updateState.blocksConnection,
-                    onDisconnect = { core.disconnectLink() },
+                    onDisconnect = {
+                        AppLog.info("UI", "Trennen geklickt")
+                        core.disconnectLink()
+                    },
                     onOpenSettings = {
                         monitorExpanded = false
                         showSettings = true
+                    },
+                    onExit = {
+                        AppLog.info("UI", "Beenden geklickt")
+                        onExit()
                     },
                 )
 
@@ -127,7 +139,6 @@ fun GnosApp(
                             onPreviewRxLevel = { core.previewRxLevel(it) },
                             onSave = { core.saveSettings(it) },
                             onClose = { showSettings = false },
-                            onExit = onExit,
                             modifier = Modifier.weight(1f),
                         )
                     } else {
@@ -318,7 +329,7 @@ private fun UpdateBanner(
                         if (percent != null) "Lade Update herunter … $percent %" else "Lade Update herunter …"
                     }
                     phase == UpdatePhase.INSTALLING ->
-                        "Android installiert … das kann bis zu einer Minute dauern."
+                        "Android installiert … das kann bis zu zwei Minuten dauern."
                     phase == UpdatePhase.BROWSER_OPENED && info != null ->
                         "Download von ${Updater.apkFileName(info)} im Browser gestartet. Tippen Sie auf die Datei → Paketinstallation → Aktualisieren."
                     hasError -> error ?: ""

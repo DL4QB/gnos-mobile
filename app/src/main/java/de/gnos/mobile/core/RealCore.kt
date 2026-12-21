@@ -283,6 +283,11 @@ class RealCore(
 
     override fun saveSettings(settings: AppSettings) {
         _settings.value = settings
+        AppLog.info(
+            "Core",
+            "Einstellungen gespeichert: Schnittstelle=${settings.interfaceType}, " +
+                "UpdateCheck=${settings.updateCheck}, Senden=${settings.txAllowed}",
+        )
         scope.launch {
             store.saveSettings(settings)
             val rxClamped = settings.rxLevelPercent.coerceIn(1, 200)
@@ -1258,7 +1263,9 @@ class RealCore(
 
         override fun linkState(state: LinkState) {
             if (transport == null) return
+            val previous = _link.value
             _link.value = state
+            if (previous != state) AppLog.info("Core", "Link-Zustand: $previous -> $state")
             if (state == LinkState.Ready) {
                 if (beaconJob == null) {
                     startBeaconLoop()

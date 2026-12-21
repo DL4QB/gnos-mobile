@@ -15,6 +15,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import de.gnos.mobile.core.AppLog
 import de.gnos.mobile.core.CoreProvider
 import de.gnos.mobile.core.GnosCore
 import de.gnos.mobile.core.InterfaceType
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        AppLog.info("Lifecycle", "Mikrofonrecht erteilt=$granted")
         if (Updater.state.value.blocksConnection) return@registerForActivityResult
         if (granted) {
             core.connectLink()
@@ -56,6 +58,14 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
+        AppLog.init(applicationContext)
+        AppLog.installCrashHandler()
+        AppLog.info(
+            "Lifecycle",
+            "onCreate Version ${Updater.installedVersionName(this)} (${Updater.installedVersionCode(this)}), " +
+                "Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT}, " +
+                "Gerät ${Build.MANUFACTURER} ${Build.MODEL}, PID ${android.os.Process.myPid()}",
+        )
         Updater.recoverInstallation(applicationContext)
         core = CoreProvider.get(applicationContext)
         requestNotificationPermissionIfNeeded()
@@ -71,6 +81,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        AppLog.info("Lifecycle", "onStart")
+        Updater.logState("onStart")
         CoreProvider.setForeground(true)
         if (core.settings.value.updateCheck) {
             Updater.checkIfDue(applicationContext)
@@ -79,13 +91,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        AppLog.info("Lifecycle", "onResume")
+        Updater.logState("onResume vor Prüfung")
         Updater.onAppResumed(applicationContext)
         Updater.resumeAfterPermission(this, core)
+        Updater.logState("onResume nach Prüfung")
     }
 
     override fun onStop() {
+        AppLog.info("Lifecycle", "onStop")
+        Updater.logState("onStop")
         CoreProvider.setForeground(false)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        AppLog.info("Lifecycle", "onDestroy")
+        super.onDestroy()
     }
 
     /**
@@ -95,16 +117,20 @@ class MainActivity : ComponentActivity() {
     private fun exitApp() {
         if (exitInProgress) return
         exitInProgress = true
-        Updater.cancelPendingWork()
+        AppLog.info("Lifecycle", "App beenden angefordert")
+        Updater.cancelPendingWork(applicationContext)
         lifecycleScope.launch {
             try {
                 core.shutdown()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 // Beenden darf nicht haengen bleiben
+                AppLog.warn("Lifecycle", "Fehler beim Herunterfahren", e)
             }
+            AppLog.info("Lifecycle", "Kern beendet, stoppe Funkdienst")
             RadioService.stop(applicationContext)
             (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancelAll()
             finishAndRemoveTask()
+            AppLog.info("Lifecycle", "Task entfernt, Prozess wird beendet")
             // Prozess endgueltig beenden, damit kein gecachter Rest weiterlaeuft.
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 android.os.Process.killProcess(android.os.Process.myPid())
@@ -113,8 +139,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleConnectRequest() {
-        if (Updater.state.value.blocksConnection) return
         val iface = core.settings.value.interfaceType
+        AppLog.info("Core", "Verbinden angefordert: Schnittstelle=$iface")
+        if (Updater.state.value.blocksConnection) {
+            AppLog.info("Core", "Verbinden während laufendem Update gesperrt")
+            return
+        }
         val needsAudio = iface.isRadio()
         if (!needsAudio) {
             core.connectLink()

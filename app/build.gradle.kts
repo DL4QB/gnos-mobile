@@ -7,6 +7,10 @@ plugins {
 
 // Signaturdaten liegen ausserhalb des Repositorys (tools/schluessel_anlegen.sh)
 val keystoreFile = rootProject.file("keystore.properties")
+// Nur fuer Testlaeufe ueberschreibbar; der normale Build nutzt GitHub und HTTPS.
+val updateBaseUrl = (project.findProperty("gnosUpdateBase") as String?)
+    ?: "https://github.com/DL4QB/gnos-mobile/releases"
+val allowCleartext = (project.findProperty("gnosCleartext") as String?) == "true"
 
 android {
     namespace = "de.gnos.mobile"
@@ -16,8 +20,14 @@ android {
         applicationId = "de.gnos.mobile"
         minSdk = 26
         targetSdk = 37
-        versionCode = 43
-        versionName = "1.3.12"
+        versionCode = 44
+        versionName = "1.3.13"
+        manifestPlaceholders["usesCleartextTraffic"] = allowCleartext.toString()
+        buildConfigField(
+            "String",
+            "UPDATE_BASE_URL",
+            "\"${updateBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     signingConfigs {
@@ -38,7 +48,10 @@ android {
             isMinifyEnabled = false
         }
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     testOptions {
         unitTests.isReturnDefaultValues = true
     }

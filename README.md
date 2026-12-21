@@ -375,47 +375,49 @@ Funk nur die letzten 2).
 
 ## Updates installieren
 
-Die App sucht selbst nach neuen Versionen; oben erscheint dann ein Hinweis.
+Die App sucht selbst nach neuen Versionen; oben erscheint dann ein Hinweis. Der Download und die
+Installation laufen direkt in der App – ein Browser ist nicht nötig.
 
 1. **„Aktualisieren“** antippen. Ist eine Funkverbindung aktiv, wird sie vorher getrennt; alte
-   gnos-APK-Dateien werden aufgeräumt. Dafür fragt Android ab Version 11 **einmalig** nach
-   **„Alle Dateien lesen und schreiben“** – auf **„Erlauben“** tippen und für **gnos mobile**
-   einschalten.
-2. Der offizielle Download öffnet sich **im Browser**. Tippen Sie auf **„Trotzdem herunterladen“**
-   (Chrome-Hinweis bei Apps außerhalb des Play Store).
-3. Öffnen Sie die heruntergeladene Datei (`gnos-mobile-<Version>.apk`) über die
-   Download-Benachrichtigung oder **Chrome → drei Punkte → Downloads**. Wählen Sie
-   **„Paketinstallation“** (falls gefragt) und **„Aktualisieren“**.
-   - Falls Android **„Unbekannte Apps installieren“** für **Chrome** verlangt: einmal erlauben
-     (Einstellungen → Apps → drei Punkte → Spezieller Zugriff).
-   - **Google Play Protect** prüft die unbekannte App; tippen Sie bei Bedarf auf **„App scannen“**
-     und danach auf **„Installieren“**. Die Wartezeit kann bis zu einer Minute dauern.
-4. Die App danach wieder öffnen; Einstellungen und Nachrichten bleiben erhalten.
+   gnos-APK-Dateien werden aufgeräumt.
+2. **Einmalig freigeben:**
+   - **„Unbekannte Apps installieren“:** im Hinweis auf **„Erlauben“** tippen, bei **gnos mobile**
+     einschalten, mit **Zurück** in die App.
+   - **„Alle Dateien lesen und schreiben“** (ab Android 11): auf **„Erlauben“** tippen, für
+     **gnos mobile** einschalten, zurück. Damit werden alte gnos-APK-Dateien aufgeräumt.
+3. **„Android installiert …“** abwarten – die Play-Protect-Prüfung kann bis zu zwei Minuten
+   dauern. Die App nicht schließen; danach ist die neue Version aktiv. Einstellungen und
+   Nachrichten bleiben erhalten.
 
-> **Warum nicht direkt in der App installieren?** Apps, die andere Apps selbst installieren
-> dürfen, stufen Googles Play-Protect-Scanner leicht als „schädliche App“ ein. Deshalb läuft die
-> Installation sauber über den Browser und die Android-Paketinstallation; so bleibt gnos mobile für
-> Play Protect unauffällig.
+Klappt etwas nicht, zeigt die App **„Browser“** als Rückfall: Dann die APK im Browser laden, in
+Chrome antippen, **Paketinstallation** wählen und **Aktualisieren** bestätigen.
 
-> **Ältere Versionen** laden die neue APK ebenfalls über den Browser; gehen Sie dann wie oben
-> beschrieben vor. **Version 1.0.0:** Die neue APK einmal wie bei der ersten Installation
-> herunterladen und **über die alte Version** installieren; vorher **nicht** deinstallieren.
+> **Ältere Versionen bis 1.1.14** öffnen beim Aktualisieren noch den Browser – dann einfach wie
+> im Rückfall beschrieben vorgehen. **Version 1.0.0:** Die neue APK einmal wie bei der ersten
+> Installation herunterladen und **über die alte Version** installieren; vorher **nicht**
+> deinstallieren.
 
 **Nicht automatisch nachfragen?** Zahnrad → unten **Programm** → „Beim Öffnen nach neuen Versionen
 suchen“ ausschalten. Mit **„Nach neuer Version suchen“** prüfen Sie dann selbst.
 
-**App beenden:** Zahnrad → unten **Programm** → **„App beenden“**. Eine aktive Funkverbindung wird
-vorher sauber getrennt; anschließend schließt die App vollständig, auch im Hintergrund und in der
-Übersicht der zuletzt verwendeten Apps.
+**App beenden:** In der Kopfzeile **„Beenden“** neben **Verbinden/Trennen** antippen. Eine aktive
+Funkverbindung wird vorher sauber getrennt; anschließend schließt die App vollständig, auch im
+Hintergrund und in der Übersicht der zuletzt verwendeten Apps.
+
+**Debug-Protokoll:** Zahnrad → unten **Programm** → **„Debug-Protokoll teilen“**. Die App schreibt
+fortlaufend ein kleines Protokoll zu Start, Verbindung und Update-Ablauf (auf dem Gerät, mit
+Größenbegrenzung). Zum Analysieren von Problemen, etwa einem hängenden Update, können Sie es über
+die Android-Teilen-Funktion weitergeben. Schlüssel und Passwörter stehen nicht im Protokoll.
 
 ## Hilfe, wenn etwas nicht klappt
 
-**Die Datei lässt sich nicht installieren.** Ist der Schalter bei **Chrome** unter „Unbekannte Apps
-installieren“ eingeschaltet? Ist die Datei vollständig geladen? Hat das Handy Android 8 oder neuer?
-Laden Sie die Datei sonst noch einmal.
+**Die Datei lässt sich nicht installieren.** Beim Update die Freigaben aus
+[Schritt 2](#updates-installieren) erteilt? Beim Browser-Weg den Schalter bei Chrome gesetzt? Ist
+die Datei vollständig geladen? Hat das Handy Android 8 oder neuer?
 
-**Das Update scheint zu hängen.** Die Play-Protect-Prüfung kann bis zu einer Minute dauern –
-bitte warten und den Dialog nicht schließen.
+**Das Update scheint zu hängen.** „Android installiert …“ kann bis zu zwei Minuten dauern – bitte
+warten und die App nicht schließen. Bleibt es länger hängen, unter Zahnrad → Programm →
+**„Debug-Protokoll teilen“** das Protokoll zur Analyse weitergeben.
 
 **Es kommt eine Warnung. Ist das gefährlich?** Die Warnung kommt bei allen Apps außerhalb des Play
 Store. Laden Sie gnos mobile nur von dieser Seite.

@@ -42,6 +42,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
+import de.gnos.mobile.core.AppLog
 import de.gnos.mobile.core.AppSettings
 import de.gnos.mobile.core.InterfaceType
 import de.gnos.mobile.core.RxLevelInfo
@@ -64,7 +66,6 @@ fun SettingsScreen(
     onPreviewRxLevel: (Int) -> Unit = {},
     onSave: (AppSettings) -> Unit,
     onClose: () -> Unit,
-    onExit: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -505,14 +506,30 @@ fun SettingsScreen(
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedButton(
-                onClick = onExit,
-                enabled = !updateState.busy,
+                onClick = {
+                    AppLog.init(context)
+                    AppLog.info("UI", "Debug-Protokoll teilen geklickt")
+                    val text = AppLog.readText().ifBlank { "(Protokoll ist leer)\n" }
+                    val version = Updater.installedVersionName(context)
+                    val ok = shareBytes(
+                        context,
+                        "gnos-mobile-log-$version.txt",
+                        data = text.toByteArray(Charsets.UTF_8),
+                    )
+                    if (!ok) {
+                        Toast.makeText(
+                            context,
+                            "Protokoll konnte nicht geteilt werden.",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("App beenden")
+                Text("Debug-Protokoll teilen")
             }
             Text(
-                text = "Trennt die Funkverbindung sauber und beendet gnos mobile vollständig.",
+                text = "Hilft bei der Fehlersuche, z. B. bei Update-Problemen. Das Protokoll bleibt auf dem Gerät und wird nur beim Teilen weitergegeben.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

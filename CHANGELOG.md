@@ -1,5 +1,17 @@
 # Aenderungen
 
+## 1.3.13
+
+- Update wieder direkt in der App: Download mit Fortschritt, Pruefung von Groesse, SHA-256,
+  Paketname und Version sowie Installation ueber PackageInstaller im Hintergrund (kein
+  Browser-Download); einmalige Freigaben fuer "Unbekannte Apps installieren" und "Alle
+  Dateien lesen und schreiben" werden bei Bedarf abgefragt, Browser nur noch als Rueckfall
+- **App beenden** jetzt direkt in der Kopfzeile neben Verbinden/Trennen (statt unten in den
+  Einstellungen)
+- Dauerhaftes Debug-Protokoll fuer Fehlersuche (Start, Verbindung, Update-Ablauf,
+  unerwartete Ausnahmen) mit Rotation; Teilen ueber Zahnrad -> Programm ->
+  **Debug-Protokoll teilen**
+
 ## 1.3.12
 
 - Mesh-HELLO auf HAMNET mit Takt-Hinweis (`v`-Flag), damit gnos-ng die App nicht als

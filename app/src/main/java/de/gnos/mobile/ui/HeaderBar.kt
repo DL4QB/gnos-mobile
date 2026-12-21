@@ -39,6 +39,7 @@ fun HeaderBar(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onOpenSettings: () -> Unit,
+    onExit: () -> Unit,
     modifier: Modifier = Modifier,
     connectBlocked: Boolean = false,
 ) {
@@ -119,6 +120,9 @@ fun HeaderBar(
                         ) {
                             Text("Verbinden")
                         }
+                    }
+                    OutlinedButton(onClick = onExit) {
+                        Text("Beenden")
                     }
                     // Symbol statt Wort: daneben bleibt Platz fuer das Rufzeichen.
                     OutlinedIconButton(
