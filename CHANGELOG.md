@@ -1,5 +1,11 @@
 # Aenderungen
 
+## 1.3.14
+
+- **Chat aus MHeard** verbindet jetzt immer den Basisruf (SSID 0), auch wenn die gehoerte
+  Station mit einer anderen SSID (z. B. `DL1ABC-7`) in der Liste steht; damit keine
+  Fehlverbindungen zu einer nicht erreichbaren SSID
+
 ## 1.3.13
 
 - Update wieder direkt in der App: Download mit Fortschritt, Pruefung von Groesse, SHA-256,

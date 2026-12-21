@@ -28,7 +28,7 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 
 Dazu: **Bake** automatisch alle 15 Minuten, **Benachrichtigungen** für Post, Chat und Rundruf,
 **Ausweichstation** bei nicht erreichbarem Forwarder, **fortsetzbare Mails** und ein
-**Update-Hinweis** mit sicherem Download über den Browser.
+**In-App-Update** ohne Browser.
 
 ## Was Sie brauchen
 
@@ -338,7 +338,8 @@ Jedes Bild erscheint als Karte untereinander mit Vorschau, Absender, Zeit und Be
 ### MHeard und Monitor
 
 **MHeard** listet alle Stationen, die Ihr Handy selbst gehört hat – mit **Chat** direkt starten,
-**Mail** schreiben oder die Liste leeren.
+**Mail** schreiben oder die Liste leeren. Chat und Mail gehen dabei immer an den **Basisruf
+(SSID 0)**; eine gehörte SSID wie `DL1ABC-7` wird intern zu `DL1ABC`.
 
 <img src="docs/img/bedienung-08-mheard.png" width="320">
 

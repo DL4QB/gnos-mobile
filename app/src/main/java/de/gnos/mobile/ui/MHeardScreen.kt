@@ -29,6 +29,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.gnos.mobile.core.MHeardEntry
 
+/**
+ * Ein Chat aus MHeard geht immer an den Basisruf (SSID 0), auch wenn die
+ * gehoerte Station mit einer anderen SSID erschienen ist.
+ */
+internal fun chatPeerFromMHeard(call: String): String =
+    call.trim().uppercase().substringBefore('-')
+
 @Composable
 fun MHeardScreen(
     entries: List<MHeardEntry>,
@@ -102,8 +109,8 @@ fun MHeardScreen(
                 items(entries, key = { "${it.call}:${it.medium.name}" }) { entry ->
                     MHeardListItem(
                         entry = entry,
-                        onOpenChat = { onOpenChat(entry.call) },
-                        // Mail geht an das Grundrufzeichen ohne SSID
+                        // Chat und Mail gehen an den Basisruf (SSID 0) ohne gehoerte SSID
+                        onOpenChat = { onOpenChat(chatPeerFromMHeard(entry.call)) },
                         onComposeMail = { onComposeMail(entry.call.substringBefore('-')) },
                     )
                 }
