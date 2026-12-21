@@ -1,5 +1,10 @@
 # Aenderungen
 
+## 1.1.23
+
+- Testversion zur Pruefung des Update-Ablaufs mit Downloads-Cleanup und zwei Freigaben
+  (Funktionsumfang wie 1.1.22).
+
 ## 1.1.22
 
 - Nach der ersten einmaligen Freigabe wird nun zuverlaessig die zweite Freigabe
