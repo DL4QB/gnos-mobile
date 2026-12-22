@@ -4,19 +4,27 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,6 +46,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -211,11 +222,11 @@ fun MailboxScreen(
             }
             if (showSent) {
                 Button(
-                    onClick = { showSent = true },
+                    onClick = { showSent = false },
                     contentPadding = buttonPadding,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Gesendet", maxLines = 1, softWrap = false)
+                    Text("Posteingang", maxLines = 1, softWrap = false)
                 }
             } else {
                 OutlinedButton(
@@ -229,21 +240,12 @@ fun MailboxScreen(
         }
         if (showSent) {
             Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Gesendet (${mails.count { it.state == MailState.SENT }})",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedButton(onClick = { showSent = false }) {
-                    Text("Postfach")
-                }
-            }
+            Text(
+                text = "Gesendet (${mails.count { it.state == MailState.SENT }})",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         if (mailStatus.isNotBlank()) {
@@ -302,37 +304,61 @@ private fun MailListItem(
     mail: MailItem,
     onClick: () -> Unit,
 ) {
-    val containerColor = if (!mail.read) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-    }
-    val weight = if (!mail.read) FontWeight.Bold else FontWeight.Normal
+    // Design 01: Glas-Karte mit Cyan-Kante links, ungelesene Mails heller
+    val unread = !mail.read
+    val shape = RoundedCornerShape(13.dp)
+    val containerColor = if (unread) Color(0xCC0A2635) else HudCardGlass
+    val borderColor = if (unread) HudAccentLine else HudBorder.copy(alpha = 0.85f)
+    val weight = if (unread) FontWeight.Bold else FontWeight.Normal
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(shape)
+            .background(containerColor)
+            .border(1.dp, borderColor, shape)
             .clickable(onClick = onClick),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(Brush.verticalGradient(listOf(HudAccent, Color(0xFF0D6C8A)))),
+        )
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = if (!mail.read) "● ${mail.from} → ${mail.to}" else "${mail.from} → ${mail.to}",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = weight,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
                     modifier = Modifier.weight(1f),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (unread) {
+                        Box(
+                            modifier = Modifier
+                                .width(6.dp)
+                                .height(6.dp)
+                                .background(HudAccent, CircleShape),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = "${mail.from} → ${mail.to}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = weight,
+                        color = if (unread) Color(0xFFCFF3FF) else HudText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = formatDateTime(mail.timeMs),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = HudNavHead,
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -340,6 +366,7 @@ private fun MailListItem(
                 text = mail.subject,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = weight,
+                color = HudText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -347,7 +374,7 @@ private fun MailListItem(
             Text(
                 text = mailStateLabel(mail),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = HudMuted,
             )
         }
     }

@@ -1,5 +1,24 @@
 # Aenderungen
 
+## 1.3.24
+
+- Postfach: Knopf wechselt zwischen "Gesendet" und "Posteingang" (Tippen auf
+  "Gesendet" fuehrte nicht zurueck); doppelter "Postfach"-Knopf entfernt
+- 1:1-Chat: verbundene Stationen in der Liste deutlich cyan hervorgehoben
+  (Farbverlauf, Rahmen, Farbkante, Statuspunkt)
+- Convers: Ansicht "Zuletzt" scrollt jetzt ans Ende, automatisches Nach-unten-
+  Scrollen auch bei geoeffneter Tastatur; Aktionen farbig wie Rundruf-Nachrichten;
+  Knopf deaktiviert mit Hinweis, solange die Schnittstelle nicht verbunden ist;
+  Log-Ausgaben unter [Convers]
+
+## 1.3.23
+
+- Oberflaeche im Design 01 "Quantum HUD": tiefer dunkler Hintergrund mit feinem
+  Raster und Eckklammern, neue Kopfzeile mit kompakten Verbinden/Trennen-,
+  Einstellungen- und Beenden-Knoepfen, eigene Tab-Leiste, Glas-Karten im Postfach
+  mit Cyan-Kante und neu gestaltete Monitor-Leiste
+- Das bisherige Design liegt gesichert unter `docs/design-alt-2026-12/`
+
 ## 1.3.22
 
 - HAMNET: 1:1-Chat ruft immer direkt ohne Digipeater-Weg; eine gelernte Mesh-Route

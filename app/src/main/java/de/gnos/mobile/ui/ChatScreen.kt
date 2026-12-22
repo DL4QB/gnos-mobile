@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -50,6 +53,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -310,6 +316,7 @@ fun ChatScreen(
             ConversView(
                 state = convers,
                 hasCallsign = hasCallsign,
+                linkReady = linkReady,
                 onStart = onStartConvers,
                 onStartRoom = onStartConversRoom,
                 onCancelRequest = onCancelConversRequest,
@@ -326,37 +333,80 @@ private fun ConversationListItem(
     conversation: Conversation,
     onClick: () -> Unit,
 ) {
+    // Aktive Verbindung deutlich hervorheben: gefuellte Cyan-Zeile mit Rahmen und Kante
     val connected = conversation.state == PeerState.CONNECTED
     val connecting = conversation.state == PeerState.CONNECTING
-    val container = when {
-        connected -> MaterialTheme.colorScheme.primaryContainer
-        connecting -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+    val shape = RoundedCornerShape(13.dp)
+    val borderColor = when {
+        connected -> HudAccent
+        connecting -> GnosTheme.colors.warn.copy(alpha = 0.85f)
+        else -> HudBorder.copy(alpha = 0.85f)
     }
-    Card(
-        colors = CardDefaults.cardColors(containerColor = container),
+    val bgColor = when {
+        connected -> Color(0xFF0E3F52)
+        connecting -> GnosTheme.colors.warnBg
+        else -> HudCardGlass
+    }
+    val barColor = when {
+        connected -> HudAccent
+        connecting -> GnosTheme.colors.warn
+        else -> HudBorder.copy(alpha = 0.45f)
+    }
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(shape)
+            .background(if (connected) {
+                Brush.linearGradient(listOf(Color(0xFF12526A), Color(0xFF0A2635)))
+            } else {
+                Brush.linearGradient(listOf(bgColor, bgColor))
+            }, shape)
+            .border(if (connected) 1.5.dp else 1.dp, borderColor, shape)
             .clickable(onClick = onClick),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .fillMaxHeight()
+                .background(barColor),
+        )
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (connected) {
+                        Box(
+                            modifier = Modifier
+                                .width(8.dp)
+                                .height(8.dp)
+                                .background(GnosTheme.colors.ok, CircleShape),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = conversation.peer,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (connected) Color(0xFFEAFDFF) else HudText,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = conversation.peer,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = (if (connected) "● " else "") +
-                        "${peerStateLabel(conversation.state)} • ${formatDateTime(conversation.lastTimeMs)}",
+                    text = peerStateLabel(conversation.state) + " • " + formatDateTime(conversation.lastTimeMs),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (connected) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (connected) FontWeight.Bold else FontWeight.Normal,
+                    color = when {
+                        connected -> GnosTheme.colors.ok
+                        connecting -> GnosTheme.colors.warn
+                        else -> HudNavHead
+                    },
+                    fontWeight = if (connected || connecting) FontWeight.Bold else FontWeight.Normal,
                 )
             }
             if (conversation.lastText.isNotBlank()) {
@@ -364,6 +414,7 @@ private fun ConversationListItem(
                 Text(
                     text = conversation.lastText,
                     style = MaterialTheme.typography.bodySmall,
+                    color = if (connected) Color(0xFFD6F4FF) else HudMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -752,6 +803,7 @@ private fun BroadcastView(
 private fun ConversView(
     state: ConversUiState,
     hasCallsign: Boolean,
+    linkReady: Boolean,
     onStart: (String, String) -> Unit,
     onStartRoom: () -> Unit,
     onCancelRequest: () -> Unit,
@@ -761,9 +813,11 @@ private fun ConversView(
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
-    LaunchedEffect(state.lines.size, state.lines.lastOrNull()?.timeMs) {
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // Liste ist umgekehrt (neueste Zeile unten): Position 0 ist das Ende.
+    LaunchedEffect(state.lines.size, state.lines.lastOrNull()?.timeMs, keyboardOpen) {
         if (state.lines.isNotEmpty()) {
-            listState.scrollToItem(0)
+            runCatching { listState.animateScrollToItem(0) }
         }
     }
 
@@ -878,9 +932,17 @@ private fun ConversView(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
+                if (!linkReady) {
+                    Text(
+                        text = "Zuerst die Schnittstelle verbinden (HAMNET oder Funk), danach startet Convers automatisch.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = GnosTheme.colors.warn,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
                 Button(
                     onClick = onStartRoom,
-                    enabled = hasCallsign && !state.connecting,
+                    enabled = hasCallsign && linkReady && !state.connecting,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(if (state.connecting) "Verbinde mit Convers 262 …" else "Convers verbinden (Kanal 262)")
@@ -905,10 +967,11 @@ private fun ConversView(
                 )
                 LazyColumn(
                     state = listState,
+                    reverseLayout = true,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(state.lines) { line -> ConversLineRow(line) }
+                    items(state.lines.asReversed()) { line -> ConversLineRow(line) }
                 }
             }
         }
@@ -924,12 +987,39 @@ private fun ConversLineRow(line: ConversLine) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         )
-        ConversLineKind.ACTION -> Text(
-            text = line.text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        )
+        ConversLineKind.ACTION -> {
+            // Aktionen wie Rundruf-Nachrichten mit Absenderfarbe und Farbkante
+            val station = if (line.outgoing) null else stationColor(line.nick)
+            val alignment = if (line.outgoing) Alignment.CenterEnd else Alignment.CenterStart
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = alignment) {
+                Surface(
+                    color = when {
+                        line.outgoing -> MaterialTheme.colorScheme.primaryContainer
+                        station != null -> station.bg
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.widthIn(max = 320.dp),
+                ) {
+                    Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+                        if (station != null) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(station.border),
+                            )
+                        }
+                        Text(
+                            text = line.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = station?.fg ?: MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
         else -> MessageBubble(
             sender = if (line.outgoing) "Ich" else line.nick,
             text = line.text,

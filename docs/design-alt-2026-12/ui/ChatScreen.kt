@@ -1,0 +1,1000 @@
+package de.gnos.mobile.ui
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import de.gnos.mobile.core.AppSettings
+import de.gnos.mobile.core.BroadcastMessage
+import de.gnos.mobile.core.ChatFileInfo
+import de.gnos.mobile.core.ChatMessage
+import de.gnos.mobile.core.ConversLine
+import de.gnos.mobile.core.ConversLineKind
+import de.gnos.mobile.core.ConversUiState
+import de.gnos.mobile.core.Conversation
+import de.gnos.mobile.core.FileTransferState
+import de.gnos.mobile.core.MAX_CHAT_FILE_BYTES
+import de.gnos.mobile.core.PeerState
+import de.gnos.mobile.core.isRadio
+
+@Composable
+fun ChatScreen(
+    settings: AppSettings,
+    conversations: List<Conversation>,
+    messages: List<ChatMessage>,
+    broadcasts: List<BroadcastMessage>,
+    broadcastStatus: String = "",
+    convers: ConversUiState = ConversUiState(),
+    linkReady: Boolean = false,
+    onOpenChat: (peer: String, via: String) -> Unit,
+    onCloseChat: (String) -> Unit,
+    onSendChat: (peer: String, text: String) -> Unit,
+    onSendChatFile: (peer: String, filename: String, data: ByteArray) -> Unit,
+    onCancelChatFile: (transferId: String) -> Unit,
+    onReadSharedFile: (storedName: String) -> ByteArray?,
+    onSendBroadcast: (text: String) -> Unit,
+    onSyncBroadcasts: () -> Unit = {},
+    onStartConvers: (peer: String, channel: String) -> Unit = { _, _ -> },
+    onAcceptConversInvite: () -> Unit = {},
+    onDeclineConversInvite: () -> Unit = {},
+    onCancelConversRequest: () -> Unit = {},
+    onSendConvers: (text: String) -> Unit = {},
+    onLeaveConvers: () -> Unit = {},
+    onStartConversRoom: () -> Unit = {},
+    pendingPeer: String? = null,
+    onPendingPeerHandled: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Chat, 1 = Rundruf, 2 = Convers
+    var selectedPeer by rememberSaveable { mutableStateOf<String?>(null) }
+    var newPeerInput by rememberSaveable { mutableStateOf("") }
+    var newPeerViaInput by rememberSaveable { mutableStateOf("") }
+    var newPeerError by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatInput by rememberSaveable { mutableStateOf("") }
+    var broadcastInput by rememberSaveable { mutableStateOf("") }
+
+    convers.pendingInvite?.let { invite ->
+        if (!invite.outgoing) {
+            AlertDialog(
+                onDismissRequest = onDeclineConversInvite,
+                title = { Text("Convers-Einladung") },
+                text = {
+                    Text("${invite.nick} lädt zu Convers ${invite.channel} ein (über ${invite.peer}).")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            subTab = 2
+                            onAcceptConversInvite()
+                        },
+                    ) { Text("Annehmen") }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDeclineConversInvite) { Text("Ablehnen") }
+                },
+            )
+        }
+    }
+
+    LaunchedEffect(pendingPeer) {
+        if (pendingPeer != null) {
+            subTab = 0
+            selectedPeer = pendingPeer
+            onPendingPeerHandled()
+        }
+    }
+
+    // Convers-Modus: beim Oeffnen des Reiters direkt mit Kanal 262 verbinden.
+    LaunchedEffect(subTab, linkReady) {
+        if (subTab == 2 && linkReady && !convers.active && !convers.connecting) {
+            onStartConversRoom()
+        }
+    }
+
+    val hasCallsign = settings.callsign.isNotBlank()
+    // Bei offener Tastatur wird der Platz knapp: Umschalter ausblenden, damit
+    // Eingabefeld und Text nicht abgeschnitten werden (wie die Hauptumschalter).
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+    if (subTab == 0 && selectedPeer != null) {
+        val peer = selectedPeer!!
+        val convState = conversations.firstOrNull { it.peer == peer }?.state ?: PeerState.DISCONNECTED
+        val peerMessages = messages.filter { it.peer == peer }
+        BackHandler { selectedPeer = null }
+        ChatDetailView(
+            peer = peer,
+            state = convState,
+            messages = peerMessages,
+            input = chatInput,
+            hasCallsign = hasCallsign,
+            isRadio = settings.interfaceType.isRadio(),
+            onInputChange = { chatInput = it },
+            onBack = { selectedPeer = null },
+            onConnect = { onOpenChat(peer, "") },
+            onDisconnect = { onCloseChat(peer) },
+            onSend = {
+                onSendChat(peer, chatInput)
+                chatInput = ""
+            },
+            onSendFile = { filename, data -> onSendChatFile(peer, filename, data) },
+            onCancelFile = onCancelChatFile,
+            onReadSharedFile = onReadSharedFile,
+            modifier = modifier,
+        )
+        return
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(12.dp),
+    ) {
+        if (!keyboardOpen) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = subTab == 0,
+                    onClick = { subTab = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                ) {
+                    Text("Chat")
+                }
+                SegmentedButton(
+                    selected = subTab == 1,
+                    onClick = { subTab = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                ) {
+                    Text("Rundruf")
+                }
+                SegmentedButton(
+                    selected = subTab == 2,
+                    onClick = { subTab = 2 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                ) {
+                    Text(if (convers.pendingInvite != null || convers.active) "Convers●" else "Convers")
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+        }
+
+        if (subTab == 0) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                OutlinedTextField(
+                    value = newPeerInput,
+                    onValueChange = {
+                        newPeerInput = it.uppercase()
+                        newPeerError = null
+                    },
+                    label = { Text("Neues Rufzeichen") },
+                    isError = newPeerError != null,
+                    supportingText = newPeerError?.let { err -> { Text(err) } },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = {
+                        val norm = normalizeCallsign(newPeerInput)
+                        val parsedVia = parseDigiPath(newPeerViaInput)
+                        if (!isValidCallsign(norm)) {
+                            newPeerError = "Ungültiges Rufzeichen"
+                        } else if (parsedVia == null) {
+                            newPeerError = "Ungültiger Digipeater-Weg (max. 2)"
+                        } else {
+                            newPeerInput = ""
+                            newPeerViaInput = ""
+                            newPeerError = null
+                            onOpenChat(norm, parsedVia.joinToString(","))
+                            selectedPeer = norm
+                        }
+                    },
+                    enabled = hasCallsign && newPeerInput.isNotBlank(),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Text("Öffnen")
+                }
+            }
+
+            OutlinedTextField(
+                value = newPeerViaInput,
+                onValueChange = {
+                    newPeerViaInput = it.uppercase()
+                    newPeerError = null
+                },
+                label = { Text("Digipeater-Weg (optional, max. 2)") },
+                placeholder = { Text("DL4QB-2") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            if (conversations.isEmpty()) {
+                Text(
+                    text = "Noch keine Verbindungen.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            } else {
+                Text(
+                    text = "Verbindungen",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(conversations, key = { it.peer }) { conv ->
+                        ConversationListItem(
+                            conversation = conv,
+                            onClick = { selectedPeer = conv.peer },
+                        )
+                    }
+                }
+            }
+        } else if (subTab == 1) {
+            BroadcastView(
+                broadcasts = broadcasts,
+                status = broadcastStatus,
+                input = broadcastInput,
+                hasCallsign = hasCallsign,
+                onInputChange = { broadcastInput = it },
+                onSend = {
+                    onSendBroadcast(broadcastInput)
+                    broadcastInput = ""
+                },
+                onSync = onSyncBroadcasts,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            ConversView(
+                state = convers,
+                hasCallsign = hasCallsign,
+                onStart = onStartConvers,
+                onStartRoom = onStartConversRoom,
+                onCancelRequest = onCancelConversRequest,
+                onSend = onSendConvers,
+                onLeave = onLeaveConvers,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConversationListItem(
+    conversation: Conversation,
+    onClick: () -> Unit,
+) {
+    val connected = conversation.state == PeerState.CONNECTED
+    val connecting = conversation.state == PeerState.CONNECTING
+    val container = when {
+        connected -> MaterialTheme.colorScheme.primaryContainer
+        connecting -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = container),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = conversation.peer,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = (if (connected) "● " else "") +
+                        "${peerStateLabel(conversation.state)} • ${formatDateTime(conversation.lastTimeMs)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (connected) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (connected) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
+            if (conversation.lastText.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = conversation.lastText,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatDetailView(
+    peer: String,
+    state: PeerState,
+    messages: List<ChatMessage>,
+    input: String,
+    hasCallsign: Boolean,
+    isRadio: Boolean,
+    onInputChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onSend: () -> Unit,
+    onSendFile: (filename: String, data: ByteArray) -> Unit,
+    onCancelFile: (transferId: String) -> Unit,
+    onReadSharedFile: (storedName: String) -> ByteArray?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var pendingRadioFile by remember { mutableStateOf<PickedFileResult.Ok?>(null) }
+    var filePickError by remember { mutableStateOf<String?>(null) }
+    var pendingSaveFile by remember { mutableStateOf<ChatFileInfo?>(null) }
+
+    val openDocLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        when (val res = readPickedDocument(context, uri, MAX_CHAT_FILE_BYTES)) {
+            is PickedFileResult.Error -> filePickError = res.reason
+            is PickedFileResult.Ok -> {
+                if (isRadio) {
+                    pendingRadioFile = res
+                } else {
+                    onSendFile(res.name, res.data)
+                }
+            }
+        }
+    }
+
+    val saveDocLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*"),
+    ) { uri ->
+        val file = pendingSaveFile
+        pendingSaveFile = null
+        if (uri == null || file == null) return@rememberLauncherForActivityResult
+        val bytes = onReadSharedFile(file.storedName)
+        val ok = bytes != null && saveBytesToUri(context, uri, bytes)
+        Toast.makeText(
+            context,
+            if (ok) "Gespeichert: ${file.name}" else "Speichern fehlgeschlagen",
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    filePickError?.let { err ->
+        AlertDialog(
+            onDismissRequest = { filePickError = null },
+            title = { Text("Datei nicht auswählbar") },
+            text = { Text(err) },
+            confirmButton = {
+                TextButton(onClick = { filePickError = null }) { Text("OK") }
+            },
+        )
+    }
+
+    pendingRadioFile?.let { picked ->
+        AlertDialog(
+            onDismissRequest = { pendingRadioFile = null },
+            title = { Text("Datei über Funk senden?") },
+            text = {
+                Text(
+                    "Datei: ${picked.name} (${formatBytes(picked.data.size)})\n" +
+                        "Geschätzte Dauer bei 2400 Baud (ca. 100 Byte/s): " +
+                        "${estimateRadioDuration(picked.data.size)}.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRadioFile = null
+                        onSendFile(picked.name, picked.data)
+                    },
+                ) { Text("Senden") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRadioFile = null }) { Text("Abbrechen") }
+            },
+        )
+    }
+
+    val listState = rememberLazyListState()
+    // Auch beim Oeffnen der Tastatur ans Ende, sonst verdeckt sie die letzten Zeilen
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(messages.size, keyboardOpen) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(onClick = onBack) {
+                Text("Zurück")
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = peer,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = peerStateLabel(state),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (state == PeerState.CONNECTED) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            if (state == PeerState.DISCONNECTED) {
+                OutlinedButton(onClick = onConnect, enabled = hasCallsign) {
+                    Text("Verbinden")
+                }
+            } else {
+                OutlinedButton(onClick = onDisconnect) {
+                    Text("Trennen")
+                }
+            }
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(messages) { msg ->
+                val file = msg.file
+                if (file != null) {
+                    FileTransferBubble(
+                        sender = if (msg.outgoing) "Ich" else msg.peer,
+                        file = file,
+                        timeMs = msg.timeMs,
+                        outgoing = msg.outgoing,
+                        onCancel = { onCancelFile(file.transferId) },
+                        onSaveAs = {
+                            pendingSaveFile = file
+                            saveDocLauncher.launch(file.name)
+                        },
+                        onShare = {
+                            if (!shareBytes(context, file.name, storedName = file.storedName)) {
+                                Toast.makeText(context, "Teilen nicht möglich", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    )
+                } else {
+                    MessageBubble(
+                        sender = if (msg.outgoing) "Ich" else msg.peer,
+                        text = msg.text,
+                        timeMs = msg.timeMs,
+                        outgoing = msg.outgoing,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        OutlinedTextField(
+            value = input,
+            onValueChange = onInputChange,
+            label = { Text("Nachricht") },
+            placeholder = { Text("Text eingeben …") },
+            singleLine = false,
+            minLines = 1,
+            maxLines = 5,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                onClick = { openDocLauncher.launch(arrayOf("*/*")) },
+                enabled = hasCallsign,
+            ) {
+                Text("Datei")
+            }
+            Button(
+                onClick = onSend,
+                enabled = hasCallsign && input.isNotBlank(),
+            ) {
+                Text("Senden")
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileTransferBubble(
+    sender: String,
+    file: ChatFileInfo,
+    timeMs: Long,
+    outgoing: Boolean,
+    onCancel: () -> Unit,
+    onSaveAs: () -> Unit,
+    onShare: () -> Unit,
+) {
+    val alignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart
+    val containerColor = if (outgoing) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = alignment,
+    ) {
+        Surface(
+            color = containerColor,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "$sender • ${formatTime(timeMs)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "${file.name} (${formatBytes(file.size)})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (file.state == FileTransferState.TRANSFERRING) {
+                    val progress = if (file.total > 0) {
+                        (file.transferred.toFloat() / file.total.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "${file.transferred} / ${file.total} B",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (file.detail.isNotBlank()) {
+                    Text(
+                        text = file.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (file.state == FileTransferState.FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                if (file.state == FileTransferState.TRANSFERRING) {
+                    OutlinedButton(onClick = onCancel) {
+                        Text("Abbrechen")
+                    }
+                } else if (!outgoing && file.state == FileTransferState.DONE && file.storedName.isNotBlank()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onSaveAs) {
+                            Text("Speichern unter")
+                        }
+                        OutlinedButton(onClick = onShare) {
+                            Text("Teilen")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BroadcastView(
+    broadcasts: List<BroadcastMessage>,
+    status: String,
+    input: String,
+    hasCallsign: Boolean,
+    onInputChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onSync: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(broadcasts.size, broadcasts.lastOrNull()?.timeMs) {
+        if (broadcasts.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = status.ifBlank { "Rundrufe der letzten 24 h nachholen" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+            OutlinedButton(onClick = onSync, enabled = hasCallsign) {
+                Text("Nachholen")
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        LazyColumn(
+            state = listState,
+            reverseLayout = true,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(broadcasts.asReversed()) { msg ->
+                MessageBubble(
+                    sender = if (msg.synced) "↺ ${msg.from}" else msg.from,
+                    text = msg.text,
+                    timeMs = msg.timeMs,
+                    outgoing = msg.outgoing,
+                    stationKey = msg.from,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = onInputChange,
+                label = { Text("Rundruf") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = onSend,
+                enabled = hasCallsign && input.isNotBlank(),
+            ) {
+                Text("Senden")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversView(
+    state: ConversUiState,
+    hasCallsign: Boolean,
+    onStart: (String, String) -> Unit,
+    onStartRoom: () -> Unit,
+    onCancelRequest: () -> Unit,
+    onSend: (String) -> Unit,
+    onLeave: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var input by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.lines.size, state.lines.lastOrNull()?.timeMs) {
+        if (state.lines.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        if (state.active) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (state.roomMode) "Convers Kanal ${state.channel} (${state.peer})"
+                        else "Convers ${state.channel}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (state.roomMode) {
+                        Text(
+                            text = "Ping-Pong-Kanal ${state.channel} · Gegenstelle ${state.peer}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!state.roomMode && state.topic.isNotBlank()) {
+                        Text(
+                            text = "Thema: ${state.topic}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!state.roomMode && state.members.isNotEmpty()) {
+                        Text(
+                            text = "Mitglieder: ${state.members.joinToString(", ")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                OutlinedButton(onClick = onLeave) {
+                    Text("Verlassen")
+                }
+            }
+            if (state.status.isNotBlank()) {
+                Text(
+                    text = state.status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            LazyColumn(
+                state = listState,
+                reverseLayout = true,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(state.lines.asReversed()) { line -> ConversLineRow(line) }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text(if (state.roomMode) "Nachricht (/join 262, /who, /help)" else "Nachricht (/help)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = {
+                        onSend(input)
+                        input = ""
+                    },
+                    enabled = input.isNotBlank(),
+                ) {
+                    Text("Senden")
+                }
+            }
+        } else {
+            val pending = state.pendingInvite
+            if (pending != null && pending.outgoing) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Warte auf Zustimmung von ${pending.peer} für ${pending.channel} …",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(onClick = onCancelRequest) {
+                            Text("Abbrechen")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            } else if (pending == null) {
+                Text(
+                    text = "Convers verbindet sich über DL4QB-2 direkt zum Convers-Raum " +
+                        "und meldet sich im Ping-Pong-Kanal 262 an (wie in der Weboberfläche am PC).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = onStartRoom,
+                    enabled = hasCallsign && !state.connecting,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (state.connecting) "Verbinde mit Convers 262 …" else "Convers verbinden (Kanal 262)")
+                }
+            }
+            if (state.status.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = state.status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.lines.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+                Text(
+                    text = "Zuletzt ${state.channel}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(state.lines) { line -> ConversLineRow(line) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversLineRow(line: ConversLine) {
+    when (line.kind) {
+        ConversLineKind.INFO -> Text(
+            text = line.text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        )
+        ConversLineKind.ACTION -> Text(
+            text = line.text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        )
+        else -> MessageBubble(
+            sender = if (line.outgoing) "Ich" else line.nick,
+            text = line.text,
+            timeMs = line.timeMs,
+            outgoing = line.outgoing,
+            stationKey = line.nick,
+        )
+    }
+}
+
+@Composable
+private fun MessageBubble(
+    sender: String,
+    text: String,
+    timeMs: Long,
+    outgoing: Boolean,
+    stationKey: String? = null,
+) {
+    val alignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart
+    val station = if (outgoing) null else stationColor(stationKey)
+    val containerColor = when {
+        outgoing -> MaterialTheme.colorScheme.primaryContainer
+        station != null -> station.bg
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val headStyle = MaterialTheme.typography.labelSmall
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = alignment,
+    ) {
+        Surface(
+            color = containerColor,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+                if (station != null) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(station.border),
+                    )
+                }
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    color = station?.fg ?: muted,
+                                    fontWeight = if (station != null) FontWeight.SemiBold else FontWeight.Normal,
+                                ),
+                            ) { append(sender) }
+                            withStyle(SpanStyle(color = muted)) { append(" • ${formatTime(timeMs)}") }
+                        },
+                        style = headStyle,
+                    )
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+    }
+}

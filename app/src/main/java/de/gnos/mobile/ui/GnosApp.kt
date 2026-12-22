@@ -15,9 +15,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import de.gnos.mobile.core.AppLog
 import de.gnos.mobile.core.GnosCore
@@ -89,8 +87,11 @@ fun GnosApp(
 
     GnosHudTheme {
         Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier
+                .fillMaxSize()
+                .hudBackground(),
+            color = Color.Transparent,
+            contentColor = HudText,
         ) {
             Column(
                 modifier = Modifier
@@ -143,40 +144,14 @@ fun GnosApp(
                         )
                     } else {
                         if (!keyboardOpen) {
-                            SingleChoiceSegmentedButtonRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                            ) {
-                                SegmentedButton(
-                                    selected = mainTab == 0,
-                                    onClick = { mainTab = 0 },
-                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
-                                ) {
-                                    Text("Postfach")
-                                }
-                                SegmentedButton(
-                                    selected = mainTab == 1,
-                                    onClick = { mainTab = 1 },
-                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
-                                ) {
-                                    Text("Chat")
-                                }
-                                SegmentedButton(
-                                    selected = mainTab == 2,
-                                    onClick = { mainTab = 2 },
-                                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
-                                ) {
-                                    Text("MHeard")
-                                }
-                                SegmentedButton(
-                                    selected = mainTab == 3,
-                                    onClick = { mainTab = 3 },
-                                    shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
-                                ) {
-                                    Text("Media")
-                                }
-                            }
+                            // Design 01: Tab-Leiste direkt unter der Kopfzeile (ohne Lagefeld,
+                            // damit Chat/Rundruf mehr Platz haben)
+                            HudTabs(
+                                labels = listOf("Postfach", "Chat", "MHeard", "Media"),
+                                selected = mainTab,
+                                onSelect = { mainTab = it },
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
                         }
 
                         when (mainTab) {

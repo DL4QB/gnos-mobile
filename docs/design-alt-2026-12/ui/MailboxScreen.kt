@@ -1,0 +1,692 @@
+package de.gnos.mobile.ui
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import de.gnos.mobile.core.AppSettings
+import de.gnos.mobile.core.MailItem
+import de.gnos.mobile.core.MailState
+import de.gnos.mobile.core.isRadio
+import de.gnos.mobile.protocol.gnos.Attachment
+import de.gnos.mobile.protocol.gnos.MAX_ATTACHMENT
+import de.gnos.mobile.protocol.gnos.attachmentFilename
+import de.gnos.mobile.protocol.gnos.packAttachment
+import de.gnos.mobile.protocol.gnos.unpackAttachment
+
+@Composable
+fun MailboxScreen(
+    settings: AppSettings,
+    mails: List<MailItem>,
+    mailStatus: String,
+    onFetchMail: () -> Unit,
+    onMarkRead: (String) -> Unit,
+    onDeleteMail: (String) -> Unit,
+    onSendMail: (to: String, subject: String, body: String) -> Unit,
+    onResendMail: (String) -> Unit,
+    pendingMailTo: String? = null,
+    onPendingMailToHandled: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    var selectedMailId by rememberSaveable { mutableStateOf<String?>(null) }
+    var composing by rememberSaveable { mutableStateOf(false) }
+    var replying by rememberSaveable { mutableStateOf(false) }
+    var deleteConfirmId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSent by rememberSaveable { mutableStateOf(false) }
+
+    var draftTo by rememberSaveable { mutableStateOf("") }
+    var draftSubject by rememberSaveable { mutableStateOf("") }
+    var draftBody by rememberSaveable { mutableStateOf("") }
+    var draftAttachment by remember { mutableStateOf<Attachment?>(null) }
+
+    fun resetDraft() {
+        draftTo = ""
+        draftSubject = ""
+        draftBody = ""
+        draftAttachment = null
+        replying = false
+    }
+
+    LaunchedEffect(pendingMailTo) {
+        if (pendingMailTo != null) {
+            selectedMailId = null
+            if (replying) resetDraft()
+            draftTo = pendingMailTo
+            composing = true
+            onPendingMailToHandled()
+        }
+    }
+
+    if (deleteConfirmId != null) {
+        val idToDelete = deleteConfirmId!!
+        AlertDialog(
+            onDismissRequest = { deleteConfirmId = null },
+            title = { Text("Mail löschen?") },
+            text = { Text("Möchtest du diese Mail wirklich löschen?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteMail(idToDelete)
+                        if (selectedMailId == idToDelete) {
+                            selectedMailId = null
+                        }
+                        deleteConfirmId = null
+                    }
+                ) {
+                    Text("Löschen")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmId = null }) {
+                    Text("Abbrechen")
+                }
+            },
+        )
+    }
+
+    if (composing) {
+        val cancelCompose = {
+            if (replying) resetDraft()
+            composing = false
+        }
+        BackHandler(onBack = cancelCompose)
+        MailComposeView(
+            title = if (replying) "Antworten" else "Neue Mail",
+            hasCallsign = settings.callsign.isNotBlank(),
+            isRadio = settings.interfaceType.isRadio(),
+            to = draftTo,
+            recipientPlaceholder = "Rufzeichen oder name@darc.de",
+            subject = draftSubject,
+            body = draftBody,
+            attachment = draftAttachment,
+            onToChange = { draftTo = it },
+            onSubjectChange = { draftSubject = it },
+            onBodyChange = { draftBody = it },
+            onAttachmentChange = { draftAttachment = it },
+            onCancel = cancelCompose,
+            onSend = { packedBody ->
+                onSendMail(draftTo, draftSubject, packedBody)
+                resetDraft()
+                composing = false
+            },
+            modifier = modifier,
+        )
+        return
+    }
+
+    val selectedMail = selectedMailId?.let { id -> mails.firstOrNull { it.id == id } }
+    if (selectedMail != null) {
+        BackHandler { selectedMailId = null }
+        MailDetailView(
+            mail = selectedMail,
+            hasCallsign = settings.callsign.isNotBlank(),
+            isRadio = settings.interfaceType.isRadio(),
+            onBack = { selectedMailId = null },
+            onReply = {
+                draftTo = selectedMail.from.trim().uppercase()
+                draftSubject = replySubject(selectedMail.subject)
+                draftBody = replyBody(selectedMail)
+                draftAttachment = null
+                replying = true
+                selectedMailId = null
+                composing = true
+            },
+            onResend = {
+                onResendMail(selectedMail.id)
+                selectedMailId = null
+            },
+            onDelete = { deleteConfirmId = selectedMail.id },
+            modifier = modifier,
+        )
+        return
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val buttonPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+            OutlinedButton(
+                onClick = onFetchMail,
+                enabled = settings.callsign.isNotBlank(),
+                contentPadding = buttonPadding,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Abholen", maxLines = 1, softWrap = false)
+            }
+            Button(
+                onClick = {
+                    if (replying) resetDraft()
+                    composing = true
+                },
+                enabled = settings.callsign.isNotBlank(),
+                contentPadding = buttonPadding,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Neue Mail", maxLines = 1, softWrap = false)
+            }
+            if (showSent) {
+                Button(
+                    onClick = { showSent = true },
+                    contentPadding = buttonPadding,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Gesendet", maxLines = 1, softWrap = false)
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { showSent = true },
+                    contentPadding = buttonPadding,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Gesendet", maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        if (showSent) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Gesendet (${mails.count { it.state == MailState.SENT }})",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = { showSent = false }) {
+                    Text("Postfach")
+                }
+            }
+        }
+
+        if (mailStatus.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = mailStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        val visibleMails = (if (showSent) {
+            mails.filter { it.state == MailState.SENT }
+        } else {
+            mails.filter { it.state != MailState.SENT }
+        }).sortedByDescending { it.timeMs }
+        if (visibleMails.isEmpty()) {
+            Text(
+                text = if (showSent) "Keine gesendeten Mails." else "Keine Mails vorhanden.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 16.dp),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(visibleMails, key = { it.id }) { item ->
+                    MailListItem(
+                        mail = item,
+                        onClick = {
+                            if (!item.read) {
+                                onMarkRead(item.id)
+                            }
+                            selectedMailId = item.id
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MailListItem(
+    mail: MailItem,
+    onClick: () -> Unit,
+) {
+    val containerColor = if (!mail.read) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+    }
+    val weight = if (!mail.read) FontWeight.Bold else FontWeight.Normal
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (!mail.read) "● ${mail.from} → ${mail.to}" else "${mail.from} → ${mail.to}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = weight,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = formatDateTime(mail.timeMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = mail.subject,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = weight,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = mailStateLabel(mail),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MailDetailView(
+    mail: MailItem,
+    hasCallsign: Boolean,
+    isRadio: Boolean,
+    onBack: () -> Unit,
+    onReply: () -> Unit,
+    onResend: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val (displayBody, attachment) = remember(mail.id, mail.body) { unpackAttachment(mail.body) }
+    var confirmRadioResend by remember { mutableStateOf(false) }
+
+    val saveAttachmentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*"),
+    ) { uri ->
+        val att = attachment ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = saveBytesToUri(context, uri, att.data)
+        Toast.makeText(
+            context,
+            if (ok) "Gespeichert: ${att.name}" else "Speichern fehlgeschlagen",
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    if (confirmRadioResend && attachment != null) {
+        val mailBytes = mail.body.toByteArray(Charsets.UTF_8).size
+        AlertDialog(
+            onDismissRequest = { confirmRadioResend = false },
+            title = { Text("Mail mit Anhang über Funk senden?") },
+            text = {
+                Text(
+                    "Anhang: ${attachment.name} (${formatBytes(attachment.size)})\n" +
+                        "Geschätzte Dauer bei 2400 Baud (ca. 100 Byte/s): " +
+                        "${estimateRadioDuration(mailBytes)}.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRadioResend = false
+                        onResend()
+                    },
+                ) { Text("Senden") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRadioResend = false }) { Text("Abbrechen") }
+            },
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(onClick = onBack) {
+                Text("Zurück")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (mail.state == MailState.RECEIVED) {
+                    Button(
+                        onClick = onReply,
+                        enabled = hasCallsign && mail.from.isNotBlank(),
+                    ) {
+                        Text("Antworten")
+                    }
+                }
+                if (mail.state == MailState.FAILED) {
+                    Button(
+                        onClick = {
+                            if (isRadio && attachment != null) {
+                                confirmRadioResend = true
+                            } else {
+                                onResend()
+                            }
+                        },
+                        enabled = hasCallsign,
+                    ) {
+                        Text("Erneut senden")
+                    }
+                }
+                OutlinedButton(onClick = onDelete) {
+                    Text("Löschen")
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = mail.subject,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Von: ${mail.from}   An: ${mail.to}",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            text = "${formatDateTime(mail.timeMs)} • ${mailStateLabel(mail)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (attachment != null) {
+            Spacer(Modifier.height(8.dp))
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "Anhang: ${attachment.name} (${formatBytes(attachment.size)})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { saveAttachmentLauncher.launch(attachment.name) }) {
+                            Text("Speichern unter")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (!shareBytes(context, attachment.name, data = attachment.data)) {
+                                    Toast.makeText(context, "Teilen nicht möglich", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        ) {
+                            Text("Teilen")
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        Text(
+            text = displayBody,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+        )
+    }
+}
+
+@Composable
+private fun MailComposeView(
+    title: String,
+    hasCallsign: Boolean,
+    isRadio: Boolean,
+    to: String,
+    recipientPlaceholder: String,
+    subject: String,
+    body: String,
+    attachment: Attachment?,
+    onToChange: (String) -> Unit,
+    onSubjectChange: (String) -> Unit,
+    onBodyChange: (String) -> Unit,
+    onAttachmentChange: (Attachment?) -> Unit,
+    onCancel: () -> Unit,
+    onSend: (packedBody: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var attachError by remember { mutableStateOf<String?>(null) }
+    var pendingRadioSend by remember { mutableStateOf<String?>(null) }
+
+    val attachLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        when (val res = readPickedDocument(context, uri, MAX_ATTACHMENT)) {
+            is PickedFileResult.Error -> attachError = res.reason
+            is PickedFileResult.Ok -> {
+                val validName = try {
+                    attachmentFilename(res.name)
+                } catch (e: IllegalArgumentException) {
+                    attachError = "Ungültiger Dateiname: ${res.name}"
+                    return@rememberLauncherForActivityResult
+                }
+                attachError = null
+                onAttachmentChange(Attachment(validName, res.data.size, res.data))
+            }
+        }
+    }
+
+    pendingRadioSend?.let { packed ->
+        val mailBytes = packed.toByteArray(Charsets.UTF_8).size
+        AlertDialog(
+            onDismissRequest = { pendingRadioSend = null },
+            title = { Text("Mail mit Anhang über Funk senden?") },
+            text = {
+                Text(
+                    "Anhang: ${attachment?.name.orEmpty()} (${formatBytes(attachment?.size ?: 0)})\n" +
+                        "Geschätzte Dauer bei 2400 Baud (ca. 100 Byte/s): " +
+                        "${estimateRadioDuration(mailBytes)}.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRadioSend = null
+                        onSend(packed)
+                    },
+                ) { Text("Senden") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRadioSend = null }) { Text("Abbrechen") }
+            },
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(12.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onCancel) {
+                    Text("Abbrechen")
+                }
+                Button(
+                    onClick = {
+                        val packed = if (attachment != null) {
+                            packAttachment(body, attachment.name, attachment.data)
+                        } else {
+                            body
+                        }
+                        if (isRadio && attachment != null) {
+                            pendingRadioSend = packed
+                        } else {
+                            onSend(packed)
+                        }
+                    },
+                    enabled = hasCallsign && to.isNotBlank() && (body.isNotBlank() || attachment != null),
+                ) {
+                    Text("Senden")
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = to,
+            onValueChange = { onToChange(if ('@' in it) it else it.uppercase()) },
+            label = { Text("An") },
+            placeholder = {
+                if (recipientPlaceholder.isNotBlank()) {
+                    Text(recipientPlaceholder, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f))
+                }
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = subject,
+            onValueChange = onSubjectChange,
+            label = { Text("Betreff") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(onClick = { attachLauncher.launch(arrayOf("*/*")) }) {
+                Text(if (attachment == null) "Anhang (max. 50 kB)" else "Anhang ersetzen")
+            }
+            if (attachment != null) {
+                Text(
+                    text = "${attachment.name} (${formatBytes(attachment.size)})",
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(onClick = { onAttachmentChange(null) }) {
+                    Text("Entfernen")
+                }
+            }
+        }
+        attachError?.let { err ->
+            Text(
+                text = err,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        OutlinedTextField(
+            value = body,
+            onValueChange = onBodyChange,
+            label = { Text("Text") },
+            minLines = 6,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+internal fun replySubject(subject: String): String {
+    val clean = subject.replace("\r", " ").replace("\n", " ").trim()
+    if (clean.isEmpty()) return "Re:"
+    val lower = clean.lowercase()
+    return if (lower.startsWith("re:") || lower.startsWith("aw:")) clean else "Re: $clean"
+}
+
+internal fun replyBody(mail: MailItem): String {
+    val (plainText, _) = unpackAttachment(mail.body)
+    val trimmed = plainText.replace("\r\n", "\n").trimEnd()
+    if (trimmed.isEmpty()) return ""
+    val quoted = trimmed.lines().joinToString("\n") { line ->
+        if (line.isEmpty()) ">" else "> $line"
+    }
+    return "\n\nAm ${formatDateTime(mail.timeMs)} schrieb ${mail.from}:\n$quoted"
+}

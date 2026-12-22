@@ -738,18 +738,22 @@ class RealCore(
             return
         }
         if (conversConnecting) return
+        AppLog.info("Convers", "Verbinden angefordert (Schnittstelle=${_settings.value.interfaceType}, Forwarder=${_settings.value.forwarder})")
         val own = ownAddress()
         if (own == null) {
             setConversStatus("Bitte zuerst ein Rufzeichen eintragen")
+            AppLog.info("Convers", "Abbruch: kein Rufzeichen")
             return
         }
         val current = transport
         if (current == null || !current.isReady) {
             setConversStatus("Schnittstelle nicht verbunden")
+            AppLog.info("Convers", "Abbruch: Schnittstelle nicht verbunden")
             return
         }
         if (!current.mayTransmit) {
             setConversStatus("Senden gesperrt")
+            AppLog.info("Convers", "Abbruch: Senden gesperrt")
             return
         }
         val forwarder = normalize(_settings.value.forwarder) ?: normalize("DL4QB-2")
@@ -772,9 +776,11 @@ class RealCore(
         } else {
             emptyList()
         }
+        AppLog.info("Convers", "Ziel $roomCall, Weg=${via.joinToString(",") { it.toString() }.ifBlank { "direkt" }}")
         val (session, problem) = ensureSession(roomCall, mailOnly = false, viaOverride = via, connectRetry = 2)
         if (session == null) {
             setConversStatus("Convers nicht möglich: $problem")
+            AppLog.info("Convers", "Verbindung nicht moeglich: $problem")
             return
         }
         if (sessions.values.any { it !== session && it.conversRoom }) {
@@ -806,6 +812,7 @@ class RealCore(
         conversMembers.add(conversNick)
         conversLines = emptyList()
         store.saveConversLines(emptyList())
+        AppLog.info("Convers", "Verbunden mit ${session.peer}, Kanal $CONVERS_ROOM_CHANNEL")
         publishConvers("Convers Kanal $CONVERS_ROOM_CHANNEL verbunden (${session.peer})")
         addConversLine(ConversLineKind.INFO, "", "Convers $CONVERS_ROOM_CHANNEL über ${session.peer} verbunden.")
     }
@@ -1690,6 +1697,7 @@ class RealCore(
             publishConvers(if (wasRoom) "Convers ${conversChannel} beendet: $reason" else "Convers ${conversChannel} beendet: $reason")
         } else if (session.conversRoom && conversConnecting) {
             conversConnecting = false
+            AppLog.info("Convers", "Verbindung fehlgeschlagen: $reason")
             publishConvers("Convers-Verbindung fehlgeschlagen: $reason")
         }
         session.conversRoom = false

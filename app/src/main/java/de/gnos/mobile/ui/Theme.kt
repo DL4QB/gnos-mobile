@@ -1,26 +1,34 @@
 package de.gnos.mobile.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
-// HUD-Farbpalette ("Lagezentrum") aus gnos-ng hud.css ([data-ui="hud"])
+// Design 01 "Quantum HUD": Tiefschwarz mit Cyan, Radar-Orb und Glasflaechen.
+// Bisherige Palette und Oberflaeche liegen in docs/design-alt-2026-12/.
 val HudNavBg = Color(0xFF050B12)
 val HudNavActive = Color(0xFF0C2233)
 val HudNavText = Color(0xFFB8E6F5)
 val HudNavHead = Color(0xFF5E8CA3)
-val HudBg = Color(0xFF03080D)
+val HudBg = Color(0xFF030B12)
 val HudCard = Color(0xFF07121B)
 val HudBorder = Color(0xFF12405A)
-val HudText = Color(0xFFDDF4FF)
+val HudText = Color(0xFFEAFDFF)
 val HudMuted = Color(0xFF86AFC4)
 val HudAccent = Color(0xFF2BE3FF)
 val HudAccentText = Color(0xFF021015)
 val HudAccentSoft = Color(0xFF0A2635)
+// Zusaetzliche Flaechen fuer Karten und Tab-Leiste (Design 01)
+val HudCardGlass = Color(0xB807121B)
+val HudAccentLine = Color(0x522BE3FF)
+val HudGridLine = Color(0x0D2BE3FF)
 val HudOk = Color(0xFF3DFFA0)
 val HudOkBg = Color(0xFF062419)
 val HudWarn = Color(0xFFFFC94A)
@@ -149,6 +157,15 @@ private val HudDarkColorScheme = darkColorScheme(
     onErrorContainer = HudErr,
 )
 
+// Design 01: weiche, moderne Radien fuer Karten, Dialoge und Felder
+private val HudShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(11.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(26.dp),
+)
+
 @Composable
 fun GnosHudTheme(
     content: @Composable () -> Unit,
@@ -156,6 +173,7 @@ fun GnosHudTheme(
     CompositionLocalProvider(LocalGnosColors provides GnosExtraColors()) {
         MaterialTheme(
             colorScheme = HudDarkColorScheme,
+            shapes = HudShapes,
             content = content,
         )
     }

@@ -14,15 +14,18 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.gnos.mobile.core.MonitorEntry
 
 @Composable
@@ -50,26 +53,37 @@ fun MonitorBar(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = GnosTheme.colors.monBg,
-        tonalElevation = 3.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider()
+            HorizontalDivider(color = HudBorder.copy(alpha = 0.8f))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggleExpand)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Monitor (${entries.size})",
-                    style = MaterialTheme.typography.labelLarge,
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = HudNavHead, letterSpacing = 1.2.sp)) {
+                            append("MONITOR ")
+                        }
+                        withStyle(SpanStyle(color = HudAccent, fontWeight = FontWeight.Bold)) {
+                            append("(${entries.size})")
+                        }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                TextButton(onClick = onToggleExpand) {
-                    Text(if (expanded) "Einklappen" else "Ausklappen")
-                }
+                Text(
+                    text = if (expanded) "EINKLAPPEN \u25B2" else "AUSKLAPPEN \u25B2",
+                    color = HudAccent,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp,
+                )
             }
 
             if (!expanded) {
@@ -98,13 +112,7 @@ fun MonitorBar(
                         }
                     } else {
                         recent.forEach { entry ->
-                            Text(
-                                text = formatMonitorLine(entry),
-                                color = monitorColorFor(entry),
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            MonitorLineRow(entry, singleLine = true)
                         }
                         repeat(COLLAPSED_LINES - recent.size) {
                             Text(
@@ -144,11 +152,27 @@ fun MonitorBar(
 private const val COLLAPSED_LINES = 3
 
 @Composable
-private fun MonitorLineRow(entry: MonitorEntry) {
+private fun MonitorLineRow(entry: MonitorEntry, singleLine: Boolean = false) {
+    val dir = if (entry.tx) "TX" else "RX"
+    val time = formatTime(entry.timeMs)
+    val body = "${entry.source}>${entry.destination}: ${entry.text}"
+    val lineColor = monitorColorFor(entry)
     Text(
-        text = formatMonitorLine(entry),
-        color = monitorColorFor(entry),
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = lineColor, fontWeight = FontWeight.Bold)) {
+                append(dir)
+            }
+            append(" ")
+            withStyle(SpanStyle(color = GnosTheme.colors.monSys)) {
+                append(time)
+            }
+            append(" ")
+            append(body)
+        },
+        color = lineColor,
         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+        maxLines = if (singleLine) 1 else 2,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
