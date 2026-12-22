@@ -13,6 +13,20 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 >
 > <img src="docs/img/qr-download.png" width="200" alt="QR-Code zum Download">
 >
+> **Alternative: Google Play Store (mit automatischen Updates).** Wer den APK-Weg nicht
+> gehen möchte, kann die App über Google Play installieren. Dafür bitte vorher eine E-Mail
+> mit Ihrer **Google-/Play-Store-E-Mail-Adresse** an
+> **dl4qb [ät] darc [punkt] de** senden und um Eintragung als **Tester** bitten
+> ([ät] durch @ und [punkt] durch . ersetzen). **Erst nach der Freischaltung** ist die App
+> unter diesem Link sichtbar:
+> [https://play.google.com/apps/internaltest/4701569856188028058](https://play.google.com/apps/internaltest/4701569856188028058)
+>
+> <img src="docs/img/qr-playstore.png" width="200" alt="QR-Code zur Play-Store-Installation (nur nach Freischaltung als Tester)">
+>
+> **Wichtig:** Der Play-Store-Weg funktioniert nur mit der E-Mail-Adresse, die Sie an
+> **dl4qb [ät] darc [punkt] de** gesendet und als Tester freischalten lassen haben.
+> Danach erhalten Sie die App inklusive Updates direkt über Google Play.
+>
 > **Schon installiert?** [Neue Version einspielen](#updates-installieren)
 
 ## Das kann die App
@@ -263,7 +277,7 @@ zum Beenden.
 - **Neue Mail:** schreibt eine Mail. Das Feld **„An“** ist leer; als grauer Hinweis steht
   „Rufzeichen oder name@darc.de“. Eine Mail antippen, um sie zu lesen.
 - **Internet-Mail:** Statt eines Rufzeichens eine E-Mail-Adresse eintragen, z. B.
-  `dl4qb@darc.de` (die Kurzform `dl4qb@darc` wird zu `dl4qb@darc.de` ergänzt). Die App schickt die
+  `dl1abc@darc.de` (die Kurzform `dl1abc@darc` wird zu `dl1abc@darc.de` ergänzt). Die App schickt die
   Mail über den Mail-Forwarder an das Internet-Gateway; Antworten aus dem Internet kommen als
   normale Mail im Postfach an.
 - **Gesendet:** zeigt alle erfolgreich gesendeten Mails; mit **Posteingang** zurück zur Hauptliste.
