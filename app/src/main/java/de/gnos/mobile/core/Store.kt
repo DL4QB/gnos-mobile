@@ -389,6 +389,44 @@ class Store(private val dir: File) {
         mediaDataFile.delete()
     }
 
+    /** Ausstehende Media-Loeschungen (Datei deleted.dat, keine Datenbank). */
+    fun loadMediaTombstones(): List<MediaTombstone> {
+        val file = File(mediaDir, "deleted.dat")
+        val lines = readLinesSafe(file) ?: return emptyList()
+        val nowSec = System.currentTimeMillis() / 1000L
+        val result = ArrayList<MediaTombstone>(lines.size)
+        for (line in lines) {
+            if (line.isEmpty()) continue
+            val parts = line.split('\t')
+            if (parts.size != 3) continue
+            val id = unescape(parts[0]).lowercase()
+            if (!Regex("^[0-9a-f]{16,64}$").matches(id)) continue
+            val deletedAt = parts[1].toLongOrNull() ?: continue
+            // Der Server nimmt nur Loeschungen der letzten 7 Tage an
+            if (deletedAt < nowSec - 7L * 86400L) continue
+            val by = unescape(parts[2]).uppercase()
+            result.add(MediaTombstone(id, deletedAt, by))
+        }
+        return result
+    }
+
+    fun saveMediaTombstones(tombstones: List<MediaTombstone>) {
+        val file = File(mediaDir, "deleted.dat")
+        if (tombstones.isEmpty()) {
+            try { file.delete() } catch (_: Exception) {}
+            return
+        }
+        if (!mediaDir.exists()) mediaDir.mkdirs()
+        val content = buildString {
+            for (t in tombstones) {
+                append(t.id.lowercase()).append('\t')
+                append(t.deletedAtSec).append('\t')
+                append(escape(t.deletedBy.uppercase())).append('\n')
+            }
+        }
+        writeAtomic(file, content)
+    }
+
     fun loadMHeard(): List<MHeardEntry> {
         val lines = readLinesSafe(mheardFile) ?: return emptyList()
         val result = ArrayList<MHeardEntry>(lines.size)

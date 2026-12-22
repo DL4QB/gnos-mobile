@@ -526,7 +526,7 @@ private fun MailDetailView(
             }
         }
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        Text(
+        LinkedText(
             text = displayBody,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier

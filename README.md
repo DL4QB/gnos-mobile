@@ -268,6 +268,8 @@ zum Beenden.
   normale Mail im Postfach an.
 - **Gesendet:** zeigt alle erfolgreich gesendeten Mails; mit **Posteingang** zurück zur Hauptliste.
 - Mails mit Anhang (bis 50 kB) lassen sich direkt öffnen, speichern und teilen.
+- **Links** in empfangenen Texten (Postfach, Chat, Rundruf, Convers und Media-Beschriftung)
+  sind cyan unterstrichen und öffnen beim Antippen den Browser.
 
 Eine Mail schreiben:
 
@@ -345,8 +347,20 @@ Knopfdruck**, nie automatisch:
   Druck auf „Abholen“/„Alle abholen“ es auch auf dem Handy.
 - **„Bild senden“** wählt ein Bild vom Handy, komprimiert es **lokal auf höchstens 6 KB** (WebP,
   max. 640×480) und überträgt es in die Media-Pinnwand. Eine Beschriftung ist optional.
+  Hochformat und Querformat bleiben dabei erhalten (die Kamera-Ausrichtung wird beachtet).
 
 Jedes Bild erscheint als Karte untereinander mit Vorschau, Absender, Zeit und Beschriftung.
+Die Vorschau passt sich dem Hoch- oder Querformat an; ein Tipp auf das Bild öffnet es
+**bildschirmfüllend**. Erneutes Tippen, **„Schließen“** oder die Zurück-Taste schließt die Ansicht.
+
+**Bild speichern:** **„Bild speichern“** auf der Karte öffnet die Dateiauswahl und legt das Bild
+dort ab (WebP bzw. das empfangene Format).
+
+**Eigene Bilder löschen:** Bei eigenen Bildern („Gesendet“ bzw. eigenem Rufzeichen als Absender)
+steht **„Bild löschen“** auf der Karte. Nach Bestätigung verschwindet das Bild sofort vom Handy
+und wird auch in Media auf dem Server gelöscht. Bei bestehender Verbindung wird die Löschung
+sofort übertragen, sonst beim nächsten **„Abholen“** (oder zusammen mit dem nächsten **„Bild
+senden“**). Die Vormerkung liegt in einer einfachen Datei auf dem Handy – keine Datenbank.
 
 ### MHeard und Monitor
 
@@ -389,8 +403,9 @@ Funk nur die letzten 2).
 
 ## Updates installieren
 
-Die App sucht selbst nach neuen Versionen; oben erscheint dann ein Hinweis. Der Download und die
-Installation laufen direkt in der App – ein Browser ist nicht nötig.
+Die App sucht selbst nach neuen Versionen; oben erscheint dann ein Hinweis mit einem **roten,
+deutlich hervorgehobenen Knopf „Aktualisieren“**. Der Download und die Installation laufen direkt
+in der App – ein Browser ist nicht nötig.
 
 1. **„Aktualisieren“** antippen. Ist eine Funkverbindung aktiv, wird sie vorher getrennt; alte
    gnos-APK-Dateien werden aufgeräumt.

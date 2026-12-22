@@ -131,8 +131,21 @@ object Imgsync {
         "has_body" to true,
     )
 
-    fun pushPayload(header: Map<String, Any?>): ByteArray =
-        packJson(mapOf("items" to listOf(header), "tombstones" to emptyList<Any?>()))
+    fun pushPayload(header: Map<String, Any?>): ByteArray = pushPayload(listOf(header), emptyList())
+
+    /** Push-Buendel mit Bildkoepfen und/oder Loeschungen (Tombstones). */
+    fun pushPayload(
+        items: List<Map<String, Any?>>,
+        tombstones: List<Map<String, Any?>>,
+    ): ByteArray = packJson(mapOf("items" to items, "tombstones" to tombstones))
+
+    /** Tombstone-Eintrag fuer eine geloeschte Bild-ID (Zeit in Sekunden). */
+    fun tombstone(id: String, deletedAtSec: Long, deletedBy: String): Map<String, Any?> =
+        linkedMapOf(
+            "id" to id.lowercase(),
+            "deleted_at" to deletedAtSec.toDouble(),
+            "deleted_by" to deletedBy.trim().uppercase(),
+        )
 
     @Suppress("UNCHECKED_CAST")
     fun parseHeaders(listPayload: ByteArray): List<Header> {

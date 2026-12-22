@@ -1,5 +1,26 @@
 # Aenderungen
 
+## 1.3.26
+
+- Links in empfangenen Texten (Mails, Chat, Rundruf, Convers, Media-Beschriftung)
+  sind antippbar und oeffnen den Browser
+- Media-Bilder: EXIF-Ausrichtung wird beachtet, Hochformat bleibt Hochformat und
+  Querformat bleibt Querformat; Vorschau passt sich dem Format an
+- Media-Bilder lassen sich antippen und oeffnen dann bildschirmfuellend
+- Media-Bilder lassen sich ueber "Bild speichern" in einer Datei ablegen
+- Eigene Media-Bilder lassen sich loeschen; die Loeschung wird als Tombstone an
+  den Server uebertragen (sofort bei Verbindung, sonst beim naechsten Abgleich)
+  und ohne Datenbank in einer Datei vorgemerkt
+- Update-Hinweis: der Knopf "Aktualisieren" ist rot und deutlich hervorgehoben
+
+## 1.3.25
+
+- Mesh-HELLO: Endstation-Kennung (`c`) und keine Nachbarliste mehr; die App wird
+  nie als Mail-Transit/alternativer Forwarder anderer Stationen genutzt
+- Mail-Empfang: nur fuer das eigene Rufzeichen (Grundruf); fremde Empfaenger
+  werden abgewiesen, auch bei direkter Zustellung ohne erreichbaren Forwarder
+- 1:1-Chat-Autovia unveraendert
+
 ## 1.3.24
 
 - Postfach: Knopf wechselt zwischen "Gesendet" und "Posteingang" (Tippen auf

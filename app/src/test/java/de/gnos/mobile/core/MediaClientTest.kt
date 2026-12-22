@@ -7,8 +7,21 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 
 class MediaClientTest {
+
+    private fun outgoingPayload(sent: List<String>, key: String): ByteArray {
+        val parts = sortedMapOf<Int, ByteArray>()
+        val pattern = Regex("^GNOS/1 IMGSYNC CHUNK ${Regex.escape(key)} (\\d+) (.*)$")
+        for (line in sent) {
+            val match = pattern.find(line) ?: continue
+            parts[match.groupValues[1].toInt()] = Imgsync.b64UrlDecode(match.groupValues[2])
+        }
+        val out = ByteArrayOutputStream()
+        for ((_, data) in parts) out.write(data)
+        return out.toByteArray()
+    }
 
     private fun header(id: String, sender: String, created: Double, text: String, size: Int, mime: String = "image/webp") =
         mapOf(
@@ -200,5 +213,136 @@ class MediaClientTest {
         assertTrue(result.items.isEmpty())
         assertEquals(setOf(goneId), result.deletedIds)
         assertTrue(sent.none { it.startsWith("GNOS/1 IMGSYNC GET ") })
+    }
+
+    @Test
+    fun deleteOnlyPushesTombstoneAndReportsSuccess() {
+        val id = "0123456789abcdef0123456789abcdef"
+        val sent = mutableListOf<String>()
+        val client = MediaClient(
+            upload = null,
+            fetchMax = null,
+            existingIds = emptySet(),
+            sender = "DL1ABC-1",
+            createdSec = 1700000000.0,
+            send = { sent.add(it) },
+            pendingTombstones = listOf(MediaTombstone(id, 1700000000L, "DL1ABC-1")),
+            pendingDeleteIds = setOf(id),
+            deleteOnly = true,
+        )
+        client.start()
+        assertTrue(sent.last().startsWith("GNOS/1 IMGSYNC BUNDLE push "))
+        client.onLine("RESUME push 0")
+        assertTrue(sent.any { it.startsWith("GNOS/1 IMGSYNC CHUNK push ") })
+        assertTrue(sent.contains("GNOS/1 IMGSYNC BEND push"))
+        val payload = outgoingPayload(sent, "push")
+        val obj = Imgsync.unpackJson(payload)
+        assertTrue((obj["items"] as List<*>).isEmpty())
+        val tombs = obj["tombstones"] as List<*>
+        assertEquals(1, tombs.size)
+        val tomb = tombs[0] as Map<*, *>
+        assertEquals(id, tomb["id"])
+        assertEquals("DL1ABC-1", tomb["deleted_by"])
+        assertEquals(1700000000.0, (tomb["deleted_at"] as Number).toDouble(), 0.001)
+
+        val result = client.onLine("ACK push OK") ?: client.takeResult()
+        assertNotNull(result)
+        assertTrue(result!!.ok)
+        assertEquals(setOf(id), result.pushedTombstoneIds)
+        assertEquals("Bild gelöscht und synchronisiert.", result.message)
+        assertTrue(sent.none { it.startsWith("GNOS/1 IMGSYNC LIST") })
+    }
+
+    @Test
+    fun fetchPushesPendingTombstoneBeforeList() {
+        val id = "0123456789abcdef0123456789abcdef"
+        val sent = mutableListOf<String>()
+        val client = MediaClient(
+            upload = null,
+            fetchMax = 2,
+            existingIds = emptySet(),
+            sender = "DL1ABC-1",
+            createdSec = 1000.0,
+            send = { sent.add(it) },
+            pendingTombstones = listOf(MediaTombstone(id, 1000L, "DL1ABC-1")),
+            pendingDeleteIds = setOf(id),
+        )
+        client.start()
+        assertTrue(sent.last().startsWith("GNOS/1 IMGSYNC BUNDLE push "))
+        client.onLine("RESUME push 0")
+        client.onLine("ACK push OK")
+        assertEquals("GNOS/1 IMGSYNC LIST 0 1", sent.last())
+
+        val listPayload = Imgsync.packJson(
+            mapOf(
+                "headers" to listOf(header(id, "DL1ABC", 900.0, "Meins", 50)),
+                "tombstones" to emptyList<Any?>(),
+            ),
+        )
+        val result = feedIncomingBundle(client, sent, "list", listPayload) ?: client.takeResult()
+        assertNotNull(result)
+        assertTrue(result!!.ok)
+        assertTrue(result.items.isEmpty())
+        assertEquals(setOf(id), result.pushedTombstoneIds)
+        assertTrue(sent.none { it.startsWith("GNOS/1 IMGSYNC GET ") })
+    }
+
+    @Test
+    fun uploadCarriesPendingTombstones() {
+        val body = ByteArray(400) { ((it * 7 + 1) and 0xFF).toByte() }
+        val id = Imgsync.imageId(body)
+        val deletedId = "11112222333344445555666677778888"
+        val sent = mutableListOf<String>()
+        val client = MediaClient(
+            upload = MediaClient.UploadRequest(body, "image/webp", "Neu"),
+            fetchMax = null,
+            existingIds = emptySet(),
+            sender = "DL1ABC-1",
+            createdSec = 1000.0,
+            send = { sent.add(it) },
+            pendingTombstones = listOf(MediaTombstone(deletedId, 999L, "DL1ABC-1")),
+        )
+        client.start()
+        client.onLine("RESUME push 0")
+        val obj = Imgsync.unpackJson(outgoingPayload(sent, "push"))
+        assertEquals(1, (obj["items"] as List<*>).size)
+        val tombs = obj["tombstones"] as List<*>
+        assertEquals(1, tombs.size)
+        assertEquals(deletedId, (tombs[0] as Map<*, *>)["id"])
+
+        client.onLine("ACK push OK")
+        assertTrue(sent.last().startsWith("GNOS/1 IMGSYNC BUNDLE img:$id "))
+        client.onLine("RESUME img:$id 0")
+        client.onLine("ACK img:$id OK")
+        val result = client.takeResult()
+        assertNotNull(result)
+        assertTrue(result!!.ok)
+        assertEquals(setOf(deletedId), result.pushedTombstoneIds)
+        assertTrue(result.items.any { it.info.id == id && it.info.outgoing })
+    }
+
+    @Test
+    fun failedUploadKeepsPushAckAndReportsTombstones() {
+        val body = ByteArray(300) { 5 }
+        val id = Imgsync.imageId(body)
+        val deletedId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        val sent = mutableListOf<String>()
+        val client = MediaClient(
+            upload = MediaClient.UploadRequest(body, "image/webp", "Neu"),
+            fetchMax = null,
+            existingIds = emptySet(),
+            sender = "DL1ABC-1",
+            createdSec = 1000.0,
+            send = { sent.add(it) },
+            pendingTombstones = listOf(MediaTombstone(deletedId, 999L, "DL1ABC-1")),
+        )
+        client.start()
+        client.onLine("RESUME push 0")
+        client.onLine("ACK push OK")
+        client.onLine("RESUME img:$id 0")
+        val result = client.onLine("ACK img:$id ERR disk full") ?: client.takeResult()
+        assertNotNull(result)
+        assertFalse(result!!.ok)
+        assertEquals(setOf(deletedId), result.pushedTombstoneIds)
     }
 }

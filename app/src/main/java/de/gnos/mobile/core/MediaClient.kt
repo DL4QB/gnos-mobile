@@ -15,6 +15,9 @@ internal class MediaClient(
     private val existingIds: Set<String>,
     private val sender: String,
     private val createdSec: Double,
+    private val pendingTombstones: List<MediaTombstone> = emptyList(),
+    pendingDeleteIds: Set<String> = emptySet(),
+    private val deleteOnly: Boolean = false,
     private val send: (String) -> Unit,
 ) {
     data class UploadRequest(val data: ByteArray, val mime: String, val text: String)
@@ -26,6 +29,7 @@ internal class MediaClient(
         val items: List<Item>,
         val message: String,
         val deletedIds: Set<String> = emptySet(),
+        val pushedTombstoneIds: Set<String> = emptySet(),
     )
 
     private enum class Phase {
@@ -49,24 +53,51 @@ internal class MediaClient(
     private var tombstones: Set<String> = emptySet()
     private val fetched = ArrayList<Item>()
     private var lastResult: Result? = null
+    // IDs, die lokal geloescht wurden und noch nicht bestaetigt sind
+    private val blockedDeleteIds: Set<String> = pendingDeleteIds + pendingTombstones.map { it.id }
+    // IDs, die in einem push-Buendel stecken (nach ACK bestaetigt)
+    private val pushCandidateIds: Set<String> = pendingTombstones.map { it.id }.toSet()
+    private var pushedTombstoneIds: Set<String> = emptySet()
 
     fun start() {
-        if (upload != null) {
-            val id = Imgsync.imageId(upload.data)
-            val header = Imgsync.uploadHeader(
-                id = id,
-                sender = sender,
-                createdSec = createdSec,
-                text = upload.text,
-                size = upload.data.size,
-                mime = upload.mime,
-            )
-            val payload = Imgsync.pushPayload(header)
-            startOutgoing("push", payload)
-        } else {
-            phase = Phase.WAIT_LIST
-            send("GNOS/1 IMGSYNC LIST 0 1")
+        when {
+            upload != null -> {
+                val id = Imgsync.imageId(upload.data)
+                val header = Imgsync.uploadHeader(
+                    id = id,
+                    sender = sender,
+                    createdSec = createdSec,
+                    text = upload.text,
+                    size = upload.data.size,
+                    mime = upload.mime,
+                )
+                val payload = Imgsync.pushPayload(
+                    items = listOf(header),
+                    tombstones = tombstoneMaps(),
+                )
+                startOutgoing("push", payload)
+            }
+            pendingTombstones.isNotEmpty() -> {
+                val payload = Imgsync.pushPayload(
+                    items = emptyList(),
+                    tombstones = tombstoneMaps(),
+                )
+                startOutgoing("push", payload)
+            }
+            deleteOnly -> {
+                phase = Phase.DONE
+                lastResult = Result(true, emptyList(), "Keine offene Loeschung.")
+            }
+            else -> requestList()
         }
+    }
+
+    private fun tombstoneMaps(): List<Map<String, Any?>> =
+        pendingTombstones.map { Imgsync.tombstone(it.id, it.deletedAtSec, it.deletedBy) }
+
+    private fun requestList() {
+        phase = Phase.WAIT_LIST
+        send("GNOS/1 IMGSYNC LIST 0 1")
     }
 
     private fun startOutgoing(key: String, payload: ByteArray) {
@@ -128,19 +159,17 @@ internal class MediaClient(
                 null
             }
             "ACK" -> {
-                if (words.size >= 3) {
-                    val key = words[1]
-                    val ok = words[2].uppercase() == "OK"
-                    val out = outgoing
-                    if (out != null && out.key == key) {
-                        if (!ok) {
-                            fail("Server lehnt ab: ${words.drop(3).joinToString(" ")}")
-                        } else {
-                            onOutgoingAck(key)
-                        }
+                val out = outgoing
+                if (words.size >= 3 && out != null && out.key == words[1]) {
+                    if (words[2].uppercase() != "OK") {
+                        fail("Server lehnt ab: ${words.drop(3).joinToString(" ")}")
+                    } else {
+                        onOutgoingAck(words[1])
+                        null
                     }
+                } else {
+                    null
                 }
-                null
             }
             "ERR" -> fail(words.drop(1).joinToString(" ").trim().ifEmpty { "Fehler" })
             "NOOP", "PUSHOK" -> null
@@ -177,6 +206,11 @@ internal class MediaClient(
                     return fail("Prüfsumme des Bildes stimmt nicht")
                 }
                 val h = header ?: Imgsync.Header(id, "", createdSec, "", "normal", payload.size, "image/webp", 0.0, true)
+                if (id in blockedDeleteIds) {
+                    // Bild wurde lokal geloescht, nicht wieder aufnehmen
+                    waitingHeader = null
+                    return requestNextOrFinish()
+                }
                 fetched.add(
                     Item(
                         MediaItemInfo(
@@ -212,7 +246,9 @@ internal class MediaClient(
         val images = headers.filter { it.hasBody && it.mime.startsWith("image/") && it.size > 0 }
             .sortedByDescending { it.created }
         val limited = if (fetchMax != null) images.take(fetchMax) else images
-        val todo = limited.filter { it.id !in existingIds && it.id !in tombstones }
+        val todo = limited.filter {
+            it.id !in existingIds && it.id !in tombstones && it.id !in blockedDeleteIds
+        }
         if (todo.isEmpty()) {
             phase = Phase.DONE
             val msg = when {
@@ -220,7 +256,7 @@ internal class MediaClient(
                 images.isEmpty() -> "Kein Bild in Media vorhanden."
                 else -> "Keine neuen Bilder."
             }
-            return Result(true, emptyList(), msg, tombstones)
+            return Result(true, emptyList(), msg, tombstones, pushedTombstoneIds)
         }
         pendingHeaders = ArrayDeque(todo)
         return requestNextOrFinish()
@@ -235,6 +271,7 @@ internal class MediaClient(
                 fetched.toList(),
                 if (fetched.isEmpty()) "Keine neuen Bilder." else "${fetched.size} Bild(er) abgeholt.",
                 tombstones,
+                pushedTombstoneIds,
             )
         }
         waitingHeader = next
@@ -244,10 +281,27 @@ internal class MediaClient(
     }
 
     private fun onOutgoingAck(key: String) {
-        if (key == "push" && upload != null) {
+        if (key == "push") {
+            // Das push-Buendel (Bildkopf und/oder Loeschungen) ist beim Server angekommen
+            pushedTombstoneIds = pushCandidateIds
+            if (upload != null) {
+                outgoing = null
+                val id = Imgsync.imageId(upload.data)
+                startOutgoing("img:$id", upload.data)
+                return
+            }
             outgoing = null
-            val id = Imgsync.imageId(upload.data)
-            startOutgoing("img:$id", upload.data)
+            if (deleteOnly) {
+                phase = Phase.DONE
+                lastResult = Result(
+                    true,
+                    emptyList(),
+                    "Bild gelöscht und synchronisiert.",
+                    pushedTombstoneIds = pushedTombstoneIds,
+                )
+            } else {
+                requestList()
+            }
             return
         }
         if (key.startsWith("img:") && upload != null) {
@@ -263,7 +317,12 @@ internal class MediaClient(
             )
             outgoing = null
             phase = Phase.DONE
-            lastResult = Result(true, listOf(Item(info, upload.data)), "Bild in Media uebertragen.")
+            lastResult = Result(
+                true,
+                listOf(Item(info, upload.data)),
+                "Bild in Media uebertragen.",
+                pushedTombstoneIds = pushedTombstoneIds,
+            )
             return
         }
     }
@@ -277,6 +336,11 @@ internal class MediaClient(
 
     private fun fail(message: String): Result {
         phase = Phase.DONE
-        return Result(false, emptyList(), message)
+        return Result(
+            false,
+            emptyList(),
+            message,
+            pushedTombstoneIds = pushedTombstoneIds,
+        )
     }
 }

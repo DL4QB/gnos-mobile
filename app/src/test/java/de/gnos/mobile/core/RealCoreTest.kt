@@ -1479,8 +1479,8 @@ class RealCoreTest {
         }
         val hamnetHello = hamnetLink.txFrames.first { it.dst == Address("MESH") }
         assertTrue(
-            "HAMNET-HELLO mit v-Flag erwartet: ${hamnetHello.text()}",
-            hamnetHello.text().matches(Regex("GNOS/1 MESH H1 \\d+ mvf -")),
+            "HAMNET-HELLO mit v-Flag und Client-Kennung erwartet: ${hamnetHello.text()}",
+            hamnetHello.text().matches(Regex("GNOS/1 MESH H1 \\d+ mcvf -")),
         )
         hamnetCore.disconnectLink()
         awaitCond { hamnetCore.link.value == LinkState.Closed }
@@ -1513,8 +1513,8 @@ class RealCoreTest {
         }
         val radioHello = radioLink.txFrames.first { it.dst == Address("MESH") }
         assertTrue(
-            "Funk-HELLO ohne v-Flag erwartet: ${radioHello.text()}",
-            radioHello.text().matches(Regex("GNOS/1 MESH H1 \\d+ m -")),
+            "Funk-HELLO ohne v-Flag, mit Client-Kennung erwartet: ${radioHello.text()}",
+            radioHello.text().matches(Regex("GNOS/1 MESH H1 \\d+ mc -")),
         )
         radioCore.disconnectLink()
         awaitCond { radioCore.link.value == LinkState.Closed }
@@ -1522,7 +1522,7 @@ class RealCoreTest {
     }
 
     @Test
-    fun hamnetMeshHelloListsHeardGateway() = runBlocking {
+    fun hamnetMeshHelloNeverListsGatewaysAsTransit() = runBlocking {
         val link = FakeRadioLink()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
         val core = RealCore(
@@ -1545,8 +1545,9 @@ class RealCoreTest {
         core.connectLink()
         awaitCond { core.link.value == LinkState.Ready }
         awaitCond { link.txFrames.any { it.dst == Address("MESH") } }
-        // Gateway-HELLO empfangen: die App antwortet mit einem HELLO, das den
-        // direkt gehoerten Gateway als bidirektionalen Nachbarn meldet.
+        // Gateway-HELLO empfangen: die App bleibt Endstation und meldet
+        // keine Nachbarliste (kein Mail-Transit/alternativer Forwarder).
+        val before = link.txFrames.count { it.dst == Address("MESH") }
         link.injectRx(
             ui(
                 parseCall("DL4QB-2"),
@@ -1555,14 +1556,12 @@ class RealCoreTest {
             ),
         )
         awaitCond(diag = { "tx=${link.txFrames.map { it.text() }}" }) {
-            link.txFrames.any {
-                it.dst == Address("MESH") && it.text().contains(" +DL4QB-2/9")
-            }
+            link.txFrames.count { it.dst == Address("MESH") } > before
         }
         val hello = link.txFrames.last { it.dst == Address("MESH") }
         assertTrue(
-            "HELLO mit Gateway-Eintrag erwartet: ${hello.text()}",
-            hello.text().matches(Regex("GNOS/1 MESH H1 \\d+ mvf \\+DL4QB-2/9")),
+            "HELLO als Client ohne Nachbarliste erwartet: ${hello.text()}",
+            hello.text().matches(Regex("GNOS/1 MESH H1 \\d+ mcvf -")),
         )
         core.disconnectLink()
         awaitCond { core.link.value == LinkState.Closed }

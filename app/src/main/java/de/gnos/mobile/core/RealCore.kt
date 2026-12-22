@@ -102,12 +102,14 @@ internal fun wireMailFor(item: MailItem, gatewayCall: String): Mail {
  * Takt-Hinweis im Mesh-HELLO auf HAMNET (v<L>): Klasse f = 249 s, passend
  * zum gnos-ng-Grundtakt von 200 s plus Jitter. Ohne v stuft gnos-ng die App
  * als Altstation ein und haelt den gemeinsamen HAMNET-Kanal auf 200 s fest.
+ * ``c`` markiert die App als Endstation/Client: sie ist nie Mail-Transit
+ * (kein alternativer Forwarder).
  */
-private const val MESH_HELLO_FLAGS_HAMNET = "mvf"
+private const val MESH_HELLO_FLAGS_HAMNET = "mcvf"
+private const val MESH_HELLO_FLAGS_RADIO = "mc"
 
 /** Abstand fuer periodische Mesh-HELLOs auf HAMNET (kleiner als die 249-s-Klasse). */
 private const val MESH_HELLO_REFRESH_MS = 200_000L
-private const val MAX_MESH_HELLO_ITEMS = 12
 
 /** Groesstes Info-Feld eines Rundrufs (bleibt FX.25-tauglich). */
 private const val MAX_BROADCAST_BYTES = 200
@@ -989,11 +991,58 @@ class RealCore(
         }
     }
 
+    override fun deleteMedia(id: String) {
+        scope.launch {
+            val own = ownAddress()
+            if (own == null) {
+                setMediaStatus("Bitte zuerst ein Rufzeichen eintragen")
+                return@launch
+            }
+            val target = _media.value.items.firstOrNull { it.info.id == id }
+            if (target == null) {
+                setMediaStatus("Bild nicht gefunden")
+                return@launch
+            }
+            val ownBase = own.toString().substringBefore('-').uppercase()
+            val senderBase = target.info.sender.trim().substringBefore('-').uppercase()
+            if (!target.info.outgoing && senderBase != ownBase) {
+                setMediaStatus("Nur eigene Bilder können gelöscht werden.")
+                return@launch
+            }
+            // Zuerst lokal entfernen und Loeschvormerkung als Datei ablegen (keine Datenbank)
+            val remaining = _media.value.items.filterNot { it.info.id == id }
+            store.saveMedia(remaining)
+            val pending = store.loadMediaTombstones().filterNot { it.id == id } +
+                MediaTombstone(
+                    id = id.lowercase(),
+                    deletedAtSec = clockMs() / 1000L,
+                    deletedBy = own.toString().uppercase(),
+                )
+            store.saveMediaTombstones(pending)
+            _media.value = MediaUiState(items = remaining, busy = false, status = "Bild gelöscht.")
+            val current = transport
+            val canSync = current != null && current.isReady && current.mayTransmit
+            if (!canSync || mediaActive || mediaSession != null) {
+                _media.update {
+                    it.copy(
+                        status = "Bild gelöscht; Löschung wird beim nächsten Abholen übertragen.",
+                    )
+                }
+                return@launch
+            }
+            startMediaTask(upload = null, fetchMax = null, deleteOnly = true)
+        }
+    }
+
     private fun setMediaStatus(text: String) {
         _media.update { it.copy(busy = false, status = text) }
     }
 
-    private fun startMediaTask(upload: MediaClient.UploadRequest?, fetchMax: Int?) {
+    private fun startMediaTask(
+        upload: MediaClient.UploadRequest?,
+        fetchMax: Int?,
+        deleteOnly: Boolean = false,
+    ) {
         if (mediaActive || mediaSession != null) {
             setMediaStatus("Media-Abgleich läuft bereits.")
             return
@@ -1021,6 +1070,11 @@ class RealCore(
             setMediaStatus("Verbindung zu $target läuft bereits")
             return
         }
+        val pendingTombstones = store.loadMediaTombstones()
+        if (deleteOnly && pendingTombstones.isEmpty()) {
+            setMediaStatus("Keine offene Löschung.")
+            return
+        }
         val (session, problem) = ensureSession(target, mailOnly = true, connectRetry = 2)
         if (session == null) {
             setMediaStatus("Media nicht möglich: $problem")
@@ -1033,18 +1087,20 @@ class RealCore(
             sender = own.toString(),
             createdSec = clockMs() / 1000.0,
             send = { line -> session.chat?.sendLine(line) },
+            pendingTombstones = pendingTombstones,
+            pendingDeleteIds = pendingTombstones.map { it.id }.toSet(),
+            deleteOnly = deleteOnly,
         )
         mediaSession = session
         mediaActive = true
         _media.update {
             it.copy(
                 busy = true,
-                status = if (upload != null) {
-                    "Bild wird gesendet …"
-                } else if (fetchMax == null) {
-                    "Bilder werden abgeholt …"
-                } else {
-                    "Letzte Bilder werden abgeholt …"
+                status = when {
+                    upload != null -> "Bild wird gesendet …"
+                    deleteOnly -> "Löschung wird übertragen …"
+                    fetchMax == null -> "Bilder werden abgeholt …"
+                    else -> "Letzte Bilder werden abgeholt …"
                 },
             )
         }
@@ -1079,6 +1135,13 @@ class RealCore(
             mediaSession = null
             mediaActive = false
         }
+        // Vom Server bestaetigte Loeschungen (eigener Push oder Server-Tombstone) austragen
+        val confirmedDeletes = result.pushedTombstoneIds + result.deletedIds
+        if (confirmedDeletes.isNotEmpty()) {
+            val pending = store.loadMediaTombstones()
+            val rest = pending.filterNot { it.id in confirmedDeletes }
+            if (rest.size != pending.size) store.saveMediaTombstones(rest)
+        }
         if (result.ok) {
             val active = openSettings ?: _settings.value
             val keepMax = if (active.interfaceType == InterfaceType.HAMNET) Store.MAX_MEDIA else 2
@@ -1100,10 +1163,12 @@ class RealCore(
                 store.saveMedia(list)
             }
             val added = result.items.count { it.info.id !in result.deletedIds }
+            val pushed = result.pushedTombstoneIds.size
             val status = when {
                 added > 0 && removed > 0 -> "$added Bild(er) abgeholt, $removed gelöscht."
                 added > 0 -> result.message
                 removed > 0 -> "$removed gelöschte(s) Bild(er) entfernt."
+                pushed > 0 && result.items.isEmpty() && result.deletedIds.isEmpty() -> result.message
                 else -> result.message
             }
             _media.value = MediaUiState(items = list, busy = false, status = status)
@@ -1997,6 +2062,15 @@ class RealCore(
     }
 
     private fun receiveMail(mail: Mail) {
+        // Die App ist kein Forwarder: nur Post fuer das eigene Rufzeichen
+        // annehmen.  Fremde Empfaenger werden hier sicherheitshalber erneut
+        // abgewiesen (die SMTP-/MAIL-Empfänger pruefen das bereits).
+        val own = ownAddress()?.call ?: return
+        val toNorm = normalize(mail.to) ?: return
+        if (toNorm.substringBefore('-') != own) {
+            AppLog.info("Mail", "Mail fuer ${mail.to} ist nicht fuer $own - nicht angenommen")
+            return
+        }
         val known = mail.msgid?.let { id -> _mails.value.firstOrNull { it.id == id } }
         if (known != null && known.state == MailState.RECEIVED) return // erneute Zustellung
         val id = when {
@@ -2751,7 +2825,7 @@ class RealCore(
         current.sendUi(own, Address("BEACON"), info, digis = forwarderVia())
     }
 
-    /** Mesh-HELLO als Client; auf HAMNET mit Takt-Flag und direkten Gateways. */
+    /** Mesh-HELLO als Client; nie Nachbarliste (kein Transit/Forwarder). */
     private fun sendMeshHello() {
         val own = ownAddress() ?: return
         val current = transport ?: return
@@ -2759,20 +2833,10 @@ class RealCore(
         meshHelloSeq = (meshHelloSeq + 1) and 0xFFFF
         val active = openSettings ?: _settings.value
         val isHamnet = active.interfaceType == InterfaceType.HAMNET
-        // Nur auf HAMNET mit Takt-Flag und Nachbarliste; auf Funk bleibt das
-        // minimale HELLO wie bisher.
-        val flags = if (isHamnet) MESH_HELLO_FLAGS_HAMNET else "m"
-        val neighbors = if (isHamnet) meshRoutes.directNeighbors() else emptyList()
-        val items = if (neighbors.isEmpty()) {
-            "-"
-        } else {
-            neighbors.take(MAX_MESH_HELLO_ITEMS).joinToString(",") {
-                "+${it.call}/${it.quality.coerceIn(0, 9)}"
-            }
-        }
-        val info = "GNOS/1 MESH H1 $meshHelloSeq $flags $items".toByteArray(Charsets.US_ASCII)
+        val flags = if (isHamnet) MESH_HELLO_FLAGS_HAMNET else MESH_HELLO_FLAGS_RADIO
+        val info = "GNOS/1 MESH H1 $meshHelloSeq $flags -".toByteArray(Charsets.US_ASCII)
         if (current.sendUi(own, Address("MESH"), info) && isHamnet) {
-            meshHelloKeys = neighbors.joinToString(",") { it.call }
+            meshHelloKeys = meshRoutes.directNeighbors().joinToString(",") { it.call }
         }
     }
 

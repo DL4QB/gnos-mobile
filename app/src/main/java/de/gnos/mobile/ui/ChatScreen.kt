@@ -981,7 +981,7 @@ private fun ConversView(
 @Composable
 private fun ConversLineRow(line: ConversLine) {
     when (line.kind) {
-        ConversLineKind.INFO -> Text(
+        ConversLineKind.INFO -> LinkedText(
             text = line.text,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1010,7 +1010,7 @@ private fun ConversLineRow(line: ConversLine) {
                                     .background(station.border),
                             )
                         }
-                        Text(
+                        LinkedText(
                             text = line.text,
                             style = MaterialTheme.typography.bodySmall,
                             color = station?.fg ?: MaterialTheme.colorScheme.onSurface,
@@ -1079,7 +1079,7 @@ private fun MessageBubble(
                         },
                         style = headStyle,
                     )
-                    Text(
+                    LinkedText(
                         text = text,
                         style = MaterialTheme.typography.bodyMedium,
                     )

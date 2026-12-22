@@ -379,6 +379,28 @@ class StoreTest {
     }
 
     @Test
+    fun mediaTombstonesPersistWithoutDatabase() {
+        val dir = tempFolder.newFolder("media_tomb")
+        val store = Store(dir)
+        val nowSec = System.currentTimeMillis() / 1000L
+        val entries = listOf(
+            MediaTombstone("0123456789abcdef0123456789abcdef", nowSec - 10, "DL1ABC-7"),
+        )
+        store.saveMediaTombstones(entries)
+        assertEquals(entries, Store(dir).loadMediaTombstones())
+        assertTrue(File(dir, "media/deleted.dat").isFile)
+
+        // Abgelaufene Loeschungen (aelter als 7 Tage) werden nicht mehr geladen
+        store.saveMediaTombstones(
+            listOf(MediaTombstone("abcdef0123456789abcdef0123456789", nowSec - 8L * 86400L, "DL1ABC-7")),
+        )
+        assertTrue(Store(dir).loadMediaTombstones().isEmpty())
+
+        store.saveMediaTombstones(emptyList())
+        assertTrue(!File(dir, "media/deleted.dat").exists())
+    }
+
+    @Test
     fun legacySettingsEinUndBenachrichtigungenStandardAn() {
         val dir = tempFolder.newFolder("legacy_defaults")
         File(dir, "settings.dat").writeText("callsign=DL1ABC\ninterfaceType=HAMNET\n", Charsets.UTF_8)

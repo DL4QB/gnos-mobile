@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.gnos.mobile.core.AppLog
 import de.gnos.mobile.core.GnosCore
@@ -214,8 +217,10 @@ fun GnosApp(
                                 media = media,
                                 hasCallsign = settings.callsign.isNotBlank(),
                                 isHamnet = settings.interfaceType == InterfaceType.HAMNET,
+                                ownCallsign = settings.callsign,
                                 onFetch = { core.fetchLastMedia() },
                                 onUpload = { bytes, mime, text -> core.uploadMedia(bytes, mime, text) },
+                                onDelete = { core.deleteMedia(it) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -245,9 +250,14 @@ fun GnosApp(
                         if (info != null) {
                             Updater.startUpdate(context, core, info)
                         }
-                    }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = UpdateActionRed,
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier.heightIn(min = 44.dp),
                 ) {
-                    Text("Aktualisieren")
+                    Text("Aktualisieren", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -259,6 +269,9 @@ fun GnosApp(
     }
     }
 }
+
+// Kraeftiges Rot fuer den Aktualisieren-Knopf, damit ein erkanntes Update sofort auffaellt.
+private val UpdateActionRed = Color(0xFFD32F2F)
 
 @Composable
 private fun UpdateBanner(
@@ -341,13 +354,22 @@ private fun UpdateBanner(
                         }
                         else -> {
                             if (info != null) {
-                                Button(onClick = onUpdate) {
+                                // Update erkannt: Hauptknopf rot und deutlich hervorgehoben
+                                Button(
+                                    onClick = onUpdate,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = UpdateActionRed,
+                                        contentColor = Color.White,
+                                    ),
+                                    modifier = Modifier.heightIn(min = 44.dp),
+                                ) {
                                     Text(
-                                        when {
+                                        text = when {
                                             error != null -> "Erneut versuchen"
                                             phase == UpdatePhase.BROWSER_OPENED -> "Nochmal laden"
                                             else -> "Aktualisieren"
-                                        }
+                                        },
+                                        fontWeight = FontWeight.Bold,
                                     )
                                 }
                                 if (hasError) {

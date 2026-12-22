@@ -177,6 +177,13 @@ data class MediaImage(
     val data: ByteArray,
 )
 
+/** Ausstehende Loeschung eines eigenen Bildes (wird als Datei gespeichert, keine Datenbank). */
+data class MediaTombstone(
+    val id: String,
+    val deletedAtSec: Long,
+    val deletedBy: String,
+)
+
 data class MediaUiState(
     val items: List<MediaImage> = emptyList(),
     val busy: Boolean = false,
@@ -339,6 +346,9 @@ interface GnosCore {
 
     /** Bild in Media uebertragen (bereits auf max. 6 KB komprimiert). */
     fun uploadMedia(imageBytes: ByteArray, mime: String, text: String = "")
+
+    /** Eigenes Bild lokal und in Media loeschen; die Loeschung wird synchronisiert. */
+    fun deleteMedia(id: String)
 
     fun sendMail(to: String, subject: String, body: String)
     fun resendMail(id: String)

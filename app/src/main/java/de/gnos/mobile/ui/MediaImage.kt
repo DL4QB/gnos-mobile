@@ -3,8 +3,11 @@ package de.gnos.mobile.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
 /** Ergebnis der lokalen Bildkompression fuer Media (max. 6 KB). */
@@ -13,7 +16,9 @@ data class CompressedMediaImage(val bytes: ByteArray, val mime: String)
 /**
  * Komprimiert ein ausgewaehltes Bild auf hoechstens [maxBytes] Byte WebP
  * (wie die Weboberflaeche: max. 640x480, adaptive Verkleinerung, Qualitaet
- * per Binaersuche).  Verwendet nur Android-Bordmittel, keine externen Codecs.
+ * per Binaersuche).  Die EXIF-Ausrichtung (Hochformat/Querformat) wird vor
+ * dem Verkleinern angewendet, damit das Bild richtig herum ankommt.
+ * Verwendet nur Android-Bordmittel, keine externen Codecs.
  */
 fun compressImageForMedia(
     context: Context,
@@ -21,6 +26,9 @@ fun compressImageForMedia(
     maxBytes: Int = 6144,
 ): Result<CompressedMediaImage> = runCatching {
     val resolver = context.contentResolver
+    val orientation = readExifOrientation {
+        resolver.openInputStream(uri)?.use { input -> ExifInterface(input) }
+    }
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     val headerInput = resolver.openInputStream(uri) ?: error("Bild nicht lesbar")
     headerInput.use { input -> BitmapFactory.decodeStream(input, null, bounds) }
@@ -29,9 +37,11 @@ fun compressImageForMedia(
     var sample = 1
     while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
     val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    val source = resolver.openInputStream(uri)?.use { input ->
+    val decoded = resolver.openInputStream(uri)?.use { input ->
         BitmapFactory.decodeStream(input, null, opts)
     } ?: error("Bild nicht lesbar")
+    val source = applyExifOrientation(decoded, orientation)
+    if (source !== decoded) decoded.recycle()
 
     val maxSizes = listOf(640 to 480, 480 to 360, 320 to 240, 240 to 180, 160 to 120)
     try {
@@ -47,6 +57,57 @@ fun compressImageForMedia(
     } finally {
         source.recycle()
     }
+}
+
+/**
+ * Dekodiert Bilddaten und dreht bzw. spiegelt sie anhand der EXIF-Ausrichtung
+ * (z.B. Handyfotos, die im Sensor-Querformat gespeichert sind).
+ */
+fun decodeOrientedBitmap(bytes: ByteArray): Bitmap? {
+    val decoded = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+        ?: return null
+    val orientation = readExifOrientation {
+        ByteArrayInputStream(bytes).use { input -> ExifInterface(input) }
+    }
+    val oriented = applyExifOrientation(decoded, orientation)
+    if (oriented !== decoded) decoded.recycle()
+    return oriented
+}
+
+/** Liest die EXIF-Ausrichtung; bei fehlenden Daten gilt ORIENTATION_NORMAL. */
+private inline fun readExifOrientation(open: () -> ExifInterface?): Int =
+    runCatching {
+        open()?.getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL,
+        ) ?: ExifInterface.ORIENTATION_NORMAL
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+/** Wendet die EXIF-Ausrichtung auf ein Bitmap an (gibt bei "normal" das Original zurueck). */
+internal fun applyExifOrientation(source: Bitmap, orientation: Int): Bitmap {
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+            matrix.setRotate(180f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+            matrix.setRotate(90f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+            matrix.setRotate(-90f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
+        else -> return source
+    }
+    return runCatching {
+        Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+    }.getOrDefault(source)
 }
 
 private fun scaleToFit(source: Bitmap, maxW: Int, maxH: Int): Bitmap {
