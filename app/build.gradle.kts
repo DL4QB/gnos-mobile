@@ -20,8 +20,8 @@ android {
         applicationId = "de.gnos.mobile"
         minSdk = 26
         targetSdk = 37
-        versionCode = 57
-        versionName = "1.3.26"
+        versionCode = 58
+        versionName = "1.3.27"
         manifestPlaceholders["usesCleartextTraffic"] = allowCleartext.toString()
         buildConfigField(
             "String",
@@ -39,6 +39,19 @@ android {
                 keyAlias = props.getProperty("keyAlias")
                 keyPassword = props.getProperty("keyPassword")
             }
+        }
+    }
+    // Zwei Vertriebswege mit gleichem Paketnamen: github (Selbst-Update per APK)
+    // und play (Google Play, dort ohne eingeschraenkte Berechtigungen und ohne In-App-Installer).
+    flavorDimensions += "vertrieb"
+    productFlavors {
+        create("github") {
+            dimension = "vertrieb"
+            buildConfigField("boolean", "PLAY_BUILD", "false")
+        }
+        create("play") {
+            dimension = "vertrieb"
+            buildConfigField("boolean", "PLAY_BUILD", "true")
         }
     }
     buildTypes {

@@ -90,8 +90,8 @@ ALT_CODE=$(curl -fsSL --max-time 20 "https://github.com/$REPO/releases/latest/do
 NOTIZ=$(awk -v v="## $VERSION" 'index($0, v) == 1 {an=1; next} /^## / {an=0} an' CHANGELOG.md)
 [ -n "$NOTIZ" ] || fehler "kein Abschnitt '## $VERSION' in CHANGELOG.md"
 
-./gradlew testDebugUnitTest assembleRelease
-APK=app/build/outputs/apk/release/app-release.apk
+./gradlew testGithubDebugUnitTest assembleGithubRelease
+APK=app/build/outputs/apk/github/release/app-github-release.apk
 [ -f "$APK" ] || fehler "signierte APK fehlt: $APK"
 APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
 "$APKSIGNER" verify --print-certs "$APK"

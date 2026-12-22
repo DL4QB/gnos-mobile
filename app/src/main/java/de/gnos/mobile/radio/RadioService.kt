@@ -20,6 +20,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import de.gnos.mobile.BuildConfig
 import de.gnos.mobile.MainActivity
 
 /**
@@ -171,6 +172,18 @@ class RadioService : Service() {
 
         /** Oeffnet den Systemdialog zum Ausschalten der Akku-Optimierung fuer diese App. */
         fun openBatteryOptimizationDialog(context: Context) {
+            // Play-Fassung hat kein Sonderrecht; dort nur die allgemeine Liste oeffnen.
+            if (BuildConfig.PLAY_BUILD) {
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                } catch (_: ActivityNotFoundException) {
+                    // Einstellungen nicht erreichbar
+                }
+                return
+            }
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                 data = Uri.parse("package:${context.packageName}")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

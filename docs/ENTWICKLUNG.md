@@ -7,9 +7,12 @@ PC-Gegenstelle: https://github.com/DL4QB/gnos-ng
 JDK 17, Android SDK (Plattform 37.2, NDK 29, CMake 3.31.6); `local.properties`
 mit `sdk.dir`.
 
-    ./gradlew assembleDebug
+    ./gradlew assembleGithubDebug
 
 Fertige APK: `dist/gnos-mobile-debug.apk` (von `tools/deploy.sh` erneuert).
+Varianten: `github` (GitHub/APK mit Selbst-Update) und `play` (Google Play ohne
+eingeschraenkte Berechtigungen und ohne In-App-Update); Play-Bundle:
+`./gradlew bundlePlayRelease` -> `app/build/outputs/bundle/playRelease/app-play-release.aab`.
 Android ab 8.0, fuer die Funk-Schnittstellen mit USB-OTG.
 
 ## Aufs Handy
@@ -36,7 +39,7 @@ der Ablauf, `core/Transport.kt` Sendewarteschlange und AX.25.
 
 ## Tests
 
-    ./gradlew testDebugUnitTest   App, Funkstrecken, Ablage, Transport
+    ./gradlew testGithubDebugUnitTest   App, Funkstrecken, Ablage, Transport
     protocol/test.sh              Rahmen und Anmeldung gegen die Python-Module
     protocol/test_link.sh         AX.25-Verbindungen gegen link.py
     protocol/test_gnos.sh         Chat, Mail, Rundruf gegen app.py, smtp.py

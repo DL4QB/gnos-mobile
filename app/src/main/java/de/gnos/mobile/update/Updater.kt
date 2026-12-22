@@ -139,6 +139,8 @@ object Updater {
      * Prueft beim Oeffnen oder Zurueckkehren der App, sofern mindestens 6 Stunden vergangen sind.
      */
     fun checkIfDue(context: Context) {
+        // Play-Fassung: Updates kommen ausschliesslich ueber Google Play.
+        if (BuildConfig.PLAY_BUILD) return
         val now = System.currentTimeMillis()
         if (lastCheckMs != 0L && now - lastCheckMs < CHECK_INTERVAL_MS) return
         startCheck(context.applicationContext, manual = false)
@@ -148,6 +150,7 @@ object Updater {
      * Startet eine sofortige Update-Suche (z. B. aus den Einstellungen).
      */
     fun checkNow(context: Context) {
+        if (BuildConfig.PLAY_BUILD) return
         AppLog.info("Updater", "Manuelle Update-Suche ausgelöst")
         startCheck(context.applicationContext, manual = true)
     }
@@ -417,6 +420,7 @@ object Updater {
      */
     @Synchronized
     fun startUpdate(context: Context, core: GnosCore, info: UpdateInfo) {
+        if (BuildConfig.PLAY_BUILD) return
         val appContext = context.applicationContext
         val allowedPhases = _state.value.phase == UpdatePhase.NEEDS_PERMISSION ||
             _state.value.phase == UpdatePhase.NEEDS_DELETE_PERMISSION
@@ -565,6 +569,7 @@ object Updater {
      * Startet als Rueckfall den bisherigen Browser-Download auf GitHub.
      */
     fun openBrowserDownload(context: Context, info: UpdateInfo) {
+        if (BuildConfig.PLAY_BUILD) return
         val appContext = context.applicationContext
         AppLog.info("Updater", "Browser-Download als Rückfall: ${apkUrl(info)}")
         _state.update {

@@ -4,4 +4,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export GNOS_SRC="${1:-$HOME/gnos/gnos-ng}"
-./gradlew --offline --console=plain testDebugUnitTest --tests de.gnos.mobile.core.E2eTest --rerun
+./gradlew --offline --console=plain testGithubDebugUnitTest --tests de.gnos.mobile.core.E2eTest --rerun

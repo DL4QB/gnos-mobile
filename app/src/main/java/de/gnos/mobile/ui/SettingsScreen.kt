@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
+import de.gnos.mobile.BuildConfig
 import de.gnos.mobile.core.AppLog
 import de.gnos.mobile.core.AppSettings
 import de.gnos.mobile.core.InterfaceType
@@ -489,40 +490,42 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(
-            onClick = { Updater.checkNow(context) },
-            enabled = !updateState.checking && !updateState.busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Nach neuer Version suchen")
-        }
-        val checkStatusText = when {
-            updateState.checking -> "Suche nach neuer Version …"
-            else -> updateState.settingsResult
-        }
-        if (!checkStatusText.isNullOrBlank()) {
-            Text(
-                text = checkStatusText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Beim Öffnen nach neuen Versionen suchen",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp),
-            )
-            Switch(
-                checked = updateCheck,
-                onCheckedChange = { updateCheck = it },
-            )
+        if (!BuildConfig.PLAY_BUILD) {
+            OutlinedButton(
+                onClick = { Updater.checkNow(context) },
+                enabled = !updateState.checking && !updateState.busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Nach neuer Version suchen")
+            }
+            val checkStatusText = when {
+                updateState.checking -> "Suche nach neuer Version …"
+                else -> updateState.settingsResult
+            }
+            if (!checkStatusText.isNullOrBlank()) {
+                Text(
+                    text = checkStatusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Beim Öffnen nach neuen Versionen suchen",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                )
+                Switch(
+                    checked = updateCheck,
+                    onCheckedChange = { updateCheck = it },
+                )
+            }
         }
 
         Spacer(Modifier.height(4.dp))

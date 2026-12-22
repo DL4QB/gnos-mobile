@@ -1,5 +1,11 @@
 # Aenderungen
 
+## 1.3.27
+
+- Eigene Fassung fuer Google Play: Updates ueber den Play Store, ohne
+  In-App-Aktualisierung und ohne die dafuer nicht erlaubten Berechtigungen
+- GitHub-Fassung unveraendert mit In-App-Aktualisierung
+
 ## 1.3.26
 
 - Links in empfangenen Texten (Mails, Chat, Rundruf, Convers, Media-Beschriftung)

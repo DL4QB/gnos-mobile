@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
         AppLog.info("Lifecycle", "onStart")
         Updater.logState("onStart")
         CoreProvider.setForeground(true)
-        if (core.settings.value.updateCheck) {
+        if (!BuildConfig.PLAY_BUILD && core.settings.value.updateCheck) {
             Updater.checkIfDue(applicationContext)
         }
     }
