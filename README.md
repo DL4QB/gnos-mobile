@@ -249,11 +249,11 @@ Oben steht jetzt zum Beispiel **„IC-7100 • Verbunden“**. Fertig!
 
 ## So bedienen Sie die App
 
-Oben wechseln Sie zwischen vier Bereichen: **Postfach**, **Chat**, **MHeard** und **Media**.
-Die Monitor-Leiste ganz unten zeigt immer das letzte Paket.
-
-Die Bilder in diesem Abschnitt zeigen teilweise eine ältere Oberfläche. Die neuen Bereiche und
-Schaltflächen sind im Text erklärt.
+Oben wechseln Sie zwischen vier Bereichen: **Postfach**, **Chat**, **MHeard** und **Media**;
+der aktive Bereich ist cyan hervorgehoben. Die Monitor-Leiste ganz unten zeigt immer das letzte
+Paket. Die Kopfzeile zeigt Rufzeichen und Verbindungszustand (grüner Punkt = verbunden), daneben
+**Verbinden/Trennen**, das Zahnrad für die Einstellungen und ganz rechts das rote Power-Symbol
+zum Beenden.
 
 ### Postfach
 
@@ -266,7 +266,7 @@ Schaltflächen sind im Text erklärt.
   `dl4qb@darc.de` (die Kurzform `dl4qb@darc` wird zu `dl4qb@darc.de` ergänzt). Die App schickt die
   Mail über den Mail-Forwarder an das Internet-Gateway; Antworten aus dem Internet kommen als
   normale Mail im Postfach an.
-- **Gesendet:** zeigt alle erfolgreich gesendeten Mails; mit **Postfach** zurück zur Hauptliste.
+- **Gesendet:** zeigt alle erfolgreich gesendeten Mails; mit **Posteingang** zurück zur Hauptliste.
 - Mails mit Anhang (bis 50 kB) lassen sich direkt öffnen, speichern und teilen.
 
 Eine Mail schreiben:
@@ -285,7 +285,8 @@ zwei Rufzeichen mit Komma). Das Rufzeichen ohne SSID steht für den Basisruf (SS
 eigene SSID bleibt erhalten.
 
 Darunter zeigen die **Verbindungen** alle bisherigen Gegenstellen. **Laufende Verbindungen sind
-farblich hervorgehoben** und mit ● markiert, getrennte bleiben sichtbar.
+deutlich cyan hinterlegt** und mit einem grünen Punkt sowie **„Verbunden“** markiert, getrennte
+bleiben sichtbar.
 
 <img src="docs/img/bedienung-06-chat.png" width="320">
 
@@ -413,9 +414,9 @@ Chrome antippen, **Paketinstallation** wählen und **Aktualisieren** bestätigen
 **Nicht automatisch nachfragen?** Zahnrad → unten **Programm** → „Beim Öffnen nach neuen Versionen
 suchen“ ausschalten. Mit **„Nach neuer Version suchen“** prüfen Sie dann selbst.
 
-**App beenden:** In der Kopfzeile **„Beenden“** neben **Verbinden/Trennen** antippen. Eine aktive
-Funkverbindung wird vorher sauber getrennt; anschließend schließt die App vollständig, auch im
-Hintergrund und in der Übersicht der zuletzt verwendeten Apps.
+**App beenden:** In der Kopfzeile ganz rechts das **rote Power-Symbol** neben dem Zahnrad antippen.
+Eine aktive Funkverbindung wird vorher sauber getrennt; anschließend schließt die App vollständig,
+auch im Hintergrund und in der Übersicht der zuletzt verwendeten Apps.
 
 **Debug-Protokoll:** Zahnrad → unten **Programm** → **„Debug-Protokoll teilen“**. Die App schreibt
 fortlaufend ein kleines Protokoll zu Start, Verbindung und Update-Ablauf (auf dem Gerät, mit
