@@ -1,5 +1,9 @@
 # Aenderungen
 
+## 1.3.28
+
+- Versionssprung fuer einen weiteren Update-Test; keine funktionalen Aenderungen
+
 ## 1.3.27
 
 - Eigene Fassung fuer Google Play: Updates ueber den Play Store, ohne

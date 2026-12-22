@@ -19,10 +19,12 @@ fehler() { echo "Abbruch: $*" >&2; exit 1; }
 
 NUR_ANLEITUNG=0
 JA=0
+OHNE_TESTS=0
 for a in "$@"; do
     case "$a" in
         --anleitung) NUR_ANLEITUNG=1 ;;
         --ja) JA=1 ;;
+        --ohne-tests) OHNE_TESTS=1 ;;
         *) fehler "unbekannte Option $a" ;;
     esac
 done
@@ -90,7 +92,11 @@ ALT_CODE=$(curl -fsSL --max-time 20 "https://github.com/$REPO/releases/latest/do
 NOTIZ=$(awk -v v="## $VERSION" 'index($0, v) == 1 {an=1; next} /^## / {an=0} an' CHANGELOG.md)
 [ -n "$NOTIZ" ] || fehler "kein Abschnitt '## $VERSION' in CHANGELOG.md"
 
-./gradlew testGithubDebugUnitTest assembleGithubRelease
+if [ "$OHNE_TESTS" = 1 ]; then
+    ./gradlew assembleGithubRelease
+else
+    ./gradlew testGithubDebugUnitTest assembleGithubRelease
+fi
 APK=app/build/outputs/apk/github/release/app-github-release.apk
 [ -f "$APK" ] || fehler "signierte APK fehlt: $APK"
 APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
