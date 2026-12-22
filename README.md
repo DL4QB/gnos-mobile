@@ -14,18 +14,20 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 > <img src="docs/img/qr-download.png" width="200" alt="QR-Code zum Download">
 >
 > **Alternative: Google Play Store (mit automatischen Updates).** Wer den APK-Weg nicht
-> gehen möchte, kann die App über Google Play installieren. Dafür bitte vorher eine E-Mail
-> mit Ihrer **Google-/Play-Store-E-Mail-Adresse** an
-> **dl4qb [ät] darc [punkt] de** senden und um Eintragung als **Tester** bitten
-> ([ät] durch @ und [punkt] durch . ersetzen). **Erst nach der Freischaltung** ist die App
-> unter diesem Link sichtbar:
+> gehen möchte, kann die App über Google Play installieren. Dafür bitte vorher über dieses
+> Formular die **Google-/Play-Store-E-Mail-Adresse** angeben und um Eintragung als
+> **Tester** bitten:
+>
+> [Als Play-Store-Tester anmelden](https://docs.google.com/forms/d/e/1FAIpQLSdz10thZ3gzvH5s0tJ1sdYovD3Pe9sszjsJ3JbDlKeNzIKZDQ/viewform)
+>
+> **Erst nach der Freischaltung** ist die App unter diesem Link sichtbar:
 > [https://play.google.com/apps/internaltest/4701569856188028058](https://play.google.com/apps/internaltest/4701569856188028058)
 >
 > <img src="docs/img/qr-playstore.png" width="200" alt="QR-Code zur Play-Store-Installation (nur nach Freischaltung als Tester)">
 >
-> **Wichtig:** Der Play-Store-Weg funktioniert nur mit der E-Mail-Adresse, die Sie an
-> **dl4qb [ät] darc [punkt] de** gesendet und als Tester freischalten lassen haben.
-> Danach erhalten Sie die App inklusive Updates direkt über Google Play.
+> **Wichtig:** Der Play-Store-Weg funktioniert nur mit der E-Mail-Adresse, die über das
+> Formular angemeldet und als Tester freigeschaltet wurde. Danach erhalten Sie die App
+> inklusive Updates direkt über Google Play.
 >
 > **Schon installiert?** [Neue Version einspielen](#updates-installieren)
 
