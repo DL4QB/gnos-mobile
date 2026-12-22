@@ -1436,17 +1436,22 @@ class RealCore(
         val own = ownAddress() ?: return null to "kein Rufzeichen"
         val current = transport ?: return null to "Schnittstelle nicht verbunden"
         val forwarder = normalize(_settings.value.forwarder)
-        // Im HAMNET sehen sich alle Teilnehmer direkt: immer ohne Digipeater-Weg rufen.
+        // Direkt im HAMNET gehoerte Ziele (gleiches Medium wie der Anrufer)
+        // immer ohne Via rufen. Ziele auf anderem Medium duerfen Auto-Via
+        // ueber ein Gateway nutzen (z. B. HAMNET -> CSL -> UKW).
         val isHamnet = _settings.value.interfaceType == InterfaceType.HAMNET
-        val manual = if (isHamnet) null else (viaOverride ?: peerPaths[peer])
-        val autoCandidates = if (autoRoute && manual == null && peer != forwarder && !isHamnet) {
+        val directHamnet = isHamnet && meshRoutes.isDirect(peer)
+        val manual = if (directHamnet) null else (viaOverride ?: peerPaths[peer])
+        val autoCandidates = if (autoRoute && manual == null && peer != forwarder &&
+            !directHamnet
+        ) {
             meshRoutes.viaCandidates(peer)
         } else {
             emptyList()
         }
         val autoVia = autoCandidates.firstOrNull() ?: emptyList()
         val via = when {
-            isHamnet -> emptyList()
+            directHamnet -> emptyList()
             manual != null -> manual
             peer == forwarder -> forwarderVia()
             else -> autoVia

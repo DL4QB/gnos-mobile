@@ -195,6 +195,12 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
         return out
     }
 
+    /** True, wenn das Ziel direkt gehoert wurde (1 Hop ohne Digipeater). */
+    fun isDirect(peer: String, now: Long = clockMs()): Boolean {
+        val all = matching(peer, now)
+        return all.any { it.hops <= 1 || it.via.isEmpty() }
+    }
+
     /** Kandidaten-Digipeaterwege (ohne direkte Route); bester zuerst. */
     fun viaCandidates(peer: String, now: Long = clockMs()): List<List<Address>> {
         val all = matching(peer, now)

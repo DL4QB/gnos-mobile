@@ -23,6 +23,8 @@ class MeshRoutesTest {
         assertEquals(listOf(parseCall("DF4QB-4")), routes.viaFor("DL4QB-0"))
         // Direkter Nachbar braucht keinen Digipeater
         assertEquals(emptyList<Address>(), routes.viaFor("DF4QB-4"))
+        assertTrue(routes.isDirect("DF4QB-4"))
+        assertTrue(!routes.isDirect("DL4QB-5"))
         // Fremde nicht-bidirektionale Eintraege werden nicht als Weg genutzt
         assertEquals(emptyList<Address>(), routes.viaFor("DL1ABC"))
     }
@@ -34,6 +36,7 @@ class MeshRoutesTest {
         assertEquals(listOf(parseCall("DF4QB-4")), routes.viaFor("DL4QB"))
         routes.onHello(hello("DL4QB-5", "-"), "DL4QB-5", true, "DF4QB-6")
         assertEquals(emptyList<Address>(), routes.viaFor("DL4QB"))
+        assertTrue(routes.isDirect("DL4QB"))
     }
 
     @Test

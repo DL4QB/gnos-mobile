@@ -1,5 +1,11 @@
 # Aenderungen
 
+## 1.3.29
+
+- 1:1-Chat auf HAMNET: Auto-Via ueber ein Gateway (z. B. HAMNET -> CSL -> UKW)
+  wieder aktiv; Ziele, die direkt im HAMNET gehoeren, werden weiterhin ohne Via
+  gerufen (auch ein manuell eingetragener Weg wird dort ignoriert)
+
 ## 1.3.28
 
 - Versionssprung fuer einen weiteren Update-Test; keine funktionalen Aenderungen

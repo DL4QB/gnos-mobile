@@ -1715,11 +1715,11 @@ class RealCoreTest {
     }
 
     @Test
-    fun hamnetChatAlwaysCallsDirectWithoutMeshVia() = runBlocking {
+    fun hamnetAutoViaCrossMediumButNeverForDirectHamnetTarget() = runBlocking {
         val link = FakeRadioLink()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
         val core = RealCore(
-            store = Store(tempFolder.newFolder("hamnet_direct")),
+            store = Store(tempFolder.newFolder("hamnet_autovia")),
             links = { link },
             keepAlive = NO_KEEP_ALIVE,
             scope = scope,
@@ -1737,24 +1737,47 @@ class RealCoreTest {
         )
         core.connectLink()
         awaitCond { core.link.value == LinkState.Ready }
+        // Gateway HELLO: lehrt 2-Hop-Routen zu UKW- und HAMNET-Zielen ueber DF4QB-4.
         link.injectRx(
             ui(
                 parseCall("DF4QB-4"),
                 Address("MESH"),
-                "GNOS/1 MESH H1 7 m +DL4QB-5/9".toByteArray(),
+                "GNOS/1 MESH H1 7 m +DL4QB-5/9,+DL3MC-4/9".toByteArray(),
             ),
         )
-        // Automatischer Mesh-Weg wird auf HAMNET ignoriert: immer direkt.
+        // UKW-Ziel (nur ueber Gateway bekannt): Auto-Via ueber DF4QB-4.
         core.openChat("DL4QB", "")
-        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB") } }
+        awaitCond(diag = { "tx=${link.txFrames.map { "${it.src}>${it.dst}/${it.digis}" }}" }) {
+            link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB") }
+        }
         val autoSabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL4QB") }
-        assertTrue(autoSabm.digis.isEmpty())
-        // Auch ein manuell eingetragener Weg wird auf HAMNET nicht verwendet.
+        assertEquals(listOf(parseCall("DF4QB-4")), autoSabm.digis)
+        assertTrue(core.messages.value.any {
+            it.peer == "DL4QB" && it.text == "*** Verbindung über DF4QB-4 (Mesh-Route)"
+        })
+        // DL3MC-4 ist direkt im HAMNET gehoert: kein Via, auch nicht manuell.
+        link.injectRx(
+            ui(
+                parseCall("DL3MC-4"),
+                Address("MESH"),
+                "GNOS/1 MESH H1 2 m -".toByteArray(),
+            ),
+        )
+        core.openChat("DL3MC", "")
+        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL3MC") } }
+        val directSabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL3MC") }
+        assertTrue(directSabm.digis.isEmpty())
+        core.openChat("DL3MC-4", "DB0CCC")
+        awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL3MC-4") } }
+        val directManualSabm = link.txFrames.first {
+            it.type == "SABM" && it.dst == parseCall("DL3MC-4")
+        }
+        assertTrue(directManualSabm.digis.isEmpty())
+        // Nicht direktes Ziel: manueller Weg bleibt moeglich.
         core.openChat("DL4QB-5", "DB0CCC")
         awaitCond { link.txFrames.any { it.type == "SABM" && it.dst == parseCall("DL4QB-5") } }
         val manualSabm = link.txFrames.first { it.type == "SABM" && it.dst == parseCall("DL4QB-5") }
-        assertTrue(manualSabm.digis.isEmpty())
-        assertTrue(core.messages.value.none { it.text.contains("(Mesh-Route)") })
+        assertEquals(listOf(parseCall("DB0CCC")), manualSabm.digis)
         core.disconnectLink()
         awaitCond { core.link.value == LinkState.Closed }
         scope.cancel()
