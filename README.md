@@ -5,6 +5,12 @@ privat oder mit allen zusammen, verschicken Bilder und Dateien – **ohne Intern
 Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke Bruder von
 [gnos-ng](https://github.com/DL4QB/gnos-ng) für den PC.
 
+> ## 📬 DB0SEP ist die Mailbox — gnos mobile ist dafür vorkonfiguriert
+>
+> **DB0SEP ist die zentrale Mailbox und der Mailserver im Netz.** gnos mobile ist ab Werk auf die Zusammenarbeit mit **DB0SEP** eingestellt: Der Mail-Forwarder **`DL4QB-2`** ist bereits voreingestellt.
+>
+> **Fast nichts manuell konfigurieren:** Im Wesentlichen nur das eigene **Rufzeichen** eintragen und verbinden — **Mailbox/Postfach, Mail-Abholung, Rundrufe, Medien-Pinnwand und Convers** arbeiten mit **DB0SEP** als eigentlicher Mailbox zusammen.
+
 > **🌐 HAMNET per VPN nutzen:** Du kannst das HAMNET auch ganz simpel per VPN nutzen — ohne eigene HAMNET-Richtfunkanbindung. Die Einrichtung unter **[vpn.hamnet.network/w/](https://vpn.hamnet.network/w/)** funktioniert ganz unkompliziert über deinen **DARC-Login**.
 >
 > **📄 HAMNET auf dem Smartphone – Einsteiger-Anleitung (PDF):** [Android und iPhone mit WireGuard und DARC-Zugang (PDF)](HAMNET_auf_dem_Smartphone.pdf)
