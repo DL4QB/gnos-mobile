@@ -62,10 +62,21 @@ fun HeaderBar(
     val errColor = GnosTheme.colors.err
     val isConnectedOrOpening = linkState !is LinkState.Closed
     val statusColor = when (linkState) {
-        is LinkState.Ready -> GnosTheme.colors.ok
+        is LinkState.Ready -> HudConnected
         is LinkState.Opening -> GnosTheme.colors.warn
         is LinkState.Error -> errColor
         is LinkState.Closed -> HudMuted
+    }
+    val ready = linkState is LinkState.Ready
+    val statusShape = RoundedCornerShape(50)
+    val statusModifier = if (ready) {
+        Modifier
+            .clip(statusShape)
+            .background(HudConnectedBg)
+            .border(1.dp, HudConnectedLine, statusShape)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    } else {
+        Modifier
     }
 
     Surface(
@@ -90,17 +101,21 @@ fun HeaderBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = statusModifier,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .size(if (ready) 8.dp else 7.dp)
                                 .background(statusColor, CircleShape),
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
                             text = "${interfaceLabel(settings.interfaceType)} · ${linkStateLabel(linkState)}",
-                            color = statusColor,
-                            fontSize = 11.5.sp,
+                            color = if (ready) HudConnectedText else statusColor,
+                            fontSize = if (ready) 12.5.sp else 11.5.sp,
+                            fontWeight = if (ready) FontWeight.ExtraBold else null,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

@@ -4,6 +4,7 @@ import android.util.Log
 import de.gnos.mobile.protocol.Address
 import de.gnos.mobile.protocol.Frame
 import de.gnos.mobile.protocol.SMTP_SSID
+import de.gnos.mobile.protocol.gnos.BcDel
 import de.gnos.mobile.protocol.gnos.Bcsync
 import de.gnos.mobile.protocol.gnos.Broadcast
 import de.gnos.mobile.protocol.gnos.ChatSession
@@ -60,6 +61,7 @@ private const val MAIL_MS_PER_BYTE = 20L
 private const val MAIL_IDLE_CLOSE_MS = 60_000L
 private const val MAIL_HELLO_WAIT_MS = 15_000L
 private const val BROADCAST_REPEAT_MS = 60_000L
+private const val BCDEL_KEEP_MS = 24 * 3600 * 1000L
 private const val BEACON_INITIAL_DELAY_MS = 60_000L
 private const val BEACON_INTERVAL_MS = 15 * 60_000L
 private const val MHEARD_SAVE_DELAY_MS = 3_000L
@@ -156,6 +158,7 @@ class RealCore(
     private val ax25Params: Ax25Params? = null,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val broadcastSyncInitialDelayMs: Long = 2_000L,
+    private val bcDelParser: (String) -> Pair<String, String>? = { BcDel.parseRevoke(it) },
 ) : GnosCore {
 
     private val _settings = MutableStateFlow(store.loadSettings())
@@ -178,6 +181,9 @@ class RealCore(
 
     private val _broadcasts = MutableStateFlow(store.loadBroadcasts())
     override val broadcasts: StateFlow<List<BroadcastMessage>> = _broadcasts.asStateFlow()
+    // Widerrufene Rundruf-Kennungen (mid -> Ablauf in ms), 24 h merken
+    private val revokedBroadcasts: MutableMap<String, Long> =
+        LinkedHashMap(store.loadRevokedBroadcasts())
 
     private val _broadcastStatus = MutableStateFlow("")
     override val broadcastStatus: StateFlow<String> = _broadcastStatus.asStateFlow()
@@ -681,6 +687,7 @@ class RealCore(
             Bcsync.Entry(b.timeMs / 1000.0, b.from, plain, prio = prio)
         }
         val missing = Bcsync.merge(local, remote)
+            .filterNot { isBroadcastRevoked(it.call, it.text) }
         var added = 0
         if (missing.isNotEmpty()) {
             added = missing.size
@@ -977,7 +984,13 @@ class RealCore(
         }
     }
 
-    override fun uploadMedia(imageBytes: ByteArray, mime: String, text: String) {
+    override fun uploadMedia(
+        imageBytes: ByteArray,
+        mime: String,
+        text: String,
+        thumbBytes: ByteArray,
+        thumbMime: String,
+    ) {
         scope.launch {
             if (imageBytes.isEmpty()) {
                 setMediaStatus("Bild ist leer")
@@ -987,7 +1000,7 @@ class RealCore(
                 setMediaStatus("Bild zu groß (${imageBytes.size} > $MAX_MEDIA_BYTES Byte)")
                 return@launch
             }
-            startMediaTask(MediaClient.UploadRequest(imageBytes, mime, text), null)
+            startMediaTask(MediaClient.UploadRequest(imageBytes, mime, text, thumbBytes, thumbMime), null)
         }
     }
 
@@ -2213,6 +2226,12 @@ class RealCore(
             }
             return
         }
+        if (text.startsWith(BcDel.PREFIX)) {
+            // Widerruf nur mit gueltiger Signatur anwenden, ungueltige ignorieren
+            val revoke = bcDelParser(text) ?: return
+            applyBcDelRevoke(revoke.first, revoke.second)
+            return
+        }
         if (text.startsWith("GNOS/1 BROADCAST")) {
             val info = Broadcast.parse(text, frame.src.toString()) ?: return
             if (own != null && info.call == own.toString()) return
@@ -2356,8 +2375,39 @@ class RealCore(
     }
 
     private fun addBroadcast(message: BroadcastMessage) {
+        if (!message.outgoing && isBroadcastRevoked(message.from, message.text)) return
         _broadcasts.value = (_broadcasts.value + message).takeLast(Store.MAX_HISTORY)
         store.saveBroadcasts(_broadcasts.value)
+    }
+
+    /** Prueft, ob ein Rundruf per BCDEL widerrufen wurde (24 h Merkliste). */
+    private fun isBroadcastRevoked(call: String, text: String): Boolean {
+        val mid = BcDel.messageId(call, text)
+        val expiry = revokedBroadcasts[mid] ?: return false
+        if (expiry <= System.currentTimeMillis()) {
+            revokedBroadcasts.remove(mid)
+            return false
+        }
+        return true
+    }
+
+    /** Gueltigen Widerruf anwenden: betroffene Rundrufe entfernen und Kennung merken. */
+    private fun applyBcDelRevoke(call: String, mid: String) {
+        val now = System.currentTimeMillis()
+        revokedBroadcasts[mid] = now + BCDEL_KEEP_MS
+        val expired = revokedBroadcasts.filterValues { it <= now }.keys
+        if (expired.isNotEmpty()) revokedBroadcasts.keys.removeAll(expired)
+        store.saveRevokedBroadcasts(revokedBroadcasts)
+        val before = _broadcasts.value
+        val remaining = before.filterNot { b ->
+            val base = b.from.trim().uppercase().substringBefore('-')
+            base == call && BcDel.messageId(b.from, b.text) == mid
+        }
+        if (remaining.size != before.size) {
+            _broadcasts.value = remaining
+            store.saveBroadcasts(remaining)
+            _broadcastStatus.value = "Rundruf von $call widerrufen"
+        }
     }
 
     // ------------------------------------------------------------ Convers-Hilfen

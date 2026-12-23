@@ -17,6 +17,7 @@ class Store(private val dir: File) {
     private val mailsFile = File(dir, "mails.dat")
     private val chatsFile = File(dir, "chats.dat")
     private val broadcastsFile = File(dir, "broadcasts.dat")
+    private val bcRevokedFile = File(dir, "bc_revoked.dat")
     private val conversFile = File(dir, "convers.dat")
     private val mediaDir = File(dir, "media")
     private val mediaMetaFile = File(dir, "media_last.dat")
@@ -261,6 +262,31 @@ class Store(private val dir: File) {
             }
         }
         writeAtomic(broadcastsFile, content)
+    }
+
+    /** Widerrufene Rundruf-Kennungen (mid -> Ablauf in ms), abgelaufene werden verworfen. */
+    fun loadRevokedBroadcasts(nowMs: Long = System.currentTimeMillis()): Map<String, Long> {
+        val lines = readLinesSafe(bcRevokedFile) ?: return emptyMap()
+        val result = LinkedHashMap<String, Long>()
+        for (line in lines) {
+            if (line.isEmpty()) continue
+            val parts = line.split('\t')
+            if (parts.size != 2) continue
+            val mid = parts[0]
+            val expiry = parts[1].toLongOrNull() ?: continue
+            if (mid.length == 16 && expiry > nowMs) result[mid] = expiry
+        }
+        return result
+    }
+
+    fun saveRevokedBroadcasts(revoked: Map<String, Long>) {
+        val bounded = revoked.entries.sortedBy { it.value }.takeLast(MAX_REVOKED)
+        val content = buildString {
+            for ((mid, expiry) in bounded) {
+                append(mid).append('\t').append(expiry).append('\n')
+            }
+        }
+        writeAtomic(bcRevokedFile, content)
     }
 
     fun loadConversLines(): List<ConversLine> {
@@ -512,6 +538,7 @@ class Store(private val dir: File) {
         const val MAX_HISTORY = 500
         const val MAX_MHEARD = 200
         const val MAX_MEDIA = 500
+        const val MAX_REVOKED = 500
         const val SHARED_FILES_DIR = "shared_files"
 
         internal fun escape(value: String): String {

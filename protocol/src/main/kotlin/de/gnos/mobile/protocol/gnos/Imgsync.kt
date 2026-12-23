@@ -40,6 +40,9 @@ object Imgsync {
         val hasBody: Boolean,
     )
 
+    fun b64Encode(data: ByteArray): String =
+        Base64.getEncoder().encodeToString(data)
+
     fun b64UrlEncode(data: ByteArray): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(data)
 
@@ -119,17 +122,26 @@ object Imgsync {
         text: String,
         size: Int,
         mime: String = ALLOWED_MIME,
-    ): Map<String, Any?> = linkedMapOf(
-        "id" to id.lowercase(),
-        "sender" to sender.uppercase(),
-        "created" to createdSec,
-        "text" to text.trim().take(MAX_TEXT),
-        "priority" to "normal",
-        "size" to size,
-        "mime" to mime,
-        "duration" to 0.0,
-        "has_body" to true,
-    )
+        thumbB64: String = "",
+        thumbMime: String = "",
+    ): Map<String, Any?> {
+        val header = linkedMapOf<String, Any?>(
+            "id" to id.lowercase(),
+            "sender" to sender.uppercase(),
+            "created" to createdSec,
+            "text" to text.trim().take(MAX_TEXT),
+            "priority" to "normal",
+            "size" to size,
+            "mime" to mime,
+            "duration" to 0.0,
+            "has_body" to true,
+        )
+        if (thumbB64.isNotBlank() && thumbMime.isNotBlank()) {
+            header["thumb_b64"] = thumbB64
+            header["thumb_mime"] = thumbMime
+        }
+        return header
+    }
 
     fun pushPayload(header: Map<String, Any?>): ByteArray = pushPayload(listOf(header), emptyList())
 

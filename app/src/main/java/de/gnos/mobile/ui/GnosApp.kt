@@ -21,10 +21,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import de.gnos.mobile.core.AppLog
 import de.gnos.mobile.core.GnosCore
 import de.gnos.mobile.core.InterfaceType
+import de.gnos.mobile.core.MailState
 import de.gnos.mobile.radio.LinkState
 import de.gnos.mobile.update.UpdatePhase
 import de.gnos.mobile.update.UpdateUiState
@@ -70,6 +73,55 @@ fun GnosApp(
     var pendingChatPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingMailTo by rememberSaveable { mutableStateOf<String?>(null) }
     var showDisconnectUpdateDialog by rememberSaveable { mutableStateOf(false) }
+    // Bitmaske der hervorzuhebenden Tabs: 0 Postfach, 1 Chat, 2 MHeard, 3 Media
+    var alertMask by rememberSaveable { mutableIntStateOf(0) }
+
+    fun clearAlert(tab: Int) {
+        alertMask = alertMask and (1 shl tab).inv()
+    }
+
+    LaunchedEffect(mainTab) {
+        clearAlert(mainTab)
+    }
+
+    // Neue Ereignisse je Tab erkennen (Anfangsbestand ist bereits gesehen)
+    val mailKeys = mails.filter { !it.read && it.state == MailState.RECEIVED }.map { it.id }.toSet()
+    val seenMailKeys = remember { mutableStateOf(mailKeys) }
+    LaunchedEffect(mailKeys, mainTab) {
+        val added = mailKeys - seenMailKeys.value
+        seenMailKeys.value = mailKeys
+        if (added.isNotEmpty() && mainTab != 0) alertMask = alertMask or (1 shl 0)
+    }
+
+    val chatKeys = (
+        messages.filter { !it.outgoing }.map { "m|${it.peer}|${it.timeMs}|${it.text}" } +
+            broadcasts.filter { !it.outgoing }.map { "b|${it.from}|${it.timeMs}|${it.text}" } +
+            listOfNotNull(
+                convers.pendingInvite?.takeIf { !it.outgoing }?.let { "i|${it.id}" },
+            )
+    ).toSet()
+    val seenChatKeys = remember { mutableStateOf(chatKeys) }
+    LaunchedEffect(chatKeys, mainTab) {
+        val added = chatKeys - seenChatKeys.value
+        seenChatKeys.value = chatKeys
+        if (added.isNotEmpty() && mainTab != 1) alertMask = alertMask or (1 shl 1)
+    }
+
+    val mheardKeys = mheard.map { "${it.call}|${it.medium}" }.toSet()
+    val seenMheardKeys = remember { mutableStateOf(mheardKeys) }
+    LaunchedEffect(mheardKeys, mainTab) {
+        val added = mheardKeys - seenMheardKeys.value
+        seenMheardKeys.value = mheardKeys
+        if (added.isNotEmpty() && mainTab != 2) alertMask = alertMask or (1 shl 2)
+    }
+
+    val mediaKeys = media.items.filter { !it.info.outgoing }.map { it.info.id }.toSet()
+    val seenMediaKeys = remember { mutableStateOf(mediaKeys) }
+    LaunchedEffect(mediaKeys, mainTab) {
+        val added = mediaKeys - seenMediaKeys.value
+        seenMediaKeys.value = mediaKeys
+        if (added.isNotEmpty() && mainTab != 3) alertMask = alertMask or (1 shl 3)
+    }
 
     fun onUpdateClick() {
         val info = updateState.available ?: return
@@ -152,8 +204,12 @@ fun GnosApp(
                             HudTabs(
                                 labels = listOf("Postfach", "Chat", "MHeard", "Media"),
                                 selected = mainTab,
-                                onSelect = { mainTab = it },
+                                onSelect = {
+                                    clearAlert(it)
+                                    mainTab = it
+                                },
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                alerts = (0..3).filter { alertMask and (1 shl it) != 0 }.toSet(),
                             )
                         }
 
@@ -163,7 +219,10 @@ fun GnosApp(
                                 mails = mails,
                                 mailStatus = mailStatus,
                                 onFetchMail = { core.fetchMail() },
-                                onMarkRead = { core.markMailRead(it) },
+                                onMarkRead = {
+                                    core.markMailRead(it)
+                                    clearAlert(0)
+                                },
                                 onDeleteMail = { core.deleteMail(it) },
                                 onSendMail = { to, subject, body -> core.sendMail(to, subject, body) },
                                 onResendMail = { core.resendMail(it) },
@@ -204,10 +263,14 @@ fun GnosApp(
                                     // Chat aus MHeard sofort verbinden (ohne festen Digipeater-Weg)
                                     core.openChat(peer, "")
                                     pendingChatPeer = peer
+                                    clearAlert(2)
+                                    clearAlert(1)
                                     mainTab = 1
                                 },
                                 onComposeMail = { baseCall ->
                                     pendingMailTo = baseCall
+                                    clearAlert(2)
+                                    clearAlert(0)
                                     mainTab = 0
                                 },
                                 onClear = { core.clearMHeard() },
@@ -219,7 +282,9 @@ fun GnosApp(
                                 isHamnet = settings.interfaceType == InterfaceType.HAMNET,
                                 ownCallsign = settings.callsign,
                                 onFetch = { core.fetchLastMedia() },
-                                onUpload = { bytes, mime, text -> core.uploadMedia(bytes, mime, text) },
+                                onUpload = { bytes, mime, text, thumbBytes, thumbMime ->
+                                    core.uploadMedia(bytes, mime, text, thumbBytes, thumbMime)
+                                },
                                 onDelete = { core.deleteMedia(it) },
                                 modifier = Modifier.weight(1f),
                             )

@@ -20,7 +20,13 @@ internal class MediaClient(
     private val deleteOnly: Boolean = false,
     private val send: (String) -> Unit,
 ) {
-    data class UploadRequest(val data: ByteArray, val mime: String, val text: String)
+    data class UploadRequest(
+        val data: ByteArray,
+        val mime: String,
+        val text: String,
+        val thumbBytes: ByteArray = ByteArray(0),
+        val thumbMime: String = "",
+    )
 
     data class Item(val info: MediaItemInfo, val data: ByteArray)
 
@@ -63,6 +69,11 @@ internal class MediaClient(
         when {
             upload != null -> {
                 val id = Imgsync.imageId(upload.data)
+                val thumbB64 = if (upload.thumbBytes.isNotEmpty() && upload.thumbMime.isNotBlank()) {
+                    Imgsync.b64Encode(upload.thumbBytes)
+                } else {
+                    ""
+                }
                 val header = Imgsync.uploadHeader(
                     id = id,
                     sender = sender,
@@ -70,6 +81,8 @@ internal class MediaClient(
                     text = upload.text,
                     size = upload.data.size,
                     mime = upload.mime,
+                    thumbB64 = thumbB64,
+                    thumbMime = if (thumbB64.isNotEmpty()) upload.thumbMime else "",
                 )
                 val payload = Imgsync.pushPayload(
                     items = listOf(header),

@@ -10,8 +10,16 @@ import android.os.Build
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
-/** Ergebnis der lokalen Bildkompression fuer Media (max. 6 KB). */
-data class CompressedMediaImage(val bytes: ByteArray, val mime: String)
+/**
+ * Ergebnis der lokalen Bildkompression fuer Media (max. 6 KB) samt optionaler
+ * Vorschau (50 %, hoechstens ~4 KB), damit andere Stationen sie sofort zeigen.
+ */
+data class CompressedMediaImage(
+    val bytes: ByteArray,
+    val mime: String,
+    val thumbBytes: ByteArray = ByteArray(0),
+    val thumbMime: String = "",
+)
 
 /**
  * Komprimiert ein ausgewaehltes Bild auf hoechstens [maxBytes] Byte WebP
@@ -48,10 +56,17 @@ fun compressImageForMedia(
         for ((maxW, maxH) in maxSizes) {
             val scaled = scaleToFit(source, maxW, maxH)
             val encoded = encodeWebpFit(scaled, maxBytes)
-            if (scaled !== source) scaled.recycle()
             if (encoded != null) {
-                return@runCatching CompressedMediaImage(encoded, "image/webp")
+                val thumb = encodeThumbnail(scaled, encoded.size)
+                if (scaled !== source) scaled.recycle()
+                return@runCatching CompressedMediaImage(
+                    bytes = encoded,
+                    mime = "image/webp",
+                    thumbBytes = thumb?.first ?: ByteArray(0),
+                    thumbMime = if (thumb != null) "image/webp" else "",
+                )
             }
+            if (scaled !== source) scaled.recycle()
         }
         error("Bild kann nicht auf max. ${maxBytes / 1024} KB komprimiert werden")
     } finally {
@@ -118,6 +133,27 @@ private fun scaleToFit(source: Bitmap, maxW: Int, maxH: Int): Bitmap {
     val ch = maxOf(1, (h * scale).toInt())
     if (cw == w && ch == h) return source
     return Bitmap.createScaledBitmap(source, cw, ch, true)
+}
+
+/**
+ * Erzeugt eine kleine Vorschau (halbe Groesse, mindestens 160x120) aus dem
+ * bereits skalierten Bild. Obergrenze wie in der Weboberflaeche: hoechstens
+ * 4096 Byte bzw. die Haelfte des Vollbilds, mindestens 1024 Byte.
+ */
+private fun encodeThumbnail(bitmap: Bitmap, fullBytes: Int): Pair<ByteArray, String>? {
+    val maxThumb = minOf(4096, maxOf(1024, fullBytes / 2))
+    val candidates = listOf(
+        maxOf(1, bitmap.width / 2) to maxOf(1, bitmap.height / 2),
+        160 to 120,
+        120 to 90,
+    )
+    for ((w, h) in candidates) {
+        val thumbBitmap = scaleToFit(bitmap, w, h)
+        val encoded = encodeWebpFit(thumbBitmap, maxThumb)
+        if (thumbBitmap !== bitmap) thumbBitmap.recycle()
+        if (encoded != null) return encoded to "image/webp"
+    }
+    return null
 }
 
 private fun encodeWebpFit(bitmap: Bitmap, maxBytes: Int): ByteArray? {

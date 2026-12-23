@@ -344,8 +344,14 @@ interface GnosCore {
     /** Letztes Bild aus Media von der Server-Mailbox abholen. */
     fun fetchLastMedia()
 
-    /** Bild in Media uebertragen (bereits auf max. 6 KB komprimiert). */
-    fun uploadMedia(imageBytes: ByteArray, mime: String, text: String = "")
+    /** Bild in Media uebertragen (bereits auf max. 6 KB komprimiert), optional mit Vorschau. */
+    fun uploadMedia(
+        imageBytes: ByteArray,
+        mime: String,
+        text: String = "",
+        thumbBytes: ByteArray = ByteArray(0),
+        thumbMime: String = "",
+    )
 
     /** Eigenes Bild lokal und in Media loeschen; die Loeschung wird synchronisiert. */
     fun deleteMedia(id: String)

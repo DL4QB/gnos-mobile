@@ -107,6 +107,7 @@ fun HudTabs(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    alerts: Set<Int> = emptySet(),
 ) {
     Row(
         modifier = modifier
@@ -119,14 +120,15 @@ fun HudTabs(
     ) {
         labels.forEachIndexed { index, label ->
             val active = index == selected
+            val alerted = !active && index in alerts
             val shape = RoundedCornerShape(9.dp)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .clip(shape)
                     .then(
-                        if (active) {
-                            Modifier
+                        when {
+                            active -> Modifier
                                 .background(
                                     Brush.verticalGradient(
                                         listOf(Color(0x382BE3FF), Color(0x1A2BE3FF)),
@@ -134,8 +136,15 @@ fun HudTabs(
                                     shape,
                                 )
                                 .border(1.dp, HudAccentLine, shape)
-                        } else {
-                            Modifier
+                            alerted -> Modifier
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0x4DFF8A2B), Color(0x1FFF8A2B)),
+                                    ),
+                                    shape,
+                                )
+                                .border(1.dp, HudAlertLine, shape)
+                            else -> Modifier
                         },
                     )
                     .clickable { onSelect(index) }
@@ -144,9 +153,13 @@ fun HudTabs(
             ) {
                 Text(
                     text = label,
-                    color = if (active) HudAccent else HudMuted,
+                    color = when {
+                        active -> HudAccent
+                        alerted -> HudAlert
+                        else -> HudMuted
+                    },
                     fontSize = 12.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (active || alerted) FontWeight.Bold else FontWeight.Normal,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,

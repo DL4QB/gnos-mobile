@@ -3,6 +3,7 @@ package de.gnos.mobile.core
 import de.gnos.mobile.protocol.Address
 import de.gnos.mobile.protocol.Frame
 import de.gnos.mobile.protocol.SMTP_SSID
+import de.gnos.mobile.protocol.gnos.BcDel
 import de.gnos.mobile.protocol.gnos.Broadcast
 import de.gnos.mobile.protocol.gnos.ChatSession
 import de.gnos.mobile.protocol.gnos.LineFeeder
@@ -193,6 +194,81 @@ class RealCoreTest {
         core.resendMail(failedId)
         delay(80)
         assertEquals(sabmBefore, link.txFrames.count { it.type == "SABM" })
+
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun bcDelRemovesRevokedBroadcastAndBlocksReAdd() = runBlocking {
+        val link = FakeRadioLink()
+        val dir = tempFolder.newFolder("bcdel")
+        val store = Store(dir)
+        val testPub = ByteArray(32) { i ->
+            "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8".substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = store,
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            bcDelParser = { line -> BcDel.parseRevoke(line, testPub) },
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.HAMNET,
+                notifyBroadcasts = false,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        link.injectRx(
+            ui(parseCall("DL2XYZ"), Address("BEACON"), Broadcast.info("DL2XYZ", "Hallo 1").toByteArray()),
+        )
+        link.injectRx(
+            ui(parseCall("DL2XYZ"), Address("BEACON"), Broadcast.info("DL2XYZ", "Hallo 2").toByteArray()),
+        )
+        awaitCond { core.broadcasts.value.size == 2 }
+
+        // Ungueltige Signatur darf nichts loeschen
+        link.injectRx(
+            ui(
+                parseCall("DL2XYZ"),
+                Address("BEACON"),
+                "GNOS/1 BCDEL DL2XYZ c3611d2ebe72b80d PrZeoo1jqOS&~;v>x{qRv~n4JJo%n2<A{{rj_2El6_5q<S=Y5Vw`(9z1tHw+<mjUjH_fEFUyy3ol1DxQ"
+                    .toByteArray(),
+            ),
+        )
+        delay(100)
+        assertEquals(2, core.broadcasts.value.size)
+
+        // Gueltiger Widerruf entfernt den passenden Rundruf
+        val line = "GNOS/1 BCDEL DL2XYZ c3611d2ebe72b80d " +
+            "PrZeoo1jqOS&~;v>x{qRv~n4JJo%n2<A{{rj_2El6_5q<S=Y5Vw`(9z1tHw+<mjUjH_fEFUyy3ol1DxR"
+        link.injectRx(ui(parseCall("DL2XYZ"), Address("BEACON"), line.toByteArray()))
+        awaitCond(diag = { "broadcasts=${core.broadcasts.value}, status=${core.broadcastStatus.value}" }) {
+            core.broadcasts.value.size == 1
+        }
+        assertEquals("Hallo 2", core.broadcasts.value.single().text)
+        assertEquals("Rundruf von DL2XYZ widerrufen", core.broadcastStatus.value)
+        assertEquals(1, store.loadBroadcasts().size)
+        val revoked = store.loadRevokedBroadcasts()
+        assertTrue(revoked.containsKey("c3611d2ebe72b80d"))
+
+        // Erneuter Empfang des widerrufenen Texts wird nicht aufgenommen
+        link.injectRx(
+            ui(parseCall("DL2XYZ"), Address("BEACON"), Broadcast.info("DL2XYZ", "Hallo 1").toByteArray()),
+        )
+        delay(100)
+        assertEquals(1, core.broadcasts.value.size)
 
         core.disconnectLink()
         awaitCond { core.link.value == LinkState.Closed }

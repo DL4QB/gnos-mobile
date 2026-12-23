@@ -1,5 +1,17 @@
 # Aenderungen
 
+## 1.3.30
+
+- Media-Upload sendet eine Vorschau (50 %, WebP) mit, sodass CSL und andere
+  Stationen das Bild sofort als Vorschaubild anzeigen koennen
+- Rundruf-Widerrufe (`GNOS/1 BCDEL`) werden geprueft und entfernen widerrufene
+  Rundrufe; die Kennung wird 24 h gemerkt, damit sie auch beim Abgleich nicht
+  wiederkommen
+- Neue Ereignisse heben die Tabs Postfach, Chat, MHeard und Media orange
+  hervor, bis der Tab bzw. das Ereignis angetippt wird
+- Kopfzeile: Verbunden-Zustand (z. B. HAMNET) ist hellrot und kraeftig
+  hervorgehoben
+
 ## 1.3.29
 
 - 1:1-Chat auf HAMNET: Auto-Via ueber ein Gateway (z. B. HAMNET -> CSL -> UKW)

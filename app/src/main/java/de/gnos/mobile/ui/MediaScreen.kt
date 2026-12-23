@@ -66,7 +66,7 @@ fun MediaScreen(
     isHamnet: Boolean,
     ownCallsign: String = "",
     onFetch: () -> Unit,
-    onUpload: (bytes: ByteArray, mime: String, text: String) -> Unit,
+    onUpload: (bytes: ByteArray, mime: String, text: String, thumbBytes: ByteArray, thumbMime: String) -> Unit,
     onDelete: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -106,7 +106,7 @@ fun MediaScreen(
             result.onSuccess { img ->
                 localStatus = null
                 caption = ""
-                onUpload(img.bytes, img.mime, text)
+                onUpload(img.bytes, img.mime, text, img.thumbBytes, img.thumbMime)
             }.onFailure { err ->
                 localStatus = "Bild nicht sendbar: ${err.message ?: "Fehler"}"
             }

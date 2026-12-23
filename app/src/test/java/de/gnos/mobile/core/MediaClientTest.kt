@@ -160,6 +160,57 @@ class MediaClientTest {
     }
 
     @Test
+    fun uploadPushesThumbnailInHeader() {
+        val body = ByteArray(600) { ((it * 7 + 1) and 0xFF).toByte() }
+        val thumb = ByteArray(90) { ((it * 5 + 2) and 0xFF).toByte() }
+        val id = Imgsync.imageId(body)
+        val sent = mutableListOf<String>()
+        val client = MediaClient(
+            MediaClient.UploadRequest(body, "image/webp", "Mit Vorschau", thumb, "image/webp"),
+            null,
+            emptySet(),
+            "DL1ABC-1",
+            1234.5,
+        ) { sent.add(it) }
+        client.start()
+        val bundle = sent.last().substringAfter("GNOS/1 IMGSYNC BUNDLE push ").split(' ')
+        client.onLine("RESUME push 0")
+        val payload = outgoingPayload(sent, "push")
+        assertEquals(bundle[0].toInt(), payload.size)
+        @Suppress("UNCHECKED_CAST")
+        val obj = Imgsync.unpackJson(payload)
+        @Suppress("UNCHECKED_CAST")
+        val items = obj["items"] as List<Map<String, Any?>>
+        assertEquals(1, items.size)
+        assertEquals(id, items[0]["id"])
+        assertEquals(Imgsync.b64Encode(thumb), items[0]["thumb_b64"])
+        assertEquals("image/webp", items[0]["thumb_mime"])
+        client.onLine("ACK push OK")
+        assertTrue(sent.last().startsWith("GNOS/1 IMGSYNC BUNDLE img:$id "))
+    }
+
+    @Test
+    fun uploadWithoutThumbOmitsThumbFields() {
+        val body = ByteArray(400) { ((it * 9 + 3) and 0xFF).toByte() }
+        val sent = mutableListOf<String>()
+        val client = MediaClient(
+            MediaClient.UploadRequest(body, "image/webp", "Ohne Vorschau"),
+            null,
+            emptySet(),
+            "DL1ABC-1",
+            1000.0,
+        ) { sent.add(it) }
+        client.start()
+        client.onLine("RESUME push 0")
+        @Suppress("UNCHECKED_CAST")
+        val obj = Imgsync.unpackJson(outgoingPayload(sent, "push"))
+        @Suppress("UNCHECKED_CAST")
+        val items = obj["items"] as List<Map<String, Any?>>
+        assertFalse(items[0].containsKey("thumb_b64"))
+        assertFalse(items[0].containsKey("thumb_mime"))
+    }
+
+    @Test
     fun rejectsWrongChecksumAndEmptyList() {
         val body = ByteArray(100) { 1 }
         val id = Imgsync.imageId(body)
