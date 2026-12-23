@@ -65,7 +65,7 @@ if [ "$NUR_ANLEITUNG" = 1 ]; then
     ALT=$(git rev-parse FETCH_HEAD)
     GEAENDERT=$(git diff --name-only "$ALT" HEAD)
     [ -n "$GEAENDERT" ] || fehler "nichts geaendert"
-    if echo "$GEAENDERT" | grep -qvE '(\.md$|^docs/|^tools/release\.sh$)'; then
+    if echo "$GEAENDERT" | grep -qvE '(\.md$|^docs/|^tools/release\.sh$|^HAMNET_auf_dem_Smartphone\.pdf$)'; then
         fehler "auch Programmteile geaendert: dafuer eine neue Version veroeffentlichen"
     fi
     echo "Ziel: https://github.com/$REPO (oeffentlich), nur Anleitung:"
@@ -101,11 +101,14 @@ APK=app/build/outputs/apk/github/release/app-github-release.apk
 [ -f "$APK" ] || fehler "signierte APK fehlt: $APK"
 APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
 "$APKSIGNER" verify --print-certs "$APK"
+PDF=HAMNET_auf_dem_Smartphone.pdf
+[ -f "$PDF" ] || fehler "HAMNET-Anleitung fehlt im Root: $PDF"
 
 AUS=dist/release
 rm -rf "$AUS" && mkdir -p "$AUS"
 cp "$APK" "$AUS/gnos-mobile.apk"            # fester Name fuer releases/latest/download
 cp "$APK" "$AUS/gnos-mobile-$VERSION.apk"
+cp "$PDF" "$AUS/$PDF"
 (cd "$AUS" && for f in *.apk; do sha256sum "$f" > "$f.sha256"; done)
 # Diese Datei fragt die App ab (In-App-Update)
 printf 'versionCode=%s\nversionName=%s\nsha256=%s\nsize=%s\n' "$CODE" "$VERSION" \
@@ -116,12 +119,15 @@ printf 'versionCode=%s\nversionName=%s\nsha256=%s\nsize=%s\n' "$CODE" "$VERSION"
     echo
     echo "Neu hier? Die bebilderte Anleitung finden Sie hier:"
     echo "https://github.com/$REPO#installation-schritt-für-schritt"
+    echo
+    echo "HAMNET auf dem Smartphone – Einsteiger-Anleitung (PDF):"
+    echo "https://github.com/$REPO/blob/main/$PDF"
 } > "$AUS/notizen.md"
 
 echo
 echo "Ziel: https://github.com/$REPO (oeffentlich), Release $TAG"
 echo "Hochgeladen werden $(git ls-files | wc -l) Dateien Quellcode und Anleitung sowie:"
-ls -l "$AUS"/*.apk "$AUS"/*.sha256 "$AUS/update.properties"
+ls -l "$AUS"/*.apk "$AUS"/*.sha256 "$AUS/update.properties" "$AUS/$PDF"
 bestaetigen
 
 if ! gh repo view "$REPO" >/dev/null 2>&1; then
@@ -142,7 +148,8 @@ done
 gh release create "$TAG" -R "$REPO" --target main --title "gnos mobile $VERSION" \
     --notes-file "$AUS/notizen.md" \
     "$AUS/gnos-mobile.apk" "$AUS/gnos-mobile.apk.sha256" \
-    "$AUS/gnos-mobile-$VERSION.apk" "$AUS/gnos-mobile-$VERSION.apk.sha256" "$AUS/update.properties"
+    "$AUS/gnos-mobile-$VERSION.apk" "$AUS/gnos-mobile-$VERSION.apk.sha256" "$AUS/update.properties" \
+    "$AUS/$PDF"
 
 # Gegenprobe: der feste Link liefert genau die gebaute Datei
 # (GitHub liefert releases/latest/download/ kurz ueber den CDN-Cache noch aus der Vorversion)

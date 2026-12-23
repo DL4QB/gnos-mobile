@@ -7,6 +7,8 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 
 > **🌐 HAMNET per VPN nutzen:** Du kannst das HAMNET auch ganz simpel per VPN nutzen — ohne eigene HAMNET-Richtfunkanbindung. Die Einrichtung unter **[vpn.hamnet.network/w/](https://vpn.hamnet.network/w/)** funktioniert ganz unkompliziert über deinen **DARC-Login**.
 >
+> **📄 HAMNET auf dem Smartphone – Einsteiger-Anleitung (PDF):** [Android und iPhone mit WireGuard und DARC-Zugang (PDF)](HAMNET_auf_dem_Smartphone.pdf)
+>
 > **🖥️ PC-Version:** [gnos-ng auf GitHub](https://github.com/DL4QB/gnos-ng) – der große Bruder für Linux, Raspberry Pi und Windows.
 
 <img src="docs/img/gnos-mobile-ic705-portable.jpg" width="760" alt="gnos mobile mit Icom IC-705 im Portabelbetrieb auf 144.950 MHz">
@@ -420,6 +422,9 @@ und prüfen, ob oben „Verbunden“ steht und Senden erlaubt ist.
 Andersherum geht es auch **nur mit HAMNET**, ganz ohne Funkgerät: Das Handy braucht dafür WLAN
 oder HAMNET-VPN. Im Zahnrad bei „Schnittstelle“ **HAMNET** wählen, Host/Port stehen schon da, den
 **Schlüssel** vom Betreiber eintragen und speichern. Danach oben **„Verbinden“**.
+
+**Anleitung:** [HAMNET auf dem Smartphone – Einsteiger-Anleitung (PDF)](HAMNET_auf_dem_Smartphone.pdf)
+mit WireGuard, DARC-Login, Android/iPhone und der Einrichtung von gnos mobile über HAMNET.
 
 **Praktisch:** Per HAMNET können Sie in **Media** mit **„Alle abholen“** alle Bilder holen (auf
 Funk nur die letzten 2).
