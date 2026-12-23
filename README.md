@@ -5,6 +5,10 @@ privat oder mit allen zusammen, verschicken Bilder und Dateien – **ohne Intern
 Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke Bruder von
 [gnos-ng](https://github.com/DL4QB/gnos-ng) für den PC.
 
+> **🌐 HAMNET per VPN nutzen:** Du kannst das HAMNET auch ganz simpel per VPN nutzen — ohne eigene HAMNET-Richtfunkanbindung. Die Einrichtung unter **[vpn.hamnet.network/w/](https://vpn.hamnet.network/w/)** funktioniert ganz unkompliziert über deinen **DARC-Login**.
+>
+> **🖥️ PC-Version:** [gnos-ng auf GitHub](https://github.com/DL4QB/gnos-ng) – der große Bruder für Linux, Raspberry Pi und Windows.
+
 <img src="docs/img/gnos-mobile-ic705-portable.jpg" width="760" alt="gnos mobile mit Icom IC-705 im Portabelbetrieb auf 144.950 MHz">
 
 > ## ⬇ [App herunterladen (gnos-mobile.apk)](https://github.com/DL4QB/gnos-mobile/releases/latest/download/gnos-mobile.apk)
