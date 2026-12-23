@@ -81,6 +81,7 @@ fun ChatScreen(
     settings: AppSettings,
     conversations: List<Conversation>,
     messages: List<ChatMessage>,
+    typingPeers: Set<String> = emptySet(),
     broadcasts: List<BroadcastMessage>,
     broadcastStatus: String = "",
     convers: ConversUiState = ConversUiState(),
@@ -88,6 +89,7 @@ fun ChatScreen(
     onOpenChat: (peer: String, via: String) -> Unit,
     onCloseChat: (String) -> Unit,
     onSendChat: (peer: String, text: String) -> Unit,
+    onChatTyping: (peer: String) -> Unit = {},
     onSendChatFile: (peer: String, filename: String, data: ByteArray) -> Unit,
     onCancelChatFile: (transferId: String) -> Unit,
     onReadSharedFile: (storedName: String) -> ByteArray?,
@@ -110,6 +112,7 @@ fun ChatScreen(
     var newPeerViaInput by rememberSaveable { mutableStateOf("") }
     var newPeerError by rememberSaveable { mutableStateOf<String?>(null) }
     var chatInput by rememberSaveable { mutableStateOf("") }
+    var lastTypingMs by remember { mutableStateOf(0L) }
     var broadcastInput by rememberSaveable { mutableStateOf("") }
 
     convers.pendingInvite?.let { invite ->
@@ -164,16 +167,29 @@ fun ChatScreen(
             peer = peer,
             state = convState,
             messages = peerMessages,
+            typing = peer in typingPeers,
             input = chatInput,
             hasCallsign = hasCallsign,
             isRadio = settings.interfaceType.isRadio(),
-            onInputChange = { chatInput = it },
+            onInputChange = { value ->
+                chatInput = value
+                if (value.isBlank()) {
+                    lastTypingMs = 0L
+                } else {
+                    val now = System.currentTimeMillis()
+                    if (now - lastTypingMs >= 10_000L) {
+                        lastTypingMs = now
+                        onChatTyping(peer)
+                    }
+                }
+            },
             onBack = { selectedPeer = null },
             onConnect = { onOpenChat(peer, "") },
             onDisconnect = { onCloseChat(peer) },
             onSend = {
                 onSendChat(peer, chatInput)
                 chatInput = ""
+                lastTypingMs = 0L
             },
             onSendFile = { filename, data -> onSendChatFile(peer, filename, data) },
             onCancelFile = onCancelChatFile,
@@ -428,6 +444,7 @@ private fun ChatDetailView(
     peer: String,
     state: PeerState,
     messages: List<ChatMessage>,
+    typing: Boolean,
     input: String,
     hasCallsign: Boolean,
     isRadio: Boolean,
@@ -602,6 +619,16 @@ private fun ChatDetailView(
         }
 
         Spacer(Modifier.height(8.dp))
+
+        if (typing) {
+            Text(
+                text = "✎ schreibt …",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        }
 
         OutlinedTextField(
             value = input,

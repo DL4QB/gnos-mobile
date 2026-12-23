@@ -57,6 +57,7 @@ fun GnosApp(
     val monitor by core.monitor.collectAsState()
     val conversations by core.conversations.collectAsState()
     val messages by core.messages.collectAsState()
+    val typingPeers by core.typingPeers.collectAsState()
     val broadcasts by core.broadcasts.collectAsState()
     val broadcastStatus by core.broadcastStatus.collectAsState()
     val convers by core.convers.collectAsState()
@@ -234,6 +235,7 @@ fun GnosApp(
                                 settings = settings,
                                 conversations = conversations,
                                 messages = messages,
+                                typingPeers = typingPeers,
                                 broadcasts = broadcasts,
                                 broadcastStatus = broadcastStatus,
                                 convers = convers,
@@ -241,6 +243,7 @@ fun GnosApp(
                                 onOpenChat = { peer, via -> core.openChat(peer, via) },
                                 onCloseChat = { core.closeChat(it) },
                                 onSendChat = { peer, text -> core.sendChat(peer, text) },
+                                onChatTyping = { peer -> core.notifyChatTyping(peer) },
                                 onSendChatFile = { peer, name, data -> core.sendChatFile(peer, name, data) },
                                 onCancelChatFile = { core.cancelChatFile(it) },
                                 onReadSharedFile = { core.readSharedFile(it) },

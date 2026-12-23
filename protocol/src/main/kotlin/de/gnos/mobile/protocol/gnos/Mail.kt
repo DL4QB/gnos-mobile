@@ -31,7 +31,7 @@ const val MAX_ZPLAIN = 1024 * 1024
 const val ZCAP = "XZLIB"
 
 // Faehigkeiten im HELLO: nur was die App wirklich unterstuetzt.
-const val HELLO_CAPS = "caps=zlib,box"
+const val HELLO_CAPS = "caps=zlib,box,typing"
 
 // Rufzeichen-Regel wie gnos_ng/meshcom.py _CALL_RE.
 private val CALL_RE = Regex("^(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{2,7}(-[0-9]{1,2})?$")

@@ -80,6 +80,7 @@ fun MailboxScreen(
     var selectedMailId by rememberSaveable { mutableStateOf<String?>(null) }
     var composing by rememberSaveable { mutableStateOf(false) }
     var replying by rememberSaveable { mutableStateOf(false) }
+    var forwarding by rememberSaveable { mutableStateOf(false) }
     var deleteConfirmId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSent by rememberSaveable { mutableStateOf(false) }
 
@@ -94,12 +95,13 @@ fun MailboxScreen(
         draftBody = ""
         draftAttachment = null
         replying = false
+        forwarding = false
     }
 
     LaunchedEffect(pendingMailTo) {
         if (pendingMailTo != null) {
             selectedMailId = null
-            if (replying) resetDraft()
+            if (replying || forwarding) resetDraft()
             draftTo = pendingMailTo
             composing = true
             onPendingMailToHandled()
@@ -135,12 +137,12 @@ fun MailboxScreen(
 
     if (composing) {
         val cancelCompose = {
-            if (replying) resetDraft()
+            if (replying || forwarding) resetDraft()
             composing = false
         }
         BackHandler(onBack = cancelCompose)
         MailComposeView(
-            title = if (replying) "Antworten" else "Neue Mail",
+            title = if (replying) "Antworten" else if (forwarding) "Weiterleiten" else "Neue Mail",
             hasCallsign = settings.callsign.isNotBlank(),
             isRadio = settings.interfaceType.isRadio(),
             to = draftTo,
@@ -176,7 +178,19 @@ fun MailboxScreen(
                 draftSubject = replySubject(selectedMail.subject)
                 draftBody = replyBody(selectedMail)
                 draftAttachment = null
+                forwarding = false
                 replying = true
+                selectedMailId = null
+                composing = true
+            },
+            onForward = {
+                val (_, attachment) = unpackAttachment(selectedMail.body)
+                draftTo = ""
+                draftSubject = forwardSubject(selectedMail.subject)
+                draftBody = forwardBody(selectedMail)
+                draftAttachment = attachment
+                replying = false
+                forwarding = true
                 selectedMailId = null
                 composing = true
             },
@@ -211,7 +225,7 @@ fun MailboxScreen(
             }
             Button(
                 onClick = {
-                    if (replying) resetDraft()
+                    if (replying || forwarding) resetDraft()
                     composing = true
                 },
                 enabled = settings.callsign.isNotBlank(),
@@ -387,6 +401,7 @@ private fun MailDetailView(
     isRadio: Boolean,
     onBack: () -> Unit,
     onReply: () -> Unit,
+    onForward: () -> Unit,
     onResend: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -447,32 +462,46 @@ private fun MailDetailView(
             OutlinedButton(onClick = onBack) {
                 Text("Zurück")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (mail.state == MailState.RECEIVED) {
-                    Button(
-                        onClick = onReply,
-                        enabled = hasCallsign && mail.from.isNotBlank(),
-                    ) {
-                        Text("Antworten")
-                    }
+            OutlinedButton(onClick = onDelete) {
+                Text("Löschen")
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (mail.state == MailState.RECEIVED) {
+                Button(
+                    onClick = onReply,
+                    enabled = hasCallsign && mail.from.isNotBlank(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Antworten")
                 }
-                if (mail.state == MailState.FAILED) {
-                    Button(
-                        onClick = {
-                            if (isRadio && attachment != null) {
-                                confirmRadioResend = true
-                            } else {
-                                onResend()
-                            }
-                        },
-                        enabled = hasCallsign,
-                    ) {
-                        Text("Erneut senden")
-                    }
+            }
+            if (mail.state == MailState.FAILED) {
+                Button(
+                    onClick = {
+                        if (isRadio && attachment != null) {
+                            confirmRadioResend = true
+                        } else {
+                            onResend()
+                        }
+                    },
+                    enabled = hasCallsign,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Erneut senden")
                 }
-                OutlinedButton(onClick = onDelete) {
-                    Text("Löschen")
-                }
+            }
+            OutlinedButton(
+                onClick = onForward,
+                enabled = hasCallsign,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Weiterleiten")
             }
         }
         Spacer(Modifier.height(8.dp))

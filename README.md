@@ -301,8 +301,13 @@ zum Beenden.
   normale Mail im Postfach an.
 - **Gesendet:** zeigt alle erfolgreich gesendeten Mails; mit **Posteingang** zurück zur Hauptliste.
 - Mails mit Anhang (bis 50 kB) lassen sich direkt öffnen, speichern und teilen.
+- **Weiterleiten:** In einer geöffneten Mail den Knopf **Weiterleiten** tippen; Betreff
+  (mit `Fwd:`) und Originaltext sind vorbelegt, ein Anhang wird mit übernommen. Nur der
+  Empfänger wird neu eingetragen.
 - **Links** in empfangenen Texten (Postfach, Chat, Rundruf, Convers und Media-Beschriftung)
   sind cyan unterstrichen und öffnen beim Antippen den Browser.
+- **Chat:** Schreibt die Gegenstelle gerade, erscheint über dem Eingabefeld
+  „✎ schreibt …“. Die App sendet dafür nur alle 10 Sekunden ein kurzes Signal.
 
 Eine Mail schreiben:
 

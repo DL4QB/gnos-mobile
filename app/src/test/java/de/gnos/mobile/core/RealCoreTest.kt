@@ -393,6 +393,116 @@ class RealCoreTest {
     }
 
     @Test
+    fun chatTypingExchangeThrottledVisibleAndBackwardCompatible() = runBlocking {
+        val link = FakeRadioLink()
+        var nowMs = 1_700_000_000_000L
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("typing")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            clockMs = { nowMs },
+            typingTtlMs = 400L,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = true,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        var remoteConn: Ax25Connection? = null
+        var remoteChat: ChatSession? = null
+        val remoteStation = Ax25Station(
+            localAddresses = listOf(parseCall("DL3AAA")),
+            transmit = { frames -> frames.forEach { link.injectRx(it) } },
+            listener = object : Ax25Listener {
+                override fun connected(conn: Ax25Connection, incoming: Boolean) { remoteConn = conn }
+                override fun data(conn: Ax25Connection, bytes: ByteArray) { remoteChat?.onData(bytes) }
+                override fun disconnected(conn: Ax25Connection, reason: String) {}
+            },
+        )
+        val pump = launch(Dispatchers.Default) {
+            var idx = 0
+            while (isActive) {
+                while (idx < link.txFrames.size) {
+                    val frame = link.txFrames[idx++]
+                    if (frame.src == parseCall("DL1ABC-1")) {
+                        remoteStation.onFrame(frame, System.currentTimeMillis())
+                    }
+                }
+                delay(15)
+            }
+        }
+        val conn = remoteStation.connect(parseCall("DL1ABC-1"), parseCall("DL3AAA"))
+        awaitCond { remoteConn != null }
+        var remoteTyping = 0
+        val chat = ChatSession("DL3AAA", "pc", "DL1ABC-1", { remoteStation.send(conn, it) })
+        chat.onTyping = { remoteTyping += 1 }
+        remoteChat = chat
+        chat.sendHello()
+        awaitCond(diag = { "tx=${link.txFrames.map { String(it.info, Charsets.UTF_8) }}" }) {
+            link.txFrames.any {
+                it.type == "I" && String(it.info, Charsets.UTF_8).contains("GNOS/1 HELLO") &&
+                    String(it.info, Charsets.UTF_8).contains("caps=") &&
+                    String(it.info, Charsets.UTF_8).contains("typing")
+            }
+        }
+
+        // Lokal tippen: erstes Signal sofort, weitere Tastendruecke innerhalb 10 s nicht
+        core.notifyChatTyping("DL3AAA")
+        awaitCond { remoteTyping == 1 }
+        core.notifyChatTyping("DL3AAA")
+        delay(100)
+        assertEquals(1, remoteTyping)
+        nowMs += 10_001L
+        core.notifyChatTyping("DL3AAA")
+        awaitCond { remoteTyping == 2 }
+        val typingFrames = link.txFrames.count {
+            it.type == "I" && String(it.info, Charsets.UTF_8).contains("GNOS/1 TYPING")
+        }
+        assertEquals(2, typingFrames)
+
+        // Gegenstelle tippt: Indikator erscheint, Chatzeile loescht ihn sofort
+        chat.sendTyping()
+        awaitCond { "DL3AAA" in core.typingPeers.value }
+        chat.sendChat("Hallo")
+        awaitCond { core.messages.value.any { it.text == "Hallo" } }
+        awaitCond { "DL3AAA" !in core.typingPeers.value }
+
+        // Erneut tippen: Anzeige laeuft nach TTL wieder ab
+        chat.sendTyping()
+        awaitCond { "DL3AAA" in core.typingPeers.value }
+        awaitCond(timeoutMs = 5_000L) { "DL3AAA" !in core.typingPeers.value }
+
+        // Alte Gegenstelle ohne Cap: kein Schreib-Signal
+        chat.sendLine("GNOS/1 HELLO DL3AAA pc caps=zlib,box")
+        delay(200)
+        nowMs += 10_001L
+        core.notifyChatTyping("DL3AAA")
+        delay(250)
+        assertEquals(
+            typingFrames,
+            link.txFrames.count {
+                it.type == "I" && String(it.info, Charsets.UTF_8).contains("GNOS/1 TYPING")
+            },
+        )
+
+        pump.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
     fun digipeaterPathAppliedToForwarderAndCustomChat() = runBlocking {
         val link = FakeRadioLink()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))

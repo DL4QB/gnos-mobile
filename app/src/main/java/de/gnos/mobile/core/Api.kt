@@ -285,6 +285,10 @@ interface GnosCore {
 
     /** Alle Chatnachrichten aller Gegenstellen, aelteste zuerst. */
     val messages: StateFlow<List<ChatMessage>>
+
+    /** Gegenstellen, die gerade im 1:1-Chat tippen (kurzlebiger Indikator). */
+    val typingPeers: StateFlow<Set<String>>
+
     val broadcasts: StateFlow<List<BroadcastMessage>>
 
     /** Kurzer Statustext zum Rundruf-Nachholen, leer = nichts. */
@@ -322,6 +326,7 @@ interface GnosCore {
 
     /** Baut bei Bedarf zuerst die Verbindung auf. */
     fun sendChat(peer: String, text: String)
+    fun notifyChatTyping(peer: String)
     fun sendChatFile(peer: String, filename: String, data: ByteArray)
     fun cancelChatFile(transferId: String)
     fun readSharedFile(storedName: String): ByteArray?

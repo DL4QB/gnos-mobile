@@ -1,5 +1,19 @@
 # Aenderungen
 
+## 1.3.32
+
+- 1:1-Chat: Die Gegenstelle zeigt beim Tippen "✎ schreibt …"; gesendet wird
+  hoechstens alle 10 s ein kurzes Signal, nur an Stationen mit typing-Cap
+- Postfach: Mails lassen sich weiterleiten; der Betreff bekommt "Fwd:", der
+  Originaltext steht mit Kopfzeilen in der neuen Mail, ein Anhang wird
+  mit uebernommen
+
+## 1.3.31
+
+- Postfach: Mails lassen sich weiterleiten; der Betreff bekommt "Fwd:", der
+  Originaltext steht mit Kopfzeilen in der neuen Mail, ein Anhang wird
+  mit uebernommen
+
 ## 1.3.30
 
 - Media-Upload sendet eine Vorschau (50 %, WebP) mit, sodass CSL und andere

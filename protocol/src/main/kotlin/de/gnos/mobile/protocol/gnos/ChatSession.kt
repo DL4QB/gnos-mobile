@@ -27,6 +27,9 @@ class ChatSession(
     /** Rueckruf bei CHAT bzw. NOTICE (NOTICE kommt als "[note] ..."). */
     var onChat: ((peer: String, text: String) -> Unit)? = null
 
+    /** Rueckruf bei GNOS/1 TYPING (Gegenstelle schreibt gerade). */
+    var onTyping: ((peer: String) -> Unit)? = null
+
     /** Rueckruf bei angenommener GNOS/1 MAIL (MAIL bzw. MAILB/MAILEND). */
     var onMail: ((Mail) -> Unit)? = null
 
@@ -61,6 +64,11 @@ class ChatSession(
         send(encodeUtf8("GNOS/1 CHAT $text\n"))
     }
 
+    /** Kurzes Schreib-Signal (nur wenn Gegenstelle das Cap "typing" meldet). */
+    fun sendTyping() {
+        send(encodeUtf8("GNOS/1 TYPING\n"))
+    }
+
     /** Fertige GNOS/1-Zeile (ohne Zeilenende) senden, z. B. CONVERS oder BCSYNC. */
     fun sendLine(line: String) {
         send(encodeUtf8("$line\n"))
@@ -79,6 +87,7 @@ class ChatSession(
             when (cmd) {
                 "HELLO" -> onHello?.invoke(peer, parseHello(arg))
                 "CHAT" -> onChat?.invoke(peer, arg)
+                "TYPING" -> onTyping?.invoke(peer)
                 "NOTICE" -> onChat?.invoke(peer, "[note] $arg")
                 "MAIL" -> mailReceiver.mail(arg)
                 "MAILB" -> mailReceiver.mailPart(arg)

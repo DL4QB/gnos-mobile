@@ -119,6 +119,10 @@ private const val MAX_BROADCAST_BYTES = 200
 /** Groesste Dateigroesse im 1:1-Chat (50 kB). */
 const val MAX_CHAT_FILE_BYTES = 50_000
 
+/** 1:1-Chat: hoechstens ein Schreib-Signal alle 10 s, sichtbar fuer 15 s. */
+private const val TYPING_INTERVAL_MS = 10_000L
+private const val TYPING_TTL_MS = 15_000L
+
 /** Oeffnet die zu den Einstellungen passende Funkstrecke. */
 fun interface LinkFactory {
     fun create(settings: AppSettings): RadioLink
@@ -157,6 +161,7 @@ class RealCore(
     private val mailMaxAutoRetries: Int = MAIL_MAX_AUTO_RETRIES,
     private val ax25Params: Ax25Params? = null,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val typingTtlMs: Long = TYPING_TTL_MS,
     private val broadcastSyncInitialDelayMs: Long = 2_000L,
     private val bcDelParser: (String) -> Pair<String, String>? = { BcDel.parseRevoke(it) },
 ) : GnosCore {
@@ -175,6 +180,10 @@ class RealCore(
 
     private val _messages = MutableStateFlow(store.loadChats())
     override val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
+
+    private val _typingPeers = MutableStateFlow<Set<String>>(emptySet())
+    override val typingPeers: StateFlow<Set<String>> = _typingPeers.asStateFlow()
+    private val typingClearJobs = mutableMapOf<String, Job>()
 
     private val _conversations = MutableStateFlow<List<Conversation>>(emptyList())
     override val conversations: StateFlow<List<Conversation>> = _conversations.asStateFlow()
@@ -236,6 +245,9 @@ class RealCore(
 
         /** Mail wurde bereits abgesetzt (verhindert doppeltes Senden). */
         var mailSent = false
+
+        /** Letztes eigenes Schreib-Signal an diese Gegenstelle (Drosselung). */
+        var lastTypingSentMs = 0L
 
         /** Nur fuer eine Mail aufgebaut: danach wieder trennen. */
         var mailOnly = false
@@ -435,6 +447,24 @@ class RealCore(
                 }
                 else -> addMessage(name, true, "*** Nicht gesendet (Senden gesperrt): $line")
             }
+        }
+    }
+
+    override fun notifyChatTyping(peer: String) {
+        scope.launch {
+            val name = normalize(peer) ?: return@launch
+            val session = sessions.values.firstOrNull { it.peer == name && it.receiver == null } ?: return@launch
+            if (!session.connected) return@launch
+            val caps = session.peerCaps ?: return@launch
+            if ("typing" !in caps) return@launch
+            val chat = session.chat ?: return@launch
+            if (transport?.mayTransmit != true) return@launch
+            val now = clockMs()
+            if (session.lastTypingSentMs != 0L && now - session.lastTypingSentMs < TYPING_INTERVAL_MS) {
+                return@launch
+            }
+            session.lastTypingSentMs = now
+            chat.sendTyping()
         }
     }
 
@@ -1579,7 +1609,9 @@ class RealCore(
                     }
                     trySendPendingMail(session)
                 }
+                chat.onTyping = { peer -> markPeerTyping(peer) }
                 chat.onChat = { peer, text ->
+                    clearPeerTyping(peer)
                     if (session.conversRoom) {
                         onConversRoomLine(session, text)
                     } else {
@@ -1748,6 +1780,7 @@ class RealCore(
     }
 
     private fun dropped(session: Session, reason: String) {
+        clearPeerTyping(session.peer)
         session.mediaTimeoutJob?.cancel()
         session.mediaTimeoutJob = null
         if (session.mediaClient != null) {
@@ -1814,7 +1847,25 @@ class RealCore(
         }
     }
 
+    private fun markPeerTyping(peer: String) {
+        val name = normalize(peer) ?: return
+        _typingPeers.update { it + name }
+        typingClearJobs.remove(name)?.cancel()
+        typingClearJobs[name] = scope.launch {
+            delay(typingTtlMs)
+            _typingPeers.update { it - name }
+            typingClearJobs.remove(name)
+        }
+    }
+
+    private fun clearPeerTyping(peer: String) {
+        val name = normalize(peer) ?: return
+        typingClearJobs.remove(name)?.cancel()
+        _typingPeers.update { it - name }
+    }
+
     private fun close(session: Session) {
+        clearPeerTyping(session.peer)
         flushSendBatch(session)
         session.closing = true
         transport?.disconnect(session.conn)
