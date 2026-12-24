@@ -157,4 +157,21 @@ class MeshRoutesTest {
             routes.viaCandidates("DL4QB-5", preferVia = "DL4QB-2"),
         )
     }
+
+    @Test
+    fun removeRouteAndForcedSearch() {
+        val now = 1_000L
+        val routes = MeshRoutes { now }
+        routes.onHello(hello("DL4QB-2", "+DL4QB-5/9"), "DL4QB-2", true, "DF4QB-6")
+        assertEquals(listOf(parseCall("DL4QB-2")), routes.viaFor("DL4QB-5", "DL4QB-2"))
+        // Ohne force keine Suche, solange eine Route bekannt ist
+        assertTrue(routes.startSearch("DL4QB-5", "DF4QB-6", now = now) == null)
+        assertEquals(1, routes.removeRoute("DL4QB-5", listOf(parseCall("DL4QB-2"))))
+        assertTrue(routes.viaCandidates("DL4QB-5").isEmpty())
+        val forced = routes.startSearch(
+            "DL4QB-5", "DF4QB-6", ttl = 6, now = now, force = true,
+        )
+        assertTrue(forced != null)
+        assertTrue(Regex("^GNOS/1 MESH Q1 DF4QB-6 \\d+ DL4QB-5 6 -$").matches(forced!!))
+    }
 }

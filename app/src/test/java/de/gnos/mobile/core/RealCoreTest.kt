@@ -2018,4 +2018,78 @@ class RealCoreTest {
         assertTrue(!core.media.value.busy)
         scope.cancel()
     }
+
+    @Test
+    fun dsrFailoverSearchesNewRouteWhenCachedRouteFails() = runBlocking {
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val params = Ax25Params(t1Ms = 120L, retry = 1, baud = 0, txOverheadMs = 0L)
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("dsr_failover")),
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            ax25Params = params,
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DF4QB-6",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.DIGIRIG,
+                beaconEnabled = false,
+            ),
+        )
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        link.injectRx(
+            ui(
+                parseCall("DL4QB-2"),
+                Address("MESH"),
+                "GNOS/1 MESH H1 1 m +DL4QB-5/9".toByteArray(),
+            ),
+        )
+        core.openChat("DL4QB-5", "")
+        awaitCond(diag = { "tx=${link.txFrames.map { "${it.dst}/${it.digis}" }}" }) {
+            link.txFrames.any {
+                it.type == "SABM" && it.dst == parseCall("DL4QB-5") &&
+                    it.digis == listOf(parseCall("DL4QB-2"))
+            }
+        }
+        // Nach ausbleibender Antwort sendet die App eine neue DSR-Suche mit TTL 6
+        awaitCond(timeoutMs = 5_000, diag = { "tx=${link.txFrames.map { it.text(120) }}" }) {
+            link.txFrames.any {
+                it.dst == Address("MESH") &&
+                    it.text().startsWith("GNOS/1 MESH Q1 ") &&
+                    "DL4QB-5 6 -" in it.text()
+            }
+        }
+        val rreq = link.txFrames.last {
+            it.dst == Address("MESH") && it.text().startsWith("GNOS/1 MESH Q1 ")
+        }
+        val rid = Regex("Q1 DF4QB-6 (\\d+) DL4QB-5 6 -").find(rreq.text())!!
+            .groupValues[1]
+        link.injectRx(
+            ui(
+                parseCall("DL8SRV-3"),
+                Address("MESH"),
+                "GNOS/1 MESH P1 DF4QB-6 DF4QB-6 $rid - DL8SRV-3,DL4QB-5".toByteArray(),
+            ),
+        )
+        awaitCond(timeoutMs = 5_000, diag = { "tx=${link.txFrames.map { "${it.dst}/${it.digis}" }}" }) {
+            link.txFrames.any {
+                it.type == "SABM" && it.dst == parseCall("DL4QB-5") &&
+                    it.digis == listOf(parseCall("DL8SRV-3"))
+            }
+        }
+        assertTrue(core.messages.value.any { it.text.contains("suche neue Route (DSR)") })
+        assertTrue(core.messages.value.any {
+            it.peer == "DL4QB-5" && it.text == "*** Verbindung über DL8SRV-3 (Mesh-Route)"
+        })
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
 }

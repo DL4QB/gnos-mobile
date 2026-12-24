@@ -121,6 +121,10 @@ private const val DSR_WAIT_MS = 4_000L
 private const val DSR_POLL_MS = 100L
 private const val DSR_TTL_HOPS = 3
 
+/** Neue Routensuche, wenn eine bekannte Route nicht antwortet (z. B. Forwarder weg). */
+private const val DSR_FAILOVER_TTL_HOPS = 6
+private const val DSR_FAILOVER_WAIT_MS = 6_000L
+
 /** Groesstes Info-Feld eines Rundrufs (bleibt FX.25-tauglich). */
 private const val MAX_BROADCAST_BYTES = 200
 
@@ -289,6 +293,12 @@ class RealCore(
         var autoRouteCurrent: List<Address> = emptyList()
         val autoRouteRemaining = mutableListOf<List<Address>>()
         val autoRouteTried = mutableListOf<List<Address>>()
+
+        /** Verbindung darf automatisch (DSR) geroutet und neu gesucht werden. */
+        var autoRouted = false
+
+        /** Zahl der DSR-Neuversuche nach ausbleibender Antwort (hoechstens 1). */
+        var dsrFailovers = 0
     }
 
     private val meshRoutes = MeshRoutes(clockMs)
@@ -1472,6 +1482,10 @@ class RealCore(
                 rebuildConversations()
                 return
             }
+            if (startDsrFailover(session, reason)) {
+                rebuildConversations()
+                return
+            }
             dropped(session, reason)
             rebuildConversations()
         }
@@ -1576,6 +1590,7 @@ class RealCore(
         } ?: return null to sendProblem()
         val session = Session(conn, peer)
         session.mailOnly = mailOnly
+        session.autoRouted = autoRoute && manual == null && peer != forwarder
         if (autoVia.isNotEmpty()) {
             session.autoRouteCurrent = autoVia
             session.autoRouteTried.add(autoVia)
@@ -1595,6 +1610,8 @@ class RealCore(
         val current = transport ?: return false
         if (!current.isReady || !current.mayTransmit) return false
         val next = session.autoRouteRemaining.firstOrNull() ?: return false
+        // Die nicht antwortende Route verwerfen, damit sie nicht erneut gewaehlt wird.
+        meshRoutes.removeRoute(session.peer, session.autoRouteCurrent)
         val conn = try {
             current.connect(parseCall(session.peer), own, next)
         } catch (_: IllegalArgumentException) {
@@ -1608,14 +1625,87 @@ class RealCore(
                 "versuche ${next.joinToString(",")} (Mesh-Route)",
         )
         val replacement = Session(conn, session.peer)
-        replacement.mailOnly = session.mailOnly
-        replacement.queuedTexts.addAll(session.queuedTexts)
+        transferPending(session, replacement)
         replacement.autoRouteCurrent = next
         replacement.autoRouteTried.addAll(session.autoRouteTried)
         replacement.autoRouteTried.add(next)
         replacement.autoRouteRemaining.addAll(session.autoRouteRemaining)
         sessions[conn.id] = replacement
         return true
+    }
+
+    /**
+     * Keine Antwort auf bekannter Route: Route verwerfen und mit hoeherem TTL
+     * eine neue DSR-Suche starten (auch ohne erreichbaren Forwarder).
+     */
+    private fun startDsrFailover(session: Session, reason: String): Boolean {
+        if (!session.autoRouted || session.dsrFailovers >= 1) return false
+        if (!(reason.startsWith("no answer") || reason == "peer refuses")) return false
+        val current = transport ?: return false
+        if (!current.isReady || !current.mayTransmit) return false
+        val own = ownAddress() ?: return false
+        val peer = session.peer
+        // Auch eine direkte oder zuletzt uebergebene Route kann veraltet sein.
+        meshRoutes.removeRoute(peer, session.autoRouteCurrent)
+        if (!session.mailOnly) {
+            addMessage(peer, false, "*** Keine Antwort; suche neue Route (DSR) …")
+        }
+        scope.launch {
+            val req = meshRoutes.startSearch(
+                peer,
+                own.toString(),
+                ttl = DSR_FAILOVER_TTL_HOPS,
+                force = true,
+            )
+            if (req != null) {
+                val cur = transport
+                if (cur != null && cur.isReady && cur.mayTransmit) {
+                    cur.sendUi(own, Address("MESH"), req.toByteArray(Charsets.US_ASCII))
+                }
+            }
+            var waited = 0L
+            while (waited < DSR_FAILOVER_WAIT_MS) {
+                val forwarder = normalize(_settings.value.forwarder)
+                if (meshRoutes.isDirect(peer) ||
+                    meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty()
+                ) {
+                    break
+                }
+                val cur = transport
+                if (cur == null || !cur.isReady) break
+                delay(DSR_POLL_MS)
+                waited += DSR_POLL_MS
+            }
+            val (replacement, problem) = ensureSession(
+                peer = peer,
+                mailOnly = session.mailOnly,
+                viaOverride = null,
+                connectRetry = null,
+                autoRoute = true,
+            )
+            if (replacement == null) {
+                dropped(session, "keine Route ($problem)")
+                rebuildConversations()
+                return@launch
+            }
+            transferPending(session, replacement)
+            replacement.dsrFailovers = session.dsrFailovers + 1
+            rebuildConversations()
+        }
+        return true
+    }
+
+    /** Laufenden Zustand auf die Ersatz-Session einer neuen Verbindung uebernehmen. */
+    private fun transferPending(old: Session, new: Session) {
+        new.mailOnly = old.mailOnly
+        new.queuedTexts.addAll(old.queuedTexts)
+        new.pendingFileSend = old.pendingFileSend
+        new.pendingConversLine = old.pendingConversLine
+        new.conversRoom = old.conversRoom
+        new.pendingConversRoom = old.pendingConversRoom
+        new.autoRouted = old.autoRouted
+        new.dsrFailovers = old.dsrFailovers
+        if (pendingInviteSession === old) pendingInviteSession = new
     }
 
     private fun sendProblem(): String {

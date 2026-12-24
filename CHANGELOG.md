@@ -1,3 +1,11 @@
+## 1.3.34
+
+- Routing: Antwortet eine bekannte Route nicht (z. B. weil der Forwarder fehlt),
+  verwirft die App diese Route und startet automatisch eine neue DSR-Suche mit
+  hoeherem TTL; gefundene Alternativrouten werden sofort verwendet
+- Routing: Auch direkte, nicht mehr antwortende Routen werden verworfen und neu
+  gesucht; pro Verbindungsaufbau hoechstens ein DSR-Neuversuch
+
 ## 1.3.33
 
 - 1:1-Chat: Der Nachrichtentext ist so hell wie im Postfach (vorher gedämpft auf

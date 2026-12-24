@@ -115,13 +115,15 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
         ownCall: String,
         ttl: Int = 3,
         now: Long = clockMs(),
+        force: Boolean = false,
     ): String? {
         val dest = normalize(target) ?: return null
         val own = normalize(ownCall) ?: return null
         if (dest == own) return null
         prune(now)
         // Liegt bereits eine gueltige Route (auch direkt) vor, ist keine Suche noetig.
-        if (matching(dest, now).isNotEmpty()) return null
+        // force = true sucht auch dann neu (z. B. wenn die alte Route nicht antwortet).
+        if (!force && matching(dest, now).isNotEmpty()) return null
         val destBase = dest.substringBefore('-')
         val busy = pending.values.any {
             it.target.substringBefore('-') == destBase && now - it.startedMs < 5_000L
@@ -135,6 +137,28 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
         } while (rid in pending)
         pending[rid] = PendingSearch(dest, rid, now)
         return "${PREFIX}Q1 $own $rid $dest $hopLimit -"
+    }
+
+    /**
+     * Entfernt Routen zu [peer], die ueber genau den Weg [via] laufen
+     * (leere Liste = direkte Route). Liefert die Zahl der entfernten Eintraege.
+     */
+    fun removeRoute(peer: String, via: List<Address>): Int {
+        val norm = normalize(peer) ?: return 0
+        val base = norm.substringBefore('-')
+        val allowBase = '-' !in peer.trim() || norm == base
+        val targetVia = via.map { Address(it.call, it.ssid) }
+        var removed = 0
+        val it = routes.entries.iterator()
+        while (it.hasNext()) {
+            val (dest, list) = it.next()
+            if (dest != norm && !(allowBase && dest.substringBefore('-') == base)) continue
+            val before = list.size
+            list.removeAll { it.via == targetVia }
+            removed += before - list.size
+            if (list.isEmpty()) it.remove()
+        }
+        return removed
     }
 
     /**

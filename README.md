@@ -320,7 +320,9 @@ Im Bereich **Chat** oben **„Chat“** wählen, das Rufzeichen der Gegenstelle 
 Hinweis darin. Die App wählt den Weg automatisch aus den gehörten Mesh-Routen, auch zwischen
 UKW und HAMNET. Ist keine Route bekannt, fragt sie vor dem Verbindungsaufbau per DSR
 (RREQ) nach dem Weg und bevorzugt die Antwort über den Forwarder; direkt im HAMNET
-gehörte Ziele werden weiterhin direkt gerufen. Auf HAMNET meldet sie ihre direkt gehörten
+gehörte Ziele werden weiterhin direkt gerufen. Antwortet eine bekannte Route nicht (z. B.
+weil der Forwarder fehlt), verwirft die App sie und sucht automatisch mit höherem TTL neu.
+Auf HAMNET meldet sie ihre direkt gehörten
 Gateways im Mesh-HELLO und erneuert das HELLO während der Verbindung (auf Funk ebenfalls
 regelmäßig), damit die Gegenstelle die Route kennt. Nur wenn Sie
 einen bestimmten Digipeater-Weg erzwingen wollen, tippen Sie ihn dort ein (z. B. `DL4QB-2` oder

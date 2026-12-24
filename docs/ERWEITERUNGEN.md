@@ -160,3 +160,10 @@ Server-Liste ausgewertet und lokal geloeschte Bilder auf dem Handy entfernt.
   `RealCore.ensureSessionAuto` sendet vor dem Verbindungsaufbau eine Routensuche,
   wartet kurz auf RREP und bevorzugt den Forwarder (`viaCandidates(preferVia=...)`).
   Mesh-HELLO wird auch auf Funk alle 10 min erneuert.
+
+## 14. Aenderung 1.3.34
+- DSR-Failover: `MeshRoutes.removeRoute(peer, via)` verwirft eine nicht antwortende Route;
+  `startSearch(..., force = true)` startet eine neue Suche mit TTL 6 (`DSR_FAILOVER_TTL_HOPS`).
+- `RealCore.startDsrFailover` laeuft bei "no answer"/"peer refuses" auf automatisch gerouteten
+  Verbindungen (Chat, Datei, Convers-Einladung), hoechstens einmal je Verbindungsaufbau;
+  wartet bis 6 s auf RREP und baut dann die Verbindung mit der neuen Route (oder direkt) auf.
