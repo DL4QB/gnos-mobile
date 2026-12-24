@@ -285,8 +285,8 @@ fun GnosApp(
                                 isHamnet = settings.interfaceType == InterfaceType.HAMNET,
                                 ownCallsign = settings.callsign,
                                 onFetch = { core.fetchLastMedia() },
-                                onUpload = { bytes, mime, text, thumbBytes, thumbMime ->
-                                    core.uploadMedia(bytes, mime, text, thumbBytes, thumbMime)
+                                onUpload = { bytes, mime, text, thumbBytes, thumbMime, durationSec ->
+                                    core.uploadMedia(bytes, mime, text, thumbBytes, thumbMime, durationSec)
                                 },
                                 onDelete = { core.deleteMedia(it) },
                                 modifier = Modifier.weight(1f),

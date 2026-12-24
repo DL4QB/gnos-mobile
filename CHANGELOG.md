@@ -1,3 +1,16 @@
+## 1.3.35
+
+- Media: Sprachnachrichten aufnehmen und senden (FreeDV/Codec2, immer 2400 bps),
+  max. 10 KB (ca. 34,1 s) inklusive 4-Byte-Kopf; waehrend der Aufnahme laufen
+  Restzeit und Restgroesse live mit, am Limit stoppt die Aufnahme automatisch
+- Media: Empfangene Sprachnachrichten (2400/1600 bps von gnos-ng/anderen
+  Stationen) werden angezeigt, abgespielt, gespeichert (.c2) und wie Bilder
+  geloescht; Wiedergabe bei USB-Audio ueber den Telefonlautsprecher
+- Media: Abholen umfasst jetzt Bilder und Sprachnachrichten; Hinweise auf
+  "Medium/Medien" umgestellt
+- Codec2 (LGPL-2.1) ist nativ in `native/codec2/` eingebunden (Herkunft und
+  Lizenztext liegen bei)
+
 ## 1.3.34
 
 - Routing: Antwortet eine bekannte Route nicht (z. B. weil der Forwarder fehlt),

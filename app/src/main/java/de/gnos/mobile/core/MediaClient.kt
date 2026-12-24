@@ -26,6 +26,7 @@ internal class MediaClient(
         val text: String,
         val thumbBytes: ByteArray = ByteArray(0),
         val thumbMime: String = "",
+        val durationSec: Double = 0.0,
     )
 
     data class Item(val info: MediaItemInfo, val data: ByteArray)
@@ -86,6 +87,7 @@ internal class MediaClient(
                     mime = upload.mime,
                     thumbB64 = thumbB64,
                     thumbMime = if (thumbB64.isNotEmpty()) upload.thumbMime else "",
+                    duration = upload.durationSec,
                 )
                 val payload = Imgsync.pushPayload(
                     items = listOf(header),
@@ -237,6 +239,7 @@ internal class MediaClient(
                             mime = h.mime,
                             size = payload.size,
                             outgoing = false,
+                            durationSec = h.duration,
                         ),
                         payload,
                     )
@@ -259,10 +262,11 @@ internal class MediaClient(
         } catch (_: Exception) {
             emptySet()
         }
-        val images = headers.filter { it.hasBody && it.mime.startsWith("image/") && it.size > 0 }
-            .sortedByDescending { it.created }
+        val images = headers.filter {
+            it.hasBody && Imgsync.isAllowedMime(it.mime) && it.size > 0
+        }.sortedByDescending { it.created }
         // Nur die vollstaendige Liste (HAMNET) ist massgeblich fuer den Abgleich:
-        // lokal vorhandene Bilder, die der Server nicht mehr fuehrt, werden entfernt.
+        // lokal vorhandene Medien, die der Server nicht mehr fuehrt, werden entfernt.
         authoritativeIds = if (fetchMax == null) images.map { it.id }.toSet() else null
         val limited = if (fetchMax != null) images.take(fetchMax) else images
         val todo = limited.filter {
@@ -271,9 +275,9 @@ internal class MediaClient(
         if (todo.isEmpty()) {
             phase = Phase.DONE
             val msg = when {
-                tombstones.isNotEmpty() -> "Keine neuen Bilder."
-                images.isEmpty() -> "Kein Bild in Media vorhanden."
-                else -> "Keine neuen Bilder."
+                tombstones.isNotEmpty() -> "Keine neuen Medien."
+                images.isEmpty() -> "Kein Medium in Media vorhanden."
+                else -> "Keine neuen Medien."
             }
             return Result(
                 true, emptyList(), msg, tombstones, pushedTombstoneIds,
@@ -291,7 +295,7 @@ internal class MediaClient(
             return Result(
                 true,
                 fetched.toList(),
-                if (fetched.isEmpty()) "Keine neuen Bilder." else "${fetched.size} Bild(er) abgeholt.",
+                if (fetched.isEmpty()) "Keine neuen Medien." else "${fetched.size} Medium/Medien abgeholt.",
                 tombstones,
                 pushedTombstoneIds,
                 authoritativeIds = authoritativeIds,
@@ -319,7 +323,7 @@ internal class MediaClient(
                 lastResult = Result(
                     true,
                     emptyList(),
-                    "Bild gelöscht und synchronisiert.",
+                    "Medium gelöscht und synchronisiert.",
                     pushedTombstoneIds = pushedTombstoneIds,
                 )
             } else {
@@ -337,13 +341,14 @@ internal class MediaClient(
                 mime = upload.mime,
                 size = upload.data.size,
                 outgoing = true,
+                durationSec = upload.durationSec,
             )
             outgoing = null
             phase = Phase.DONE
             lastResult = Result(
                 true,
                 listOf(Item(info, upload.data)),
-                "Bild in Media uebertragen.",
+                "Medium in Media uebertragen.",
                 pushedTombstoneIds = pushedTombstoneIds,
             )
             return

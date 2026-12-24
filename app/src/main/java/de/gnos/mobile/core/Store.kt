@@ -338,12 +338,13 @@ class Store(private val dir: File) {
             for (line in lines) {
                 if (line.isEmpty()) continue
                 val parts = line.split('\t')
-                if (parts.size != 7) continue
+                if (parts.size != 7 && parts.size != 8) continue
                 val id = unescape(parts[0])
                 if (!Regex("^[0-9a-f]{16,64}$").matches(id)) continue
                 val timeMs = parts[2].toLongOrNull() ?: continue
                 val size = parts[5].toIntOrNull() ?: continue
                 val outgoing = parts[6].toBooleanStrictOrNull() ?: continue
+                val durationSec = if (parts.size == 8) parts[7].toDoubleOrNull() ?: 0.0 else 0.0
                 val data = try {
                     File(mediaDir, "$id.bin").takeIf { it.isFile }?.readBytes()
                 } catch (_: Exception) {
@@ -359,6 +360,7 @@ class Store(private val dir: File) {
                             mime = unescape(parts[4]),
                             size = size,
                             outgoing = outgoing,
+                            durationSec = durationSec,
                         ),
                         data = data,
                     )
@@ -406,7 +408,8 @@ class Store(private val dir: File) {
                 append(escape(info.text)).append('\t')
                 append(escape(info.mime)).append('\t')
                 append(info.size).append('\t')
-                append(info.outgoing).append('\n')
+                append(info.outgoing).append('\t')
+                append(info.durationSec).append('\n')
             }
         }
         writeAtomic(File(mediaDir, "index.dat"), content)

@@ -170,6 +170,8 @@ data class MediaItemInfo(
     val mime: String,
     val size: Int,
     val outgoing: Boolean = false,
+    /** Dauer einer Sprachnachricht in Sekunden (0 bei Bildern). */
+    val durationSec: Double = 0.0,
 )
 
 data class MediaImage(
@@ -349,13 +351,14 @@ interface GnosCore {
     /** Letztes Bild aus Media von der Server-Mailbox abholen. */
     fun fetchLastMedia()
 
-    /** Bild in Media uebertragen (bereits auf max. 6 KB komprimiert), optional mit Vorschau. */
+    /** Medium in Media uebertragen (Bild max. 6 KB oder Sprachnachricht max. 10 KB). */
     fun uploadMedia(
         imageBytes: ByteArray,
         mime: String,
         text: String = "",
         thumbBytes: ByteArray = ByteArray(0),
         thumbMime: String = "",
+        durationSec: Double = 0.0,
     )
 
     /** Eigenes Bild lokal und in Media loeschen; die Loeschung wird synchronisiert. */

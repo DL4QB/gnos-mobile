@@ -1,5 +1,7 @@
 package de.gnos.mobile.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,16 +26,20 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,18 +52,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import de.gnos.mobile.audio.Codec2Voice
+import de.gnos.mobile.audio.VoicePlayer
+import de.gnos.mobile.audio.VoiceRecorder
+import de.gnos.mobile.audio.VoiceRecordingStatus
 import de.gnos.mobile.core.MAX_MEDIA_BYTES
 import de.gnos.mobile.core.MediaImage
 import de.gnos.mobile.core.MediaItemInfo
 import de.gnos.mobile.core.MediaUiState
+import de.gnos.mobile.protocol.gnos.Codec2Audio
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
+
+private data class PendingVoice(val bytes: ByteArray, val durationSec: Double)
 
 /**
- * Media (Bilder-Pinnwand): zeigt die gespeicherten Bilder (auf Funk hoechstens
- * die letzten 2, per HAMNET alle) und holt bzw. sendet Bilder nur auf
- * Knopfdruck.  Keine automatische Uebertragung.
+ * Media (Bilder-Pinnwand): zeigt Bilder und Sprachnachrichten (auf Funk
+ * hoechstens die letzten 2 Medien, per HAMNET alle) und holt bzw. sendet
+ * Medien nur auf Knopfdruck. Keine automatische Uebertragung.
  */
 @Composable
 fun MediaScreen(
@@ -66,7 +81,7 @@ fun MediaScreen(
     isHamnet: Boolean,
     ownCallsign: String = "",
     onFetch: () -> Unit,
-    onUpload: (bytes: ByteArray, mime: String, text: String, thumbBytes: ByteArray, thumbMime: String) -> Unit,
+    onUpload: (bytes: ByteArray, mime: String, text: String, thumbBytes: ByteArray, thumbMime: String, durationSec: Double) -> Unit,
     onDelete: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -74,12 +89,91 @@ fun MediaScreen(
     val scope = rememberCoroutineScope()
     var pendingMedia by remember { mutableStateOf<CompressedMediaImage?>(null) }
     var pendingCaption by rememberSaveable { mutableStateOf("") }
+    var pendingVoice by remember { mutableStateOf<PendingVoice?>(null) }
+    var pendingVoiceCaption by rememberSaveable { mutableStateOf("") }
     var localStatus by remember { mutableStateOf<String?>(null) }
     var compressing by remember { mutableStateOf(false) }
+    var encodingVoice by remember { mutableStateOf(false) }
     var pendingSave by remember { mutableStateOf<MediaImage?>(null) }
+    var recorder by remember { mutableStateOf<VoiceRecorder?>(null) }
+    val fallbackStatus = remember { MutableStateFlow(VoiceRecordingStatus()) }
+    val recStatus by (recorder?.status ?: fallbackStatus).collectAsState()
+    val player = remember { VoicePlayer(context) }
+    var playingId by remember { mutableStateOf<String?>(null) }
+    val latestRecorder = rememberUpdatedState(recorder)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            latestRecorder.value?.cancel()
+            player.stop()
+        }
+    }
+
+    fun togglePlayback(id: String, bytes: ByteArray) {
+        if (playingId == id) {
+            player.stop { scope.launch { if (playingId == id) playingId = null } }
+            return
+        }
+        player.stop()
+        playingId = null
+        player.toggle(bytes) { playing ->
+            scope.launch {
+                if (playing) {
+                    playingId = id
+                } else if (playingId == id) {
+                    playingId = null
+                }
+            }
+        }
+    }
+
+    fun startVoiceRecording() {
+        if (!hasCallsign) return
+        if (recorder != null || encodingVoice || media.busy) return
+        player.stop()
+        playingId = null
+        localStatus = null
+        val rec = VoiceRecorder()
+        recorder = rec
+        rec.start { pcm, error ->
+            scope.launch {
+                if (recorder !== rec) return@launch
+                recorder = null
+                if (error != null) {
+                    localStatus = error
+                    return@launch
+                }
+                if (pcm == null || pcm.isEmpty()) {
+                    localStatus = null
+                    return@launch
+                }
+                encodingVoice = true
+                localStatus = "Sprachnachricht wird kodiert …"
+                val result = withContext(Dispatchers.IO) { Codec2Voice.encode2400(pcm) }
+                encodingVoice = false
+                localStatus = null
+                result.onSuccess { bytes ->
+                    pendingVoiceCaption = ""
+                    pendingVoice = PendingVoice(bytes, Codec2Audio.durationSec(bytes))
+                }.onFailure { err ->
+                    localStatus = "Sprachnachricht nicht sendbar: ${err.message ?: "Fehler"}"
+                }
+            }
+        }
+    }
+
+    val recordPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            startVoiceRecording()
+        } else {
+            localStatus = "Mikrofon-Berechtigung fehlt"
+        }
+    }
 
     val saveLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("image/*"),
+        ActivityResultContracts.CreateDocument("*/*"),
     ) { uri ->
         val entry = pendingSave
         pendingSave = null
@@ -113,7 +207,8 @@ fun MediaScreen(
         }
     }
 
-    val busy = media.busy || compressing
+    val busy = media.busy || compressing || recorder != null || encodingVoice
+
     pendingMedia?.let { img ->
         val preview = remember(img.bytes) { decodeOrientedBitmap(img.bytes) }
         AlertDialog(
@@ -157,7 +252,7 @@ fun MediaScreen(
                         val text = pendingCaption
                         pendingMedia = null
                         pendingCaption = ""
-                        onUpload(img.bytes, img.mime, text, img.thumbBytes, img.thumbMime)
+                        onUpload(img.bytes, img.mime, text, img.thumbBytes, img.thumbMime, 0.0)
                     },
                     enabled = hasCallsign && !busy,
                 ) {
@@ -171,6 +266,137 @@ fun MediaScreen(
                         pendingCaption = ""
                     },
                     enabled = !busy,
+                ) {
+                    Text("Abbrechen")
+                }
+            },
+        )
+    }
+
+    pendingVoice?.let { voice ->
+        AlertDialog(
+            onDismissRequest = {
+                if (!busy) {
+                    player.stop()
+                    playingId = null
+                    pendingVoice = null
+                    pendingVoiceCaption = ""
+                }
+            },
+            title = { Text("Sprachnachricht senden") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { togglePlayback("preview", voice.bytes) },
+                            enabled = !busy,
+                        ) {
+                            Text(if (playingId == "preview") "Stopp" else "Abspielen")
+                        }
+                        Text(
+                            text = "${formatSeconds(voice.durationSec)} • ${formatBytes(voice.bytes.size)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Text(
+                        text = "Codec2 2400 bps (max. 10 KB)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = pendingVoiceCaption,
+                        onValueChange = { pendingVoiceCaption = it.take(240) },
+                        label = { Text("Beschriftung (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val text = pendingVoiceCaption
+                        player.stop()
+                        playingId = null
+                        pendingVoice = null
+                        pendingVoiceCaption = ""
+                        onUpload(
+                            voice.bytes,
+                            Codec2Audio.MIME,
+                            text,
+                            ByteArray(0),
+                            "",
+                            voice.durationSec,
+                        )
+                    },
+                    enabled = hasCallsign && !busy,
+                ) {
+                    Text("Senden")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        player.stop()
+                        playingId = null
+                        pendingVoice = null
+                        pendingVoiceCaption = ""
+                    },
+                    enabled = !busy,
+                ) {
+                    Text("Abbrechen")
+                }
+            },
+        )
+    }
+
+    if (recorder != null) {
+        val s = recStatus
+        AlertDialog(
+            onDismissRequest = {
+                recorder?.cancel()
+                recorder = null
+            },
+            title = { Text("Sprachnachricht aufnehmen") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Noch ${fmtOne(s.remainingSec)} s",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "${fmtOne(s.remainingBytes / 1024.0)} KB frei (max. 10 KB, Codec2 2400)",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    LinearProgressIndicator(
+                        progress = {
+                            (s.samples.toFloat() / s.maxSamples.coerceAtLeast(1).toFloat())
+                                .coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "Aufnahme läuft – stoppt am Limit automatisch.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = { recorder?.stop() }) {
+                    Text("Stoppen")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        recorder?.cancel()
+                        recorder = null
+                    },
                 ) {
                     Text("Abbrechen")
                 }
@@ -197,7 +423,7 @@ fun MediaScreen(
                         enabled = hasCallsign && !busy,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text(if (isHamnet) "Alle abholen" else "Abholen (2 Bilder)")
+                        Text(if (isHamnet) "Alle abholen" else "Abholen (2 Medien)")
                     }
                     Button(
                         onClick = { picker.launch(arrayOf("image/*")) },
@@ -206,6 +432,21 @@ fun MediaScreen(
                     ) {
                         Text("Bild auswählen")
                     }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                            PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            startVoiceRecording()
+                        } else {
+                            recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    enabled = hasCallsign && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Sprachnachricht aufnehmen (max. 10 KB)")
                 }
                 if (status.isNotBlank()) {
                     Text(
@@ -216,9 +457,9 @@ fun MediaScreen(
                 }
                 Text(
                     text = if (isHamnet) {
-                        "HAMNET verbunden: beim Abholen dürfen alle Bilder aus Media geholt werden."
+                        "HAMNET verbunden: beim Abholen dürfen alle Medien aus Media geholt werden."
                     } else {
-                        "Nur auf Aufforderung: beim Abholen werden die letzten 2 Bilder geholt."
+                        "Nur auf Aufforderung: beim Abholen werden die letzten 2 Medien geholt."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -228,7 +469,7 @@ fun MediaScreen(
         if (media.items.isEmpty()) {
             item {
                 Text(
-                    text = "Noch kein Bild. Mit „Abholen“ wird das letzte Bild aus Media geholt.",
+                    text = "Noch kein Medium. Mit „Abholen“ wird das letzte Medium aus Media geholt.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -242,6 +483,8 @@ fun MediaScreen(
                 MediaCard(
                     entry = entry,
                     canDelete = canDelete,
+                    playing = playingId == entry.info.id,
+                    onPlay = { togglePlayback(entry.info.id, entry.data) },
                     onSave = {
                         pendingSave = entry
                         saveLauncher.launch(mediaFileName(entry.info))
@@ -258,11 +501,14 @@ fun MediaScreen(
 private fun MediaCard(
     entry: MediaImage,
     canDelete: Boolean,
+    playing: Boolean,
+    onPlay: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val item = entry.info
-    val imageBitmap = remember(item.id, entry.data) {
+    val isVoice = item.mime == Codec2Audio.MIME
+    val imageBitmap = if (isVoice) null else remember(item.id, entry.data) {
         decodeOrientedBitmap(entry.data)
     }
     var showFullscreen by remember(item.id) { mutableStateOf(false) }
@@ -270,9 +516,15 @@ private fun MediaCard(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Bild löschen?") },
+            title = { Text(if (isVoice) "Sprachnachricht löschen?" else "Bild löschen?") },
             text = {
-                Text("Das Bild wird auf dem Handy und in Media auf dem Server gelöscht. Die Löschung wird beim Abgleich übertragen.")
+                Text(
+                    if (isVoice) {
+                        "Die Sprachnachricht wird auf dem Handy und in Media auf dem Server gelöscht. Die Löschung wird beim Abgleich übertragen."
+                    } else {
+                        "Das Bild wird auf dem Handy und in Media auf dem Server gelöscht. Die Löschung wird beim Abgleich übertragen."
+                    },
+                )
             },
             confirmButton = {
                 TextButton(
@@ -302,27 +554,46 @@ private fun MediaCard(
             if (item.text.isNotBlank()) {
                 LinkedText(item.text, style = MaterialTheme.typography.bodyMedium)
             }
-            Text(
-                text = "${item.mime} • ${formatBytes(item.size)} (max. ${MAX_MEDIA_BYTES / 1024} KB)",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (imageBitmap != null) {
-                Image(
-                    bitmap = imageBitmap.asImageBitmap(),
-                    contentDescription = "Bild aus Media, zum Vergrößern antippen",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .clickable { showFullscreen = true },
+            if (isVoice) {
+                val seconds = if (item.durationSec > 0) {
+                    item.durationSec
+                } else {
+                    Codec2Audio.durationSec(entry.data).coerceAtLeast(0.0)
+                }
+                Text(
+                    text = "Sprachnachricht • ${formatSeconds(seconds)} • ${formatBytes(item.size)} (max. 10 KB)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                OutlinedButton(
+                    onClick = onPlay,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (playing) "Stopp" else "Abspielen")
+                }
             } else {
                 Text(
-                    text = "Bild kann auf diesem Gerät nicht angezeigt werden (${item.mime}).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    text = "${item.mime} • ${formatBytes(item.size)} (max. ${MAX_MEDIA_BYTES / 1024} KB)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (imageBitmap != null) {
+                    Image(
+                        bitmap = imageBitmap.asImageBitmap(),
+                        contentDescription = "Bild aus Media, zum Vergrößern antippen",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .clickable { showFullscreen = true },
+                    )
+                } else {
+                    Text(
+                        text = "Bild kann auf diesem Gerät nicht angezeigt werden (${item.mime}).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -330,11 +601,11 @@ private fun MediaCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = onSave) {
-                    Text("Bild speichern")
+                    Text(if (isVoice) "Speichern" else "Bild speichern")
                 }
                 if (canDelete) {
                     TextButton(onClick = { confirmDelete = true }) {
-                        Text("Bild löschen")
+                        Text(if (isVoice) "Löschen" else "Bild löschen")
                     }
                 }
             }
@@ -345,7 +616,11 @@ private fun MediaCard(
     }
 }
 
-/** Dateiname fuer "Bild speichern" mit passender Endung. */
+private fun fmtOne(value: Double): String = String.format(Locale.GERMANY, "%.1f", value)
+
+private fun formatSeconds(sec: Double): String = if (sec <= 0.0) "0,0 s" else "${fmtOne(sec)} s"
+
+/** Dateiname fuer "Speichern" mit passender Endung. */
 private fun mediaFileName(item: MediaItemInfo): String {
     val ext = when (item.mime.lowercase()) {
         "image/webp" -> "webp"
@@ -353,6 +628,7 @@ private fun mediaFileName(item: MediaItemInfo): String {
         "image/png" -> "png"
         "image/jpeg" -> "jpg"
         "image/gif" -> "gif"
+        Codec2Audio.MIME -> "c2"
         else -> "img"
     }
     return "media-${item.id.take(12)}.$ext"

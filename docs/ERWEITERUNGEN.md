@@ -167,3 +167,14 @@ Server-Liste ausgewertet und lokal geloeschte Bilder auf dem Handy entfernt.
 - `RealCore.startDsrFailover` laeuft bei "no answer"/"peer refuses" auf automatisch gerouteten
   Verbindungen (Chat, Datei, Convers-Einladung), hoechstens einmal je Verbindungsaufbau;
   wartet bis 6 s auf RREP und baut dann die Verbindung mit der neuen Route (oder direkt) auf.
+
+## 15. Sprachnachrichten in Media - umgesetzt 24.12.2026
+Media unterstuetzt FreeDV/Codec2 wie gnos-ng (`audio/codec2`, C2-Kopf + Bitrate,
+8 kHz Mono). Die App kodiert immer mit 2400 bps (48 Bit je 20-ms-Frame = 6 Byte,
+160 Samples) und dekodiert zusaetzlich 1600 bps. Maximale Groesse 10240 Byte
+inklusive 4-Byte-Kopf = 1706 Frames = 34,12 s. Aufnahme (16 kHz -> 8 kHz)
+laeuft mit Live-Anzeige von Restzeit und Restgroesse und stoppt am Limit
+automatisch. Vorschau/Abspielen, optionale Beschriftung, Senden/Abbrechen;
+empfangene Nachrichten werden dekodiert, abgespielt, gespeichert (.c2) und
+geloescht. Nativ in `native/codec2/` (Codec2 2.0.0, LGPL-2.1) mit JNI
+(`NativeCodec2`), Host-Bitstrom byte-identisch zum gnos-ng-WASM (2400/1600).

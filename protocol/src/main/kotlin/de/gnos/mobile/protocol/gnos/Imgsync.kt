@@ -21,6 +21,8 @@ object Imgsync {
     const val MAX_UNPACKED = 8 * 1024 * 1024
     const val MAX_TEXT = 240
     const val ALLOWED_MIME = "image/webp"
+    const val AUDIO_MIME = Codec2Audio.MIME
+    val ALLOWED_MIMES: Set<String> = setOf(ALLOWED_MIME, AUDIO_MIME)
 
     private val ID_RE = Regex("^[0-9a-f]{16,64}$")
     private val SHA_RE = Regex("^[0-9a-fA-F]{64}$")
@@ -124,7 +126,11 @@ object Imgsync {
         mime: String = ALLOWED_MIME,
         thumbB64: String = "",
         thumbMime: String = "",
+        duration: Double = 0.0,
     ): Map<String, Any?> {
+        if (mime !in ALLOWED_MIMES) {
+            throw IllegalArgumentException("Unsupported media mime: $mime")
+        }
         val header = linkedMapOf<String, Any?>(
             "id" to id.lowercase(),
             "sender" to sender.uppercase(),
@@ -133,7 +139,7 @@ object Imgsync {
             "priority" to "normal",
             "size" to size,
             "mime" to mime,
-            "duration" to 0.0,
+            "duration" to (Math.round(duration * 10.0) / 10.0),
             "has_body" to true,
         )
         if (thumbB64.isNotBlank() && thumbMime.isNotBlank()) {
@@ -199,6 +205,9 @@ object Imgsync {
     fun chooseLatestImage(headers: List<Header>): Header? =
         headers.filter { it.hasBody && it.mime.startsWith("image/") && it.size > 0 }
             .maxByOrNull { it.created }
+
+    fun isAllowedMime(mime: String): Boolean =
+        mime.startsWith("image/") || mime in ALLOWED_MIMES
 
     class BundleReceiver(val meta: BundleMeta) {
         private val out = ByteArrayOutputStream(meta.total)

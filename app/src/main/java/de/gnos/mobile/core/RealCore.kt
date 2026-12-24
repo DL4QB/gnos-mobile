@@ -1038,17 +1038,35 @@ class RealCore(
         text: String,
         thumbBytes: ByteArray,
         thumbMime: String,
+        durationSec: Double,
     ) {
         scope.launch {
+            val isAudio = mime == de.gnos.mobile.protocol.gnos.Codec2Audio.MIME
+            val limit = if (isAudio) {
+                de.gnos.mobile.protocol.gnos.Codec2Audio.MAX_UPLOAD_BYTES
+            } else {
+                MAX_MEDIA_BYTES
+            }
             if (imageBytes.isEmpty()) {
-                setMediaStatus("Bild ist leer")
+                setMediaStatus(if (isAudio) "Sprachnachricht ist leer" else "Bild ist leer")
                 return@launch
             }
-            if (imageBytes.size > MAX_MEDIA_BYTES) {
-                setMediaStatus("Bild zu groß (${imageBytes.size} > $MAX_MEDIA_BYTES Byte)")
+            if (imageBytes.size > limit) {
+                setMediaStatus(
+                    if (isAudio) {
+                        "Sprachnachricht zu groß (${imageBytes.size} > $limit Byte)"
+                    } else {
+                        "Bild zu groß (${imageBytes.size} > $limit Byte)"
+                    },
+                )
                 return@launch
             }
-            startMediaTask(MediaClient.UploadRequest(imageBytes, mime, text, thumbBytes, thumbMime), null)
+            startMediaTask(
+                MediaClient.UploadRequest(
+                    imageBytes, mime, text, thumbBytes, thumbMime, durationSec,
+                ),
+                null,
+            )
         }
     }
 
@@ -1080,13 +1098,13 @@ class RealCore(
                     deletedBy = own.toString().uppercase(),
                 )
             store.saveMediaTombstones(pending)
-            _media.value = MediaUiState(items = remaining, busy = false, status = "Bild gelöscht.")
+            _media.value = MediaUiState(items = remaining, busy = false, status = "Medium gelöscht.")
             val current = transport
             val canSync = current != null && current.isReady && current.mayTransmit
             if (!canSync || mediaActive || mediaSession != null) {
                 _media.update {
                     it.copy(
-                        status = "Bild gelöscht; Löschung wird beim nächsten Abholen übertragen.",
+                        status = "Medium gelöscht; Löschung wird beim nächsten Abholen übertragen.",
                     )
                 }
                 return@launch
@@ -1158,10 +1176,14 @@ class RealCore(
             it.copy(
                 busy = true,
                 status = when {
-                    upload != null -> "Bild wird gesendet …"
+                    upload != null -> if (upload.mime == de.gnos.mobile.protocol.gnos.Codec2Audio.MIME) {
+                        "Sprachnachricht wird gesendet …"
+                    } else {
+                        "Bild wird gesendet …"
+                    }
                     deleteOnly -> "Löschung wird übertragen …"
-                    fetchMax == null -> "Bilder werden abgeholt …"
-                    else -> "Letzte Bilder werden abgeholt …"
+                    fetchMax == null -> "Medien werden abgeholt …"
+                    else -> "Letzte Medien werden abgeholt …"
                 },
             )
         }
@@ -1235,9 +1257,9 @@ class RealCore(
             val added = result.items.count { it.info.id !in result.deletedIds }
             val pushed = result.pushedTombstoneIds.size
             val status = when {
-                added > 0 && removed > 0 -> "$added Bild(er) abgeholt, $removed gelöscht."
+                added > 0 && removed > 0 -> "$added Medium/Medien abgeholt, $removed gelöscht."
                 added > 0 -> result.message
-                removed > 0 -> "$removed gelöschte(s) Bild(er) entfernt."
+                removed > 0 -> "$removed gelöschte(s) Medium/Medien entfernt."
                 pushed > 0 && result.items.isEmpty() && result.deletedIds.isEmpty() -> result.message
                 else -> result.message
             }

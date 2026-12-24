@@ -56,7 +56,7 @@ dann kommen auch die Updates automatisch über den Play Store.
 | **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Einen Digipeater-Weg (z. B. `DL4QB-2`) kann man bei Bedarf eintragen; sonst sucht die App die Route automatisch per DSR und bevorzugt dabei den Forwarder. |
 | **Rundruf** | Eine Nachricht an alle, die zuhören. Verpasste Rundrufe holt die App auf Wunsch von der Server-Mailbox nach. |
 | **Convers** | Der Konferenz-Kanal: ein Tipp, und die App verbindet sich über `DL4QB-2` direkt in Kanal 262. |
-| **Media** | Bilder anschauen und senden: auf Funk die letzten 2 Bilder, per HAMNET alle – immer nur auf Knopfdruck. |
+| **Media** | Bilder und Sprachnachrichten anschauen, aufnehmen und senden: auf Funk die letzten 2 Medien, per HAMNET alle – immer nur auf Knopfdruck. |
 | **MHeard & Monitor** | Wer ist zu hören? Und was geht gerade über den Äther? |
 
 Dazu: **Bake** automatisch alle 15 Minuten, **Benachrichtigungen und dezente Hinweistöne** für
@@ -377,13 +377,13 @@ Nützliche Befehle:
 Eine Convers-Einladung einer anderen Station erscheint als Fenster mit **„Annehmen“** und
 **„Ablehnen“**.
 
-### Media (Bilder)
+### Media (Bilder und Sprachnachrichten)
 
-Der Bereich **„Media“** holt Bilder aus der Bilder-Pinnwand der Server-Mailbox – **nur auf
-Knopfdruck**, nie automatisch:
+Der Bereich **„Media“** holt Bilder und Sprachnachrichten aus der Media-Pinnwand der
+Server-Mailbox – **nur auf Knopfdruck**, nie automatisch:
 
-- **„Abholen“** (auf Funk: **„Abholen (2 Bilder)“**) holt die **zwei neuesten Bilder**; auf dem
-  Handy bleiben auf Funk die letzten 2 Bilder gespeichert (Dateien, keine Datenbank).
+- **„Abholen“** (auf Funk: **„Abholen (2 Medien)“**) holt die **zwei neuesten Medien**; auf dem
+  Handy bleiben auf Funk die letzten 2 Medien gespeichert (Dateien, keine Datenbank).
 - Per **HAMNET** heißt der Knopf **„Alle abholen“** – dann dürfen **alle** Bilder geholt werden.
 - Bereits vorhandene Bilder werden nicht erneut geladen.
 - **Gelöschte Bilder:** Wird ein Bild auf CSL/der Server-Mailbox gelöscht, entfernt der nächste
@@ -394,10 +394,20 @@ Knopfdruck**, nie automatisch:
   (WebP, max. 640×480). Danach zeigt die App eine Vorschau mit optionalem Beschriftungsfeld;
   erst **„Senden“** überträgt es in die Media-Pinnwand, **„Abbrechen“** verwirft es.
   Hochformat und Querformat bleiben dabei erhalten (die Kamera-Ausrichtung wird beachtet).
+- **„Sprachnachricht aufnehmen (max. 10 KB)“** nimmt eine Nachricht mit dem Mikrofon auf
+  (FreeDV/Codec2, immer 2400 bps). Während der Aufnahme zeigen ein Countdown und ein Balken
+  **„Noch X,X s“** und **„X,X KB frei“**; am Limit (ca. 34,1 s bzw. 10 KB inklusive Kopf)
+  stoppt die Aufnahme automatisch. Danach kann man sie abspielen, optional beschriften und
+  senden oder abbrechen.
 
 Jedes Bild erscheint als Karte untereinander mit Vorschau, Absender, Zeit und Beschriftung.
 Die Vorschau passt sich dem Hoch- oder Querformat an; ein Tipp auf das Bild öffnet es
 **bildschirmfüllend**. Erneutes Tippen, **„Schließen“** oder die Zurück-Taste schließt die Ansicht.
+
+**Sprachnachrichten:** Empfangene Nachrichten erscheinen als Karte mit **„Abspielen“**,
+Dauer und Größe; sie werden als `.c2` gespeichert oder (bei eigenen) gelöscht. Bei
+angeschlossenem USB-Audio läuft die Wiedergabe über den Telefonlautsprecher, damit kein
+Ton in den Sender gelangt.
 
 **Bild speichern:** **„Bild speichern“** auf der Karte öffnet die Dateiauswahl und legt das Bild
 dort ab (WebP bzw. das empfangene Format).
@@ -524,6 +534,8 @@ Bauen und Testen: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md). Gegenstelle am PC:
 ## Lizenz und Kontakt
 
 GPL-3.0, siehe [LICENSE](LICENSE). Das Modem in `native/direwolf/` stammt von
-[Dire Wolf](https://github.com/wb2osz/direwolf) (GPL-2.0-or-later).
+[Dire Wolf](https://github.com/wb2osz/direwolf) (GPL-2.0-or-later). Der Sprachcodec in
+`native/codec2/` stammt von [Codec2/FreeDV](https://github.com/drowe67/codec2)
+(LGPL-2.1, siehe `native/codec2/COPYING`).
 
 Kontakt: **DL4QB**

@@ -23,7 +23,15 @@ class MediaClientTest {
         return out.toByteArray()
     }
 
-    private fun header(id: String, sender: String, created: Double, text: String, size: Int, mime: String = "image/webp") =
+    private fun header(
+        id: String,
+        sender: String,
+        created: Double,
+        text: String,
+        size: Int,
+        mime: String = "image/webp",
+        duration: Double = 0.0,
+    ) =
         mapOf(
             "id" to id,
             "sender" to sender,
@@ -32,7 +40,7 @@ class MediaClientTest {
             "priority" to "normal",
             "size" to size,
             "mime" to mime,
-            "duration" to 0.0,
+            "duration" to duration,
             "has_body" to true,
         )
 
@@ -63,16 +71,18 @@ class MediaClientTest {
     }
 
     @Test
-    fun fetchLatestTwoSkipsExistingAndAudio() {
+    fun fetchLatestTwoIncludesVoiceAndSkipsOlderMedia() {
         val bodyNew = ByteArray(600) { ((it * 31 + 7) and 0xFF).toByte() }
         val bodyOld = ByteArray(500) { ((it * 13 + 1) and 0xFF).toByte() }
+        val bodyVoice = ByteArray(50) { ((it + 3) and 0xFF).toByte() }
         val idNew = Imgsync.imageId(bodyNew)
         val idOld = Imgsync.imageId(bodyOld)
+        val idVoice = Imgsync.imageId(bodyVoice)
         val headers = listOf(
             header("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DL2AAA", 800.0, "Alt", 100),
             header(idOld, "DL2BBB", 900.0, "Zweites", bodyOld.size),
             header(idNew, "DL3CCC", 1000.0, "Neuestes", bodyNew.size),
-            header("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "DL4DDD", 1200.0, "Ton", 50, "audio/codec2"),
+            header(idVoice, "DL4DDD", 1200.0, "Ton", bodyVoice.size, "audio/codec2", 7.5),
         )
         val listPayload = Imgsync.packJson(
             mapOf("headers" to headers, "tombstones" to emptyList<Any?>(), "digest" to "d"),
@@ -83,20 +93,52 @@ class MediaClientTest {
         assertEquals("GNOS/1 IMGSYNC LIST 0 1", sent.last())
         feedIncomingBundle(client, sent, "list", listPayload)
         assertTrue(sent.any { it == "GNOS/1 IMGSYNC ACK list OK" })
+        assertEquals("GNOS/1 IMGSYNC GET $idVoice", sent.last())
+        val r1 = serveImage(client, sent, idVoice, bodyVoice)
+        assertEquals(null, r1) // weiter mit dem zweiten Medium
         assertEquals("GNOS/1 IMGSYNC GET $idNew", sent.last())
-        val r1 = serveImage(client, sent, idNew, bodyNew)
-        assertEquals(null, r1) // weiter mit dem zweiten Bild
-        assertEquals("GNOS/1 IMGSYNC GET $idOld", sent.last())
-        val result = serveImage(client, sent, idOld, bodyOld)
+        val result = serveImage(client, sent, idNew, bodyNew)
         assertNotNull(result)
         assertTrue(result!!.ok)
         assertEquals(2, result.items.size)
-        assertEquals(idNew, result.items[0].info.id)
-        assertEquals("Neuestes", result.items[0].info.text)
-        assertEquals(idOld, result.items[1].info.id)
-        assertArrayEquals(bodyNew, result.items[0].data)
-        assertArrayEquals(bodyOld, result.items[1].data)
+        assertEquals(idVoice, result.items[0].info.id)
+        assertEquals("audio/codec2", result.items[0].info.mime)
+        assertEquals(7.5, result.items[0].info.durationSec, 0.001)
+        assertEquals(idNew, result.items[1].info.id)
+        assertEquals("Neuestes", result.items[1].info.text)
+        assertArrayEquals(bodyVoice, result.items[0].data)
+        assertArrayEquals(bodyNew, result.items[1].data)
         assertFalse(result.items[0].info.outgoing)
+    }
+
+    @Test
+    fun uploadVoicePushesAudioHeaderWithDuration() {
+        val body = ByteArray(60) { ((it * 5 + 1) and 0xFF).toByte() }
+        val id = Imgsync.imageId(body)
+        val sent = mutableListOf<String>()
+        val client = MediaClient(
+            MediaClient.UploadRequest(
+                body, "audio/codec2", "Spruch", durationSec = 12.3,
+            ),
+            null,
+            emptySet(),
+            "DL1ABC-1",
+            1234.5,
+        ) { sent.add(it) }
+        client.start()
+        client.onLine("RESUME push 0")
+        val obj = Imgsync.unpackJson(outgoingPayload(sent, "push"))
+        @Suppress("UNCHECKED_CAST")
+        val items = obj["items"] as List<Map<String, Any?>>
+        assertEquals("audio/codec2", items[0]["mime"])
+        assertEquals(12.3, (items[0]["duration"] as Number).toDouble(), 0.001)
+        client.onLine("ACK push OK")
+        client.onLine("RESUME img:$id 0")
+        val result = client.onLine("ACK img:$id OK") ?: client.takeResult()
+        assertNotNull(result)
+        assertTrue(result!!.ok)
+        assertEquals("audio/codec2", result.items[0].info.mime)
+        assertEquals(12.3, result.items[0].info.durationSec, 0.001)
     }
 
     @Test
@@ -300,7 +342,7 @@ class MediaClientTest {
         assertNotNull(result)
         assertTrue(result!!.ok)
         assertEquals(setOf(id), result.pushedTombstoneIds)
-        assertEquals("Bild gelöscht und synchronisiert.", result.message)
+        assertEquals("Medium gelöscht und synchronisiert.", result.message)
         assertTrue(sent.none { it.startsWith("GNOS/1 IMGSYNC LIST") })
     }
 
