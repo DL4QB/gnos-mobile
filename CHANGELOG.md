@@ -1,3 +1,11 @@
+## 1.3.36
+
+- Media: Wiedergabe von Sprachnachrichten auf AudioTrack-Stream umgestellt
+  (die statische Wiedergabe wurde auf dem Handy sofort wieder freigegeben);
+  Fehler beim Dekodieren/Abspielen werden jetzt gemeldet
+- Media: Sprachnachrichten sind in der Karte mit Mikrofon-Symbol (🎤) und
+  Abspielen-/Stopp-Symbolen (▶/■) eindeutig als Audio gekennzeichnet
+
 ## 1.3.35
 
 - Media: Sprachnachrichten aufnehmen und senden (FreeDV/Codec2, immer 2400 bps),

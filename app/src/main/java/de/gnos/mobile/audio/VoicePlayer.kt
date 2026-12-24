@@ -6,13 +6,15 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import de.gnos.mobile.core.AppLog
 import de.gnos.mobile.protocol.gnos.Codec2Audio
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Dekodiert und spielt eine Sprachnachricht (Codec2 2400/1600) ueber
- * AudioTrack ab. Liegt USB-Audio an (Funkgeraet/Digirig), wird bewusst der
- * Telefonlautsprecher gewaehlt, damit kein Ton in den Sender geraet.
+ * AudioTrack (Stream-Modus) ab. Liegt USB-Audio an (Funkgeraet/Digirig),
+ * wird bewusst der Telefonlautsprecher gewaehlt, damit kein Ton in den
+ * Sender geraet.
  */
 class VoicePlayer(context: Context) {
     private val appContext = context.applicationContext
@@ -21,22 +23,46 @@ class VoicePlayer(context: Context) {
     @Volatile
     private var playing = false
 
-    fun toggle(bytes: ByteArray, onState: (Boolean) -> Unit) {
+    fun toggle(
+        bytes: ByteArray,
+        onState: (Boolean) -> Unit,
+        onError: (String) -> Unit = {},
+    ) {
         if (playing) {
             stop(onState)
             return
         }
         val gen = generation.incrementAndGet()
         Thread({
-            val decoded = Codec2Voice.decode(bytes).getOrNull()
-            if (decoded == null || generation.get() != gen) {
+            val decoded = try {
+                Codec2Voice.decode(bytes).getOrNull()
+            } catch (_: Throwable) {
+                null
+            }
+            if (decoded == null) {
+                AppLog.warn("VoicePlayer", "Sprachnachricht konnte nicht dekodiert werden")
+                onError("Sprachnachricht kann nicht dekodiert werden")
+                onState(false)
+                return@Thread
+            }
+            if (generation.get() != gen) {
                 onState(false)
                 return@Thread
             }
             val pcm = decoded.pcm
             if (pcm.isEmpty()) {
+                onError("Sprachnachricht ist leer")
                 onState(false)
                 return@Thread
+            }
+            val minBuf = try {
+                AudioTrack.getMinBufferSize(
+                    Codec2Audio.SAMPLE_RATE,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                )
+            } catch (_: Exception) {
+                -1
             }
             val audio = try {
                 AudioTrack.Builder()
@@ -53,15 +79,19 @@ class VoicePlayer(context: Context) {
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build(),
                     )
-                    .setBufferSizeInBytes(maxOf(pcm.size * 2, 3200))
-                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(maxOf(minBuf * 2, 3200))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("VoicePlayer", "AudioTrack nicht verfuegbar: ${e.message}")
+                onError("Wiedergabe nicht möglich")
                 onState(false)
                 return@Thread
             }
             if (audio.state != AudioTrack.STATE_INITIALIZED) {
+                AppLog.warn("VoicePlayer", "AudioTrack nicht initialisiert (state=${audio.state})")
                 try { audio.release() } catch (_: Exception) {}
+                onError("Wiedergabe nicht möglich")
                 onState(false)
                 return@Thread
             }
@@ -69,23 +99,32 @@ class VoicePlayer(context: Context) {
                 try { audio.setPreferredDevice(device) } catch (_: Exception) {}
             }
             try {
-                audio.write(pcm, 0, pcm.size)
                 track = audio
                 playing = true
                 onState(true)
                 audio.play()
-                val totalMs = pcm.size.toLong() * 1000L / Codec2Audio.SAMPLE_RATE
-                val deadline = System.currentTimeMillis() + totalMs + 500L
-                while (playing && generation.get() == gen &&
-                    audio.playbackHeadPosition < pcm.size && System.currentTimeMillis() < deadline
-                ) {
-                    Thread.sleep(40)
+                var offset = 0
+                while (offset < pcm.size && playing && generation.get() == gen) {
+                    val count = minOf(1600, pcm.size - offset)
+                    val written = audio.write(
+                        pcm, offset, count, AudioTrack.WRITE_BLOCKING,
+                    )
+                    if (written <= 0) break
+                    offset += written
                 }
-            } catch (_: Exception) {
-                // Abbruch/Fehler: unten sauber freigeben
+                // Rest im Puffer ausspielen lassen (hoechstens etwa die Puffergroesse)
+                if (offset >= pcm.size && playing && generation.get() == gen) {
+                    val remaining = maxOf(0, pcm.size - audio.playbackHeadPosition)
+                    val end = System.currentTimeMillis() + remaining * 1000L / Codec2Audio.SAMPLE_RATE + 150L
+                    while (playing && generation.get() == gen && System.currentTimeMillis() < end) {
+                        Thread.sleep(30)
+                    }
+                }
+            } catch (e: Exception) {
+                AppLog.warn("VoicePlayer", "Wiedergabe abgebrochen: ${e.message}")
+                if (generation.get() == gen) onError("Wiedergabe fehlgeschlagen")
             } finally {
-                val wasCurrent = track === audio
-                if (wasCurrent) track = null
+                if (track === audio) track = null
                 playing = false
                 try { audio.stop() } catch (_: Exception) {}
                 try { audio.release() } catch (_: Exception) {}
@@ -98,10 +137,8 @@ class VoicePlayer(context: Context) {
         generation.incrementAndGet()
         playing = false
         val t = track
-        track = null
         if (t != null) {
             try { t.stop() } catch (_: Exception) {}
-            try { t.release() } catch (_: Exception) {}
         }
         onState?.invoke(false)
     }

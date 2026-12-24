@@ -178,3 +178,11 @@ automatisch. Vorschau/Abspielen, optionale Beschriftung, Senden/Abbrechen;
 empfangene Nachrichten werden dekodiert, abgespielt, gespeichert (.c2) und
 geloescht. Nativ in `native/codec2/` (Codec2 2.0.0, LGPL-2.1) mit JNI
 (`NativeCodec2`), Host-Bitstrom byte-identisch zum gnos-ng-WASM (2400/1600).
+
+## 16. Nachtrag 1.3.36 (Sprachnachrichten-Wiedergabe)
+Die Wiedergabe nutzt jetzt AudioTrack im Stream-Modus mit blockierenden
+Schreibvorgaengen und Restpuffer-Wartezeit; der statische Modus wurde auf dem
+Handy sofort beendet. Karten zeigen 🎤 Sprachnachricht und ▶ Abspielen/■ Stopp,
+Wiedergabefehler erscheinen als Hinweis/Toast. Geprueft am Handy-Log: alter
+Stand erzeugte und verwarf den AudioTrack innerhalb von ~12 ms; neuer Build:
+Unit-Tests und Debug-Build OK.

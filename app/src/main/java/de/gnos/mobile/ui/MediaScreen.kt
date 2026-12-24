@@ -116,15 +116,24 @@ fun MediaScreen(
         }
         player.stop()
         playingId = null
-        player.toggle(bytes) { playing ->
-            scope.launch {
-                if (playing) {
-                    playingId = id
-                } else if (playingId == id) {
-                    playingId = null
+        player.toggle(
+            bytes,
+            onState = { playing ->
+                scope.launch {
+                    if (playing) {
+                        playingId = id
+                    } else if (playingId == id) {
+                        playingId = null
+                    }
                 }
-            }
-        }
+            },
+            onError = { msg ->
+                scope.launch {
+                    localStatus = msg
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+        )
     }
 
     fun startVoiceRecording() {
@@ -294,7 +303,7 @@ fun MediaScreen(
                             onClick = { togglePlayback("preview", voice.bytes) },
                             enabled = !busy,
                         ) {
-                            Text(if (playingId == "preview") "Stopp" else "Abspielen")
+                            Text(if (playingId == "preview") "■ Stopp" else "▶ Abspielen")
                         }
                         Text(
                             text = "${formatSeconds(voice.durationSec)} • ${formatBytes(voice.bytes.size)}",
@@ -446,7 +455,7 @@ fun MediaScreen(
                     enabled = hasCallsign && !busy,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Sprachnachricht aufnehmen (max. 10 KB)")
+                    Text("🎤 Sprachnachricht aufnehmen (max. 10 KB)")
                 }
                 if (status.isNotBlank()) {
                     Text(
@@ -561,7 +570,13 @@ private fun MediaCard(
                     Codec2Audio.durationSec(entry.data).coerceAtLeast(0.0)
                 }
                 Text(
-                    text = "Sprachnachricht • ${formatSeconds(seconds)} • ${formatBytes(item.size)} (max. 10 KB)",
+                    text = "🎤 Sprachnachricht",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HudText,
+                )
+                Text(
+                    text = "${formatSeconds(seconds)} • ${formatBytes(item.size)} (max. 10 KB)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -569,7 +584,7 @@ private fun MediaCard(
                     onClick = onPlay,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(if (playing) "Stopp" else "Abspielen")
+                    Text(if (playing) "■ Stopp" else "▶ Abspielen")
                 }
             } else {
                 Text(
