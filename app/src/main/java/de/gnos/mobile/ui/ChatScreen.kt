@@ -701,6 +701,7 @@ private fun FileTransferBubble(
                     text = "${file.name} (${formatBytes(file.size)})",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
+                    color = HudText,
                 )
                 if (file.state == FileTransferState.TRANSFERRING) {
                     val progress = if (file.total > 0) {
@@ -1109,6 +1110,7 @@ private fun MessageBubble(
                     LinkedText(
                         text = text,
                         style = MaterialTheme.typography.bodyMedium,
+                        color = HudText,
                     )
                 }
             }

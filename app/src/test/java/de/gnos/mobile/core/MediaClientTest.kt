@@ -396,4 +396,44 @@ class MediaClientTest {
         assertFalse(result!!.ok)
         assertEquals(setOf(deletedId), result.pushedTombstoneIds)
     }
+
+    @Test
+    fun fullListReportsAuthoritativeIdsForReconciliation() {
+        val b1 = ByteArray(100) { 1 }
+        val id1 = Imgsync.imageId(b1)
+        val missingId = "cccccccccccccccccccccccccccccccc"
+        val headers = listOf(header(id1, "DL2AAA", 800.0, "Eins", b1.size))
+        val listPayload = Imgsync.packJson(
+            mapOf("headers" to headers, "tombstones" to emptyList<Any?>()),
+        )
+        val sent = mutableListOf<String>()
+        val client = MediaClient(
+            null, null, setOf(id1, missingId), "DL1ABC-1", 1000.0,
+        ) { sent.add(it) }
+        client.start()
+        val result = feedIncomingBundle(client, sent, "list", listPayload) ?: client.takeResult()
+        assertNotNull(result)
+        assertTrue(result!!.ok)
+        assertEquals(setOf(id1), result.authoritativeIds)
+        assertTrue(result.items.isEmpty())
+    }
+
+    @Test
+    fun partialRadioListHasNoAuthoritativeIds() {
+        val b1 = ByteArray(100) { 1 }
+        val id1 = Imgsync.imageId(b1)
+        val headers = listOf(header(id1, "DL2AAA", 800.0, "Eins", b1.size))
+        val listPayload = Imgsync.packJson(
+            mapOf("headers" to headers, "tombstones" to emptyList<Any?>()),
+        )
+        val sent = mutableListOf<String>()
+        val client = MediaClient(
+            null, 2, setOf(id1), "DL1ABC-1", 1000.0,
+        ) { sent.add(it) }
+        client.start()
+        val result = feedIncomingBundle(client, sent, "list", listPayload) ?: client.takeResult()
+        assertNotNull(result)
+        assertTrue(result!!.ok)
+        assertEquals(null, result.authoritativeIds)
+    }
 }

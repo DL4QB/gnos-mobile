@@ -148,3 +148,15 @@ Server-Liste ausgewertet und lokal geloeschte Bilder auf dem Handy entfernt.
   (Standard an), Senden ueber Funk standardmaessig an, Yaesu FT-991A (CAT 4800 Bd / PTT ueber
   Standard-Port DTR/RTS) ergaenzt.
 - Postfach: Reiter/Knopf "Gesendet".
+
+## 13. Aenderungen 1.3.33
+- 1:1-Chat: Nachrichtentext in Blasen auf `HudText` (wie Postfach) statt gedämpft.
+- Media-Ablauf: "Bild auswaehlen" -> Kompression -> Dialog mit Vorschau und optionaler
+  Beschriftung -> "Senden" oder "Abbrechen".
+- Media-Abgleich: Bei vollstaendiger Liste (`fetchMax == null`, HAMNET) liefert `MediaClient`
+  `authoritativeIds`; `finishMedia` entfernt lokale Bilder, die nicht mehr in der Serverliste
+  stehen. Damit verschwinden auch aeltere Geloeschte ohne verfuegbaren Tombstone.
+- DSR/Routing: `MeshRoutes` erzeugt RREQ (`startSearch`) und verarbeitet RREP (`P1`);
+  `RealCore.ensureSessionAuto` sendet vor dem Verbindungsaufbau eine Routensuche,
+  wartet kurz auf RREP und bevorzugt den Forwarder (`viaCandidates(preferVia=...)`).
+  Mesh-HELLO wird auch auf Funk alle 10 min erneuert.

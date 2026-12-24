@@ -36,6 +36,8 @@ internal class MediaClient(
         val message: String,
         val deletedIds: Set<String> = emptySet(),
         val pushedTombstoneIds: Set<String> = emptySet(),
+        /** Bei vollstaendiger Liste (HAMNET): IDs, die der Server aktuell fuehrt. */
+        val authoritativeIds: Set<String>? = null,
     )
 
     private enum class Phase {
@@ -57,6 +59,7 @@ internal class MediaClient(
     private var pendingHeaders: ArrayDeque<Imgsync.Header> = ArrayDeque()
     private var waitingHeader: Imgsync.Header? = null
     private var tombstones: Set<String> = emptySet()
+    private var authoritativeIds: Set<String>? = null
     private val fetched = ArrayList<Item>()
     private var lastResult: Result? = null
     // IDs, die lokal geloescht wurden und noch nicht bestaetigt sind
@@ -258,6 +261,9 @@ internal class MediaClient(
         }
         val images = headers.filter { it.hasBody && it.mime.startsWith("image/") && it.size > 0 }
             .sortedByDescending { it.created }
+        // Nur die vollstaendige Liste (HAMNET) ist massgeblich fuer den Abgleich:
+        // lokal vorhandene Bilder, die der Server nicht mehr fuehrt, werden entfernt.
+        authoritativeIds = if (fetchMax == null) images.map { it.id }.toSet() else null
         val limited = if (fetchMax != null) images.take(fetchMax) else images
         val todo = limited.filter {
             it.id !in existingIds && it.id !in tombstones && it.id !in blockedDeleteIds
@@ -269,7 +275,10 @@ internal class MediaClient(
                 images.isEmpty() -> "Kein Bild in Media vorhanden."
                 else -> "Keine neuen Bilder."
             }
-            return Result(true, emptyList(), msg, tombstones, pushedTombstoneIds)
+            return Result(
+                true, emptyList(), msg, tombstones, pushedTombstoneIds,
+                authoritativeIds = authoritativeIds,
+            )
         }
         pendingHeaders = ArrayDeque(todo)
         return requestNextOrFinish()
@@ -285,6 +294,7 @@ internal class MediaClient(
                 if (fetched.isEmpty()) "Keine neuen Bilder." else "${fetched.size} Bild(er) abgeholt.",
                 tombstones,
                 pushedTombstoneIds,
+                authoritativeIds = authoritativeIds,
             )
         }
         waitingHeader = next

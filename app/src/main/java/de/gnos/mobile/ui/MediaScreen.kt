@@ -72,7 +72,8 @@ fun MediaScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var caption by rememberSaveable { mutableStateOf("") }
+    var pendingMedia by remember { mutableStateOf<CompressedMediaImage?>(null) }
+    var pendingCaption by rememberSaveable { mutableStateOf("") }
     var localStatus by remember { mutableStateOf<String?>(null) }
     var compressing by remember { mutableStateOf(false) }
     var pendingSave by remember { mutableStateOf<MediaImage?>(null) }
@@ -97,7 +98,6 @@ fun MediaScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         compressing = true
         localStatus = "Bild wird komprimiert …"
-        val text = caption
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 compressImageForMedia(context, uri, MAX_MEDIA_BYTES)
@@ -105,8 +105,8 @@ fun MediaScreen(
             compressing = false
             result.onSuccess { img ->
                 localStatus = null
-                caption = ""
-                onUpload(img.bytes, img.mime, text, img.thumbBytes, img.thumbMime)
+                pendingCaption = ""
+                pendingMedia = img
             }.onFailure { err ->
                 localStatus = "Bild nicht sendbar: ${err.message ?: "Fehler"}"
             }
@@ -114,6 +114,70 @@ fun MediaScreen(
     }
 
     val busy = media.busy || compressing
+    pendingMedia?.let { img ->
+        val preview = remember(img.bytes) { decodeOrientedBitmap(img.bytes) }
+        AlertDialog(
+            onDismissRequest = {
+                if (!busy) {
+                    pendingMedia = null
+                    pendingCaption = ""
+                }
+            },
+            title = { Text("Bild senden") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (preview != null) {
+                        Image(
+                            bitmap = preview.asImageBitmap(),
+                            contentDescription = "Vorschau des ausgewählten Bildes",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 200.dp),
+                        )
+                    } else {
+                        Text(
+                            text = "Vorschau nicht möglich (${img.mime}, ${formatBytes(img.bytes.size)}).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = pendingCaption,
+                        onValueChange = { pendingCaption = it.take(240) },
+                        label = { Text("Beschriftung (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val text = pendingCaption
+                        pendingMedia = null
+                        pendingCaption = ""
+                        onUpload(img.bytes, img.mime, text, img.thumbBytes, img.thumbMime)
+                    },
+                    enabled = hasCallsign && !busy,
+                ) {
+                    Text("Senden")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        pendingMedia = null
+                        pendingCaption = ""
+                    },
+                    enabled = !busy,
+                ) {
+                    Text("Abbrechen")
+                }
+            },
+        )
+    }
+
     val status = localStatus ?: media.status
     LazyColumn(
         modifier = modifier
@@ -140,17 +204,9 @@ fun MediaScreen(
                         enabled = hasCallsign && !busy,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("Bild senden")
+                        Text("Bild auswählen")
                     }
                 }
-                OutlinedTextField(
-                    value = caption,
-                    onValueChange = { caption = it.take(240) },
-                    label = { Text("Beschriftung (optional)") },
-                    singleLine = true,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 if (status.isNotBlank()) {
                     Text(
                         text = status,

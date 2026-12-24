@@ -83,4 +83,78 @@ class MeshRoutesTest {
         now += 701_000L
         assertTrue(routes.directNeighbors().isEmpty())
     }
+
+    @Test
+    fun dsrSearchBuildsRreqAndRrepAddsRouteViaForwarder() {
+        val now = 1_000L
+        val routes = MeshRoutes { now }
+        val req = routes.startSearch("DL3QB-3", "DF4QB-5", ttl = 3, now = now)
+        assertTrue(req != null)
+        val match = Regex("^GNOS/1 MESH Q1 DF4QB-5 (\\d+) DL3QB-3 3 -$").find(req!!)
+        assertTrue(match != null)
+        val rid = match!!.groupValues[1]
+        assertTrue(
+            routes.onMeshText(
+                "GNOS/1 MESH P1 DF4QB-5 DF4QB-5 $rid - DL4QB-2,DL3QB-3",
+                "DL4QB-2",
+                direct = true,
+                ownCall = "DF4QB-5",
+                now = now,
+            ),
+        )
+        assertEquals(listOf(parseCall("DL4QB-2")), routes.viaFor("DL3QB-3", "DL4QB-2"))
+        assertTrue(!routes.isDirect("DL3QB-3"))
+        // Doppelte Suche direkt nacheinander wird vermieden
+        assertTrue(routes.startSearch("DL3QB-3", "DF4QB-5", now = now) == null)
+    }
+
+    @Test
+    fun dsrDirectRrepMarksTargetDirect() {
+        val now = 1_000L
+        val routes = MeshRoutes { now }
+        val req = routes.startSearch("DL1ABC-7", "DF4QB-5", now = now)
+        assertTrue(req != null)
+        val rid = Regex("\\s(\\d+)\\s").find(req!!)!!.groupValues[1]
+        routes.onMeshText(
+            "GNOS/1 MESH P1 DF4QB-5 DF4QB-5 $rid c DL1ABC-7",
+            "DL1ABC-7",
+            direct = true,
+            ownCall = "DF4QB-5",
+            now = now,
+        )
+        assertTrue(routes.isDirect("DL1ABC-7"))
+        assertEquals(emptyList<Address>(), routes.viaFor("DL1ABC-7"))
+    }
+
+    @Test
+    fun dsrIgnoresRrepForOtherStation() {
+        val now = 1_000L
+        val routes = MeshRoutes { now }
+        val req = routes.startSearch("DL3QB-3", "DF4QB-5", now = now)!!
+        val rid = Regex("\\s(\\d+)\\s").find(req)!!.groupValues[1]
+        routes.onMeshText(
+            "GNOS/1 MESH P1 DL1XYZ DF4QB-5 $rid - DL4QB-2,DL3QB-3",
+            "DL4QB-2",
+            direct = true,
+            ownCall = "DF4QB-5",
+            now = now,
+        )
+        assertEquals(emptyList<Address>(), routes.viaFor("DL3QB-3"))
+    }
+
+    @Test
+    fun forwarderIsPreferredOverOtherGateways() {
+        val now = 1_000L
+        val routes = MeshRoutes { now }
+        routes.onHello(hello("DL8SRV-3", "+DL4QB-5/9"), "DL8SRV-3", true, "DF4QB-5")
+        routes.onHello(hello("DL4QB-2", "+DL4QB-5/3"), "DL4QB-2", true, "DF4QB-5")
+        assertEquals(
+            listOf(listOf(parseCall("DL8SRV-3")), listOf(parseCall("DL4QB-2"))),
+            routes.viaCandidates("DL4QB-5"),
+        )
+        assertEquals(
+            listOf(listOf(parseCall("DL4QB-2")), listOf(parseCall("DL8SRV-3"))),
+            routes.viaCandidates("DL4QB-5", preferVia = "DL4QB-2"),
+        )
+    }
 }

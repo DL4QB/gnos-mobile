@@ -1,3 +1,17 @@
+## 1.3.33
+
+- 1:1-Chat: Der Nachrichtentext ist so hell wie im Postfach (vorher gedämpft auf
+  dunklem Blasen-Hintergrund)
+- Media: Erst Bild auswählen und komprimieren, dann in einer Vorschau optional
+  beschriften und mit "Senden" übertragen (oder "Abbrechen")
+- Media: Bei vollständiger HAMNET-Liste entfernt die App auch lokale Bilder, die
+  der Server nicht mehr führt (nicht nur gemeldete Löschungen); alte, auf dem
+  Master gelöschte Bilder verschwinden damit beim Abholen
+- Routing: Vor dem Verbindungsaufbau zu nicht direkt erreichbaren Zielen sendet
+  die App eine DSR-Routensuche (RREQ), übernimmt die Antwort (RREP) als Route und
+  bevorzugt dabei den Forwarder-Weg; Mesh-HELLOs werden auch auf Funk regelmäßig
+  erneuert
+
 # Aenderungen
 
 ## 1.3.32

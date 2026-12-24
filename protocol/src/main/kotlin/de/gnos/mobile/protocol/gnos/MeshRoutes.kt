@@ -16,15 +16,26 @@ data class MeshRoute(
 data class MeshNeighbor(val call: String, val quality: Int)
 
 /**
- * Passive RIP-Client-Auswertung der GNOS-Mesh-HELLOs (`GNOS/1 MESH H1`).
+ * Passiver RIP-Client und schlanker DSR-Client der GNOS-Mesh-HELLOs
+ * (`GNOS/1 MESH H1`) bzw. der Routensuche (`Q1`/`P1`/`E1`).
  *
- * Die App ist nur Client: sie sendet keine Routensuche und leitet keine
- * Mesh-Rahmen weiter. Aus den HELLOs eines direkt gehoerten Gateways lernt
- * sie 2-Hop-Routen (Gateway + Ziel) und daraus den Digipeater-Weg
- * (`via = [Gateway]`) fuer den 1:1-Chat. Direkte Nachbarn brauchen keinen
- * Digipeater; ein direkter Eintrag unterdrueckt den automatischen Weg.
+ * Die App ist nur Client: sie leitet keine Mesh-Rahmen weiter. Aus den HELLOs
+ * eines direkt gehoerten Gateways lernt sie 2-Hop-Routen (Gateway + Ziel) und
+ * daraus den Digipeater-Weg (`via = [Gateway]`). Zusaetzlich kann sie eine
+ * Routensuche (RREQ) senden und die Antwort (RREP) als Route uebernehmen.
+ * Direkte Nachbarn brauchen keinen Digipeater; ein direkter Eintrag unterdrueckt
+ * den automatischen Weg.
  */
 class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() }) {
+
+    private class PendingSearch(
+        val target: String,
+        val rid: Int,
+        val startedMs: Long,
+    )
+
+    private val pending = HashMap<Int, PendingSearch>()
+    private var ridSeq: Int = ((clockMs() / 1000L) and 0xFFFFL).toInt()
 
     private class Entry(
         val dest: String,
@@ -40,6 +51,8 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
     companion object {
         const val PREFIX = "GNOS/1 MESH "
         const val DEFAULT_TTL_MS = 700_000L
+        const val DSR_TTL_MS = 900_000L
+        const val DSR_SEARCH_TTL_MS = 30_000L
         const val MAX_ALTERNATIVES = 5
         private val CALL_RE = Regex("^[A-Z0-9]{1,6}(-([0-9]|1[0-5]))?$")
         private val SEQ_RE = Regex("^[0-9]{1,5}$")
@@ -77,6 +90,7 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
 
     fun clear() {
         routes.clear()
+        pending.clear()
     }
 
     fun prune(now: Long = clockMs()) {
@@ -86,6 +100,116 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
             list.removeAll { now - it.seenMs > it.ttlMs }
             if (list.isEmpty()) it.remove()
         }
+        val pit = pending.entries.iterator()
+        while (pit.hasNext()) {
+            if (now - pit.next().value.startedMs > DSR_SEARCH_TTL_MS) pit.remove()
+        }
+    }
+
+    /**
+     * Baut einen RREQ-Text fuer [target] und merkt die Suche bis zum RREP.
+     * Liefert null bei ungueltigem Rufzeichen oder wenn schon eine Suche laeuft.
+     */
+    fun startSearch(
+        target: String,
+        ownCall: String,
+        ttl: Int = 3,
+        now: Long = clockMs(),
+    ): String? {
+        val dest = normalize(target) ?: return null
+        val own = normalize(ownCall) ?: return null
+        if (dest == own) return null
+        prune(now)
+        // Liegt bereits eine gueltige Route (auch direkt) vor, ist keine Suche noetig.
+        if (matching(dest, now).isNotEmpty()) return null
+        val destBase = dest.substringBefore('-')
+        val busy = pending.values.any {
+            it.target.substringBefore('-') == destBase && now - it.startedMs < 5_000L
+        }
+        if (busy) return null
+        val hopLimit = ttl.coerceIn(1, 32)
+        var rid = 0
+        do {
+            rid = (ridSeq + 1) and 0xFFFF
+            ridSeq = rid
+        } while (rid in pending)
+        pending[rid] = PendingSearch(dest, rid, now)
+        return "${PREFIX}Q1 $own $rid $dest $hopLimit -"
+    }
+
+    /**
+     * Wertet einen Mesh-Frame aus (HELLO, RREP; RREQ/RERR werden ignoriert).
+     * Liefert true, wenn der Text ein Mesh-Frame war (auch ein nicht direkt
+     * empfangener); solche Rahmen werden nicht als Chat/Rundruf behandelt.
+     */
+    fun onMeshText(
+        text: String,
+        source: String,
+        direct: Boolean,
+        ownCall: String? = null,
+        now: Long = clockMs(),
+    ): Boolean {
+        if (!text.startsWith(PREFIX)) return false
+        if (!direct) return true
+        val clean = text.trim()
+        if (clean.length > 300) return true
+        val rest = clean.removePrefix(PREFIX)
+        val parts = rest.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return true
+        return when (parts[0]) {
+            "H1" -> onHello(clean, source, true, ownCall, now)
+            "P1" -> handleRrep(parts, source, ownCall, now)
+            else -> true
+        }
+    }
+
+    private fun handleRrep(
+        parts: List<String>,
+        source: String,
+        ownCall: String?,
+        now: Long,
+    ): Boolean {
+        if (parts.size != 6) return true
+        val flags = parts[4]
+        if (flags != "-" && flags != "c") return true
+        val nh = normalize(parts[1]) ?: return true
+        val orig = normalize(parts[2]) ?: return true
+        val rid = parts[3].toIntOrNull() ?: return true
+        if (rid !in 0..65535) return true
+        val own = normalize(ownCall) ?: return true
+        if (nh != own || orig != own) return true
+        val pathToken = parts[5]
+        if (pathToken == "-") return true
+        val rawPath = pathToken.split(',')
+        if (rawPath.isEmpty() || rawPath.size > 32) return true
+        val path = ArrayList<String>(rawPath.size)
+        for (token in rawPath) {
+            val call = normalize(token) ?: return true
+            if (call in path) return true
+            path.add(call)
+        }
+        if (own in path) return true
+        val src = normalize(source) ?: return true
+        if (src != path.first()) return true
+        val search = pending.remove(rid) ?: return true
+        val dest = path.last()
+        if (dest != search.target) {
+            val targetBase = search.target.substringBefore('-')
+            if ('-' in search.target || dest.substringBefore('-') != targetBase) return true
+        }
+        val viaCalls = path.dropLast(1)
+        if (viaCalls.size > 2) return true // AX.25 erlaubt hoechstens 2 Digipeater
+        val via = ArrayList<Address>(viaCalls.size)
+        for (call in viaCalls) {
+            via.add(try {
+                parseCall(call)
+            } catch (_: IllegalArgumentException) {
+                return true
+            })
+        }
+        val quality = if (flags == "c") 8 else 9
+        put(Entry(dest, via, path.size, quality, now, DSR_TTL_MS), now)
+        return true
     }
 
     /**
@@ -201,14 +325,28 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
         return all.any { it.hops <= 1 || it.via.isEmpty() }
     }
 
-    /** Kandidaten-Digipeaterwege (ohne direkte Route); bester zuerst. */
-    fun viaCandidates(peer: String, now: Long = clockMs()): List<List<Address>> {
+    /**
+     * Kandidaten-Digipeaterwege (ohne direkte Route); bester zuerst.
+     * [preferVia] (z. B. der Forwarder) wird bevorzugt, wenn der erste
+     * Digipeater dasselbe Grundrufzeichen hat.
+     */
+    fun viaCandidates(
+        peer: String,
+        preferVia: String? = null,
+        now: Long = clockMs(),
+    ): List<List<Address>> {
         val all = matching(peer, now)
         if (all.isEmpty()) return emptyList()
         if (all.any { it.hops <= 1 || it.via.isEmpty() }) return emptyList()
+        val preferredBase = preferVia?.trim()?.uppercase()?.substringBefore('-')
+            ?.takeIf { it.isNotEmpty() }
         val sorted = all.filter { it.via.isNotEmpty() && it.via.size <= 2 }
             .sortedWith(
-                compareBy<Entry> { it.hops }
+                compareBy<Entry> {
+                    val first = it.via.firstOrNull()?.call
+                    if (preferredBase != null && first == preferredBase) 0 else 1
+                }
+                    .thenBy { it.hops }
                     .thenByDescending { it.quality }
                     .thenByDescending { it.seenMs },
             )
@@ -221,8 +359,12 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
         return out
     }
 
-    fun viaFor(peer: String, now: Long = clockMs()): List<Address> =
-        viaCandidates(peer, now).firstOrNull() ?: emptyList()
+    fun viaFor(
+        peer: String,
+        preferVia: String? = null,
+        now: Long = clockMs(),
+    ): List<Address> =
+        viaCandidates(peer, preferVia, now).firstOrNull() ?: emptyList()
 
     /**
      * Direkt gehoerte Gateways (1-Hop) fuer die eigene HELLO-Nachbarliste.

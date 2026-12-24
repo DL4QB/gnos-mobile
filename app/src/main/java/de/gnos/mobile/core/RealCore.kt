@@ -113,6 +113,14 @@ private const val MESH_HELLO_FLAGS_RADIO = "mc"
 /** Abstand fuer periodische Mesh-HELLOs auf HAMNET (kleiner als die 249-s-Klasse). */
 private const val MESH_HELLO_REFRESH_MS = 200_000L
 
+/** Abstand fuer periodische Mesh-HELLOs auf Funk (haelt die Nachbarschaft frisch). */
+private const val MESH_HELLO_REFRESH_RADIO_MS = 600_000L
+
+/** Wartezeit auf eine DSR-Antwort (RREP) vor dem Verbindungsaufbau. */
+private const val DSR_WAIT_MS = 4_000L
+private const val DSR_POLL_MS = 100L
+private const val DSR_TTL_HOPS = 3
+
 /** Groesstes Info-Feld eines Rundrufs (bleibt FX.25-tauglich). */
 private const val MAX_BROADCAST_BYTES = 200
 
@@ -412,8 +420,8 @@ class RealCore(
                 peerPaths[name] = parsedVia
             }
             openedPeers[name] = System.currentTimeMillis()
-            val (session, problem) = ensureSession(
-                name, mailOnly = false, viaOverride = parsedVia, autoRoute = true,
+            val (session, problem) = ensureSessionAuto(
+                name, mailOnly = false, viaOverride = parsedVia,
             )
             if (session == null) addMessage(name, false, "*** Keine Verbindung: $problem")
             rebuildConversations()
@@ -434,7 +442,7 @@ class RealCore(
             val line = text.replace("\r", " ").replace("\n", " ").trim()
             if (line.isEmpty()) return@launch
             if (name !in openedPeers) openedPeers[name] = System.currentTimeMillis()
-            val (session, problem) = ensureSession(name, mailOnly = false, autoRoute = true)
+            val (session, problem) = ensureSessionAuto(name, mailOnly = false)
             when {
                 session == null -> addMessage(name, true, "*** Nicht gesendet ($problem): $line")
                 !session.connected -> {
@@ -488,7 +496,7 @@ class RealCore(
                 return@launch
             }
             val sender = FileSender(data, safeName, maxSize = MAX_CHAT_FILE_BYTES)
-            val (session, problem) = ensureSession(name, mailOnly = false, autoRoute = true)
+            val (session, problem) = ensureSessionAuto(name, mailOnly = false)
             if (session == null) {
                 addFileMessage(
                     name,
@@ -936,7 +944,7 @@ class RealCore(
                 setConversStatus("Senden gesperrt")
                 return@launch
             }
-            val (session, problem) = ensureSession(name, mailOnly = false)
+            val (session, problem) = ensureSessionAuto(name, mailOnly = false)
             if (session == null) {
                 setConversStatus("Keine Verbindung: $problem")
                 return@launch
@@ -1189,19 +1197,28 @@ class RealCore(
             val active = openSettings ?: _settings.value
             val keepMax = if (active.interfaceType == InterfaceType.HAMNET) Store.MAX_MEDIA else 2
             val previous = _media.value.items
-            val removed = previous.count { it.info.id in result.deletedIds }
+            // Bei vollstaendiger Liste (HAMNET) ist die Serverliste massgeblich:
+            // lokal vorhandene Bilder, die dort fehlen, werden entfernt.
+            val allowedIds = result.authoritativeIds?.let { it - result.deletedIds }
             val merged = LinkedHashMap<String, MediaImage>()
             for (item in result.items) {
-                if (item.info.id !in result.deletedIds) {
+                if (item.info.id !in result.deletedIds &&
+                    (allowedIds == null || item.info.id in allowedIds)
+                ) {
                     merged[item.info.id] = MediaImage(item.info, item.data)
                 }
             }
             for (item in previous) {
-                if (item.info.id !in result.deletedIds && item.info.id !in merged) {
+                if (item.info.id !in result.deletedIds &&
+                    (allowedIds == null || item.info.id in allowedIds) &&
+                    item.info.id !in merged
+                ) {
                     merged[item.info.id] = item
                 }
             }
             val list = merged.values.sortedByDescending { it.info.timeMs }.take(keepMax)
+            val keptIds = list.map { it.info.id }.toSet()
+            val removed = previous.count { it.info.id !in keptIds }
             if (list.isNotEmpty() || previous.isNotEmpty()) {
                 store.saveMedia(list)
             }
@@ -1462,6 +1479,59 @@ class RealCore(
 
     // ------------------------------------------------------------ Verbindungen
 
+    /**
+     * Verbindungsaufbau mit vorheriger DSR-Routensuche, wenn das Ziel nicht
+     * direkt erreichbar ist und noch keine Route im Cache liegt. Der Forwarder
+     * wird bei der Wegewahl bevorzugt.
+     */
+    private suspend fun ensureSessionAuto(
+        peer: String,
+        mailOnly: Boolean,
+        viaOverride: List<Address>? = null,
+        connectRetry: Int? = null,
+    ): Pair<Session?, String> {
+        val existing = sessions.values.firstOrNull { it.peer == peer && it.receiver == null }
+        if (existing != null || transport?.isReady != true) {
+            return ensureSession(
+                peer, mailOnly, viaOverride, connectRetry, autoRoute = true,
+            )
+        }
+        val forwarder = normalize(_settings.value.forwarder)
+        val isHamnet = _settings.value.interfaceType == InterfaceType.HAMNET
+        val directHamnet = isHamnet && meshRoutes.isDirect(peer)
+        val manual = if (directHamnet) null else (viaOverride ?: peerPaths[peer])
+        val hasRoute = meshRoutes.isDirect(peer) ||
+            meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty()
+        val needSearch = manual == null && peer != forwarder && !directHamnet && !hasRoute
+        if (needSearch) {
+            val own = ownAddress()
+            val current = transport
+            if (own != null && current != null && current.isReady && current.mayTransmit) {
+                val req = meshRoutes.startSearch(peer, own.toString(), ttl = DSR_TTL_HOPS)
+                if (req != null) {
+                    current.sendUi(
+                        own,
+                        Address("MESH"),
+                        req.toByteArray(Charsets.US_ASCII),
+                    )
+                    var waited = 0L
+                    while (waited < DSR_WAIT_MS) {
+                        if (meshRoutes.isDirect(peer) ||
+                            meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty()
+                        ) {
+                            break
+                        }
+                        val cur = transport
+                        if (cur == null || !cur.isReady) break
+                        delay(DSR_POLL_MS)
+                        waited += DSR_POLL_MS
+                    }
+                }
+            }
+        }
+        return ensureSession(peer, mailOnly, viaOverride, connectRetry, autoRoute = true)
+    }
+
     /** Vorhandene Verbindung zur Gegenstelle oder eine neue; sonst der Grund. */
     private fun ensureSession(
         peer: String,
@@ -1488,7 +1558,7 @@ class RealCore(
         val autoCandidates = if (autoRoute && manual == null && peer != forwarder &&
             !directHamnet
         ) {
-            meshRoutes.viaCandidates(peer)
+            meshRoutes.viaCandidates(peer, preferVia = forwarder)
         } else {
             emptyList()
         }
@@ -2266,7 +2336,7 @@ class RealCore(
         val text = frame.info.toString(Charsets.UTF_8).trim()
         val own = ownAddress()
         if (text.startsWith(MeshRoutes.PREFIX)) {
-            meshRoutes.onHello(text, frame.src.toString(), frame.digis.isEmpty(), own?.toString())
+            meshRoutes.onMeshText(text, frame.src.toString(), frame.digis.isEmpty(), own?.toString())
             val active = openSettings ?: _settings.value
             if (active.interfaceType == InterfaceType.HAMNET) {
                 val neighbors = meshRoutes.directNeighbors()
@@ -2949,10 +3019,14 @@ class RealCore(
     private fun startMeshHelloLoop() {
         stopMeshHelloLoop()
         val active = openSettings ?: _settings.value
-        if (active.interfaceType != InterfaceType.HAMNET) return
+        val interval = if (active.interfaceType == InterfaceType.HAMNET) {
+            MESH_HELLO_REFRESH_MS
+        } else {
+            MESH_HELLO_REFRESH_RADIO_MS
+        }
         meshHelloJob = scope.launch {
             while (isActive) {
-                delay(MESH_HELLO_REFRESH_MS)
+                delay(interval)
                 if (transport?.isReady == true) sendMeshHello()
             }
         }

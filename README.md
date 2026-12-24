@@ -53,7 +53,7 @@ dann kommen auch die Updates automatisch über den Play Store.
 | | |
 |---|---|
 | **Postfach** | Mails schreiben, senden, abholen – mit Anhängen bis 50 kB; an E-Mail-Adressen wie `name@darc.de` auch über das Internet-Gateway. Gesendete Mails im eigenen Ordner. |
-| **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Einen Digipeater-Weg (z. B. `DL4QB-2`) kann man bei Bedarf eintragen; ist eine Mesh-Route bekannt, wählt die App ihn automatisch. |
+| **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Einen Digipeater-Weg (z. B. `DL4QB-2`) kann man bei Bedarf eintragen; sonst sucht die App die Route automatisch per DSR und bevorzugt dabei den Forwarder. |
 | **Rundruf** | Eine Nachricht an alle, die zuhören. Verpasste Rundrufe holt die App auf Wunsch von der Server-Mailbox nach. |
 | **Convers** | Der Konferenz-Kanal: ein Tipp, und die App verbindet sich über `DL4QB-2` direkt in Kanal 262. |
 | **Media** | Bilder anschauen und senden: auf Funk die letzten 2 Bilder, per HAMNET alle – immer nur auf Knopfdruck. |
@@ -318,8 +318,11 @@ Eine Mail schreiben:
 Im Bereich **Chat** oben **„Chat“** wählen, das Rufzeichen der Gegenstelle eintragen und
 **„Öffnen“** tippen. Das Feld **Digipeater-Weg** bleibt leer; **`DL4QB-2`** steht nur als grauer
 Hinweis darin. Die App wählt den Weg automatisch aus den gehörten Mesh-Routen, auch zwischen
-UKW und HAMNET. Auf HAMNET meldet sie ihre direkt gehörten Gateways im Mesh-HELLO und
-erneuert das HELLO während der Verbindung, damit die Gegenstelle die Route kennt. Nur wenn Sie
+UKW und HAMNET. Ist keine Route bekannt, fragt sie vor dem Verbindungsaufbau per DSR
+(RREQ) nach dem Weg und bevorzugt die Antwort über den Forwarder; direkt im HAMNET
+gehörte Ziele werden weiterhin direkt gerufen. Auf HAMNET meldet sie ihre direkt gehörten
+Gateways im Mesh-HELLO und erneuert das HELLO während der Verbindung (auf Funk ebenfalls
+regelmäßig), damit die Gegenstelle die Route kennt. Nur wenn Sie
 einen bestimmten Digipeater-Weg erzwingen wollen, tippen Sie ihn dort ein (z. B. `DL4QB-2` oder
 zwei Rufzeichen mit Komma). Das Rufzeichen ohne SSID steht für den Basisruf (SSID 0); die
 eigene SSID bleibt erhalten.
@@ -382,9 +385,12 @@ Knopfdruck**, nie automatisch:
 - Per **HAMNET** heißt der Knopf **„Alle abholen“** – dann dürfen **alle** Bilder geholt werden.
 - Bereits vorhandene Bilder werden nicht erneut geladen.
 - **Gelöschte Bilder:** Wird ein Bild auf CSL/der Server-Mailbox gelöscht, entfernt der nächste
-  Druck auf „Abholen“/„Alle abholen“ es auch auf dem Handy.
-- **„Bild senden“** wählt ein Bild vom Handy, komprimiert es **lokal auf höchstens 6 KB** (WebP,
-  max. 640×480) und überträgt es in die Media-Pinnwand. Eine Beschriftung ist optional.
+  Druck auf „Abholen“/„Alle abholen“ es auch auf dem Handy. Bei „Alle abholen“ per HAMNET
+  verschwinden auch Bilder, die der Server nicht mehr führt (auch wenn keine Löschmeldung
+  mehr vorliegt).
+- **„Bild auswählen“** öffnet die Galerie und komprimiert das Bild **lokal auf höchstens 6 KB**
+  (WebP, max. 640×480). Danach zeigt die App eine Vorschau mit optionalem Beschriftungsfeld;
+  erst **„Senden“** überträgt es in die Media-Pinnwand, **„Abbrechen“** verwirft es.
   Hochformat und Querformat bleiben dabei erhalten (die Kamera-Ausrichtung wird beachtet).
 
 Jedes Bild erscheint als Karte untereinander mit Vorschau, Absender, Zeit und Beschriftung.
@@ -398,7 +404,7 @@ dort ab (WebP bzw. das empfangene Format).
 steht **„Bild löschen“** auf der Karte. Nach Bestätigung verschwindet das Bild sofort vom Handy
 und wird auch in Media auf dem Server gelöscht. Bei bestehender Verbindung wird die Löschung
 sofort übertragen, sonst beim nächsten **„Abholen“** (oder zusammen mit dem nächsten **„Bild
-senden“**). Die Vormerkung liegt in einer einfachen Datei auf dem Handy – keine Datenbank.
+auswählen“**). Die Vormerkung liegt in einer einfachen Datei auf dem Handy – keine Datenbank.
 
 ### MHeard und Monitor
 
