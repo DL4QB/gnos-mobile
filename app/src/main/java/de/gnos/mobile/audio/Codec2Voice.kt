@@ -5,14 +5,14 @@ import de.gnos.mobile.protocol.gnos.Codec2Audio
 
 /**
  * Verbindet das Media-Format (C2-Kopf + Codec2-Bits) mit der nativen
- * Codec2-Bibliothek. Senden immer 2400 bps; Dekodieren 2400 und 1600.
+ * Codec2-Bibliothek. Es wird ausschliesslich 3200 bps verwendet.
  */
 object Codec2Voice {
     data class Decoded(val pcm: ShortArray, val bitrate: Int, val durationSec: Double)
 
-    /** Kodiert PCM (8 kHz Mono) als Codec2 2400 mit C2-Kopf, hoechstens 10 KB. */
-    fun encode2400(pcm: ShortArray): Result<ByteArray> = runCatching {
-        val bitrate = Codec2Audio.BITRATE_2400
+    /** Kodiert PCM (8 kHz Mono) als Codec2 3200 mit C2-Kopf, hoechstens 10 KB. */
+    fun encode(pcm: ShortArray): Result<ByteArray> = runCatching {
+        val bitrate = Codec2Audio.BITRATE_3200
         val spf = Codec2Audio.samplesPerFrame(bitrate)
         val maxFrames = Codec2Audio.maxFrames(bitrate)
         val frames = minOf(pcm.size / spf, maxFrames)
@@ -27,7 +27,7 @@ object Codec2Voice {
         out
     }
 
-    /** Dekodiert eine empfangene Sprachnachricht (2400 oder 1600) zu PCM. */
+    /** Dekodiert eine empfangene Sprachnachricht (Codec2 3200) zu PCM. */
     fun decode(bytes: ByteArray): Result<Decoded> = runCatching {
         val frame = Codec2Audio.parse(bytes) ?: error("Unbekanntes Codec2-Format")
         val bpf = Codec2Audio.bytesPerFrame(frame.bitrate)

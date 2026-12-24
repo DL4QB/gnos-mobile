@@ -74,8 +74,7 @@ if(ANDROID)
         HAVE_STRLCPY=1
         HAVE_STRLCAT=1
         CODEC2_MODE_EN_DEFAULT=0
-        CODEC2_MODE_2400_EN=1
-        CODEC2_MODE_1600_EN=1
+        CODEC2_MODE_3200_EN=1
         GIT_HASH="2.0.0"
     )
     target_compile_options(gnosmodem PRIVATE -ffunction-sections -fdata-sections)
@@ -93,8 +92,7 @@ else()
     )
     target_compile_definitions(gnosmodem_static PRIVATE
         CODEC2_MODE_EN_DEFAULT=0
-        CODEC2_MODE_2400_EN=1
-        CODEC2_MODE_1600_EN=1
+        CODEC2_MODE_3200_EN=1
         GIT_HASH="2.0.0"
     )
     target_compile_options(gnosmodem_static PRIVATE -ffunction-sections -fdata-sections)

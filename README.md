@@ -395,8 +395,8 @@ Server-Mailbox – **nur auf Knopfdruck**, nie automatisch:
   erst **„Senden“** überträgt es in die Media-Pinnwand, **„Abbrechen“** verwirft es.
   Hochformat und Querformat bleiben dabei erhalten (die Kamera-Ausrichtung wird beachtet).
 - **„Sprachnachricht aufnehmen (max. 10 KB)“** nimmt eine Nachricht mit dem Mikrofon auf
-  (FreeDV/Codec2, immer 2400 bps). Während der Aufnahme zeigen ein Countdown und ein Balken
-  **„Noch X,X s“** und **„X,X KB frei“**; am Limit (ca. 34,1 s bzw. 10 KB inklusive Kopf)
+  (FreeDV/Codec2 3200 bps). Während der Aufnahme zeigen ein Countdown und ein Balken
+  **„Noch X,X s“** und **„X,X KB frei“**; am Limit (ca. 25,6 s bzw. 10 KB inklusive Kopf)
   stoppt die Aufnahme automatisch. Danach kann man sie abspielen, optional beschriften und
   senden oder abbrechen.
 

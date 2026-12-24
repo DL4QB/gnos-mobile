@@ -186,3 +186,11 @@ Handy sofort beendet. Karten zeigen 🎤 Sprachnachricht und ▶ Abspielen/■ S
 Wiedergabefehler erscheinen als Hinweis/Toast. Geprueft am Handy-Log: alter
 Stand erzeugte und verwarf den AudioTrack innerhalb von ~12 ms; neuer Build:
 Unit-Tests und Debug-Build OK.
+
+## 17. Umstellung auf Codec2 3200 bps - umgesetzt 24.12.2026
+Sprachnachrichten nutzen ausschliesslich Codec2 3200 bps (64 Bit = 8 Byte je
+20-ms-Frame, 160 Samples bei 8 kHz); 1600 und 2400 werden nicht mehr
+unterstuetzt (alte C2-Koepfe werden abgelehnt). Bei 10240 Byte inklusive
+4-Byte-Kopf bleiben 1279 Frames = 25,58 s. Aufnahme-Live-Anzeige, Autostopp
+und Wiedergabe sind auf 3200 umgestellt; native Bibliothek nur noch mit
+CODEC2_MODE_3200_EN gebaut.

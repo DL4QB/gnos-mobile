@@ -2,15 +2,14 @@ package de.gnos.mobile.modem
 
 /**
  * JNI-Wrapper fuer den Codec2-Sprachcodec (FreeDV) in libgnosmodem.so.
- * [mode] ist die Bitrate (2400 oder 1600); Senden nutzt immer 2400.
+ * [mode] ist die Bitrate; unterstuetzt wird ausschliesslich 3200 bps.
  */
 object NativeCodec2 {
     init {
         System.loadLibrary("gnosmodem")
     }
 
-    const val BITRATE_1600 = 1600
-    const val BITRATE_2400 = 2400
+    const val BITRATE_3200 = 3200
 
     external fun samplesPerFrame(mode: Int): Int
 

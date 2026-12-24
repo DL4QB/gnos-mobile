@@ -11,7 +11,7 @@ import de.gnos.mobile.protocol.gnos.Codec2Audio
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Dekodiert und spielt eine Sprachnachricht (Codec2 2400/1600) ueber
+ * Dekodiert und spielt eine Sprachnachricht (Codec2 3200) ueber
  * AudioTrack (Stream-Modus) ab. Liegt USB-Audio an (Funkgeraet/Digirig),
  * wird bewusst der Telefonlautsprecher gewaehlt, damit kein Ton in den
  * Sender geraet.

@@ -1,6 +1,6 @@
 /*
  * JNI-Bruecke fuer den Codec2-Sprachcodec (FreeDV) in de.gnos.mobile.modem.NativeCodec2.
- * Modus wird als Bitrate (1600/2400) uebergeben; unterstuetzt werden 2400 und 1600.
+ * Modus wird als Bitrate uebergeben; unterstuetzt wird ausschliesslich 3200 bps.
  */
 
 #include <jni.h>
@@ -11,10 +11,10 @@
 
 static int c2_mode_from_bitrate(jint mode)
 {
-	if (mode == 1600) {
-		return CODEC2_MODE_1600;
+	if (mode == 3200) {
+		return CODEC2_MODE_3200;
 	}
-	return CODEC2_MODE_2400;
+	return -1;
 }
 
 JNIEXPORT jint JNICALL

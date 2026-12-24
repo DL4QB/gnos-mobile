@@ -1,3 +1,9 @@
+## 1.3.38
+
+- Media: Sprachnachrichten nur noch FreeDV/Codec2 3200 bps als Standard und
+  einziger Modus (1600/2400 entfernt); maximal 10 KB inkl. Kopf ergeben
+  ca. 25,6 s (1279 Frames); Live-Anzeige und Autostopp nutzen die 3200er-Werte
+
 ## 1.3.37
 
 - Media: Die Schaltflaechen fuer Sprachnachricht (Aufnehmen, Abspielen/Stopp,

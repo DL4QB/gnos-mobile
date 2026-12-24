@@ -14,14 +14,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 data class VoiceRecordingStatus(
     val active: Boolean = false,
     val samples: Int = 0,
-    val maxSamples: Int = Codec2Audio.maxSamples(Codec2Audio.BITRATE_2400),
+    val maxSamples: Int = Codec2Audio.maxSamples(Codec2Audio.BITRATE_3200),
 ) {
     val remainingSec: Double
         get() = maxOf(0, maxSamples - samples).toDouble() / Codec2Audio.SAMPLE_RATE
     val usedBytes: Int
         get() {
-            val frames = samples / Codec2Audio.samplesPerFrame(Codec2Audio.BITRATE_2400)
-            return Codec2Audio.HEADER_BYTES + frames * Codec2Audio.bytesPerFrame(Codec2Audio.BITRATE_2400)
+            val frames = samples / Codec2Audio.samplesPerFrame(Codec2Audio.BITRATE_3200)
+            return Codec2Audio.HEADER_BYTES + frames * Codec2Audio.bytesPerFrame(Codec2Audio.BITRATE_3200)
         }
     val remainingBytes: Int
         get() = maxOf(0, Codec2Audio.MAX_UPLOAD_BYTES - usedBytes)
@@ -29,11 +29,11 @@ data class VoiceRecordingStatus(
 
 /**
  * Nimmt das Mikrofon mit 16 kHz Mono auf und rechnet auf 8 kHz herunter.
- * Die Aufnahme stoppt am 10-KB-Limit (Codec2 2400) selbsttaetig; der
+ * Die Aufnahme stoppt am 10-KB-Limit (Codec2 3200) selbsttaetig; der
  * Fortschritt wird live ueber [status] gemeldet.
  */
 class VoiceRecorder {
-    private val maxSamples = Codec2Audio.maxSamples(Codec2Audio.BITRATE_2400)
+    private val maxSamples = Codec2Audio.maxSamples(Codec2Audio.BITRATE_3200)
     private val _status = MutableStateFlow(VoiceRecordingStatus(maxSamples = maxSamples))
     val status: StateFlow<VoiceRecordingStatus> = _status.asStateFlow()
 

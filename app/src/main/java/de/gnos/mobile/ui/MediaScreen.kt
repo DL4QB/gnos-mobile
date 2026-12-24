@@ -158,7 +158,7 @@ fun MediaScreen(
                 }
                 encodingVoice = true
                 localStatus = "Sprachnachricht wird kodiert …"
-                val result = withContext(Dispatchers.IO) { Codec2Voice.encode2400(pcm) }
+                val result = withContext(Dispatchers.IO) { Codec2Voice.encode(pcm) }
                 encodingVoice = false
                 localStatus = null
                 result.onSuccess { bytes ->
@@ -311,7 +311,7 @@ fun MediaScreen(
                         )
                     }
                     Text(
-                        text = "Codec2 2400 bps (max. 10 KB)",
+                        text = "Codec2 3200 bps (max. 10 KB)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -378,7 +378,7 @@ fun MediaScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "${fmtOne(s.remainingBytes / 1024.0)} KB frei (max. 10 KB, Codec2 2400)",
+                        text = "${fmtOne(s.remainingBytes / 1024.0)} KB frei (max. 10 KB, Codec2 3200)",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     LinearProgressIndicator(
