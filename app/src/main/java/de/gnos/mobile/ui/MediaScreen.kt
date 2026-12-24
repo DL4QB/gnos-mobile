@@ -299,7 +299,7 @@ fun MediaScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(
+                        Button(
                             onClick = { togglePlayback("preview", voice.bytes) },
                             enabled = !busy,
                         ) {
@@ -442,7 +442,7 @@ fun MediaScreen(
                         Text("Bild auswählen")
                     }
                 }
-                OutlinedButton(
+                Button(
                     onClick = {
                         val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                             PackageManager.PERMISSION_GRANTED
@@ -580,7 +580,7 @@ private fun MediaCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(
+                Button(
                     onClick = onPlay,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

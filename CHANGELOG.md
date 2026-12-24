@@ -1,3 +1,8 @@
+## 1.3.37
+
+- Media: Die Schaltflaechen fuer Sprachnachricht (Aufnehmen, Abspielen/Stopp,
+  Vorschau) sind jetzt farbig unterlegt wie "Bild auswaehlen"
+
 ## 1.3.36
 
 - Media: Wiedergabe von Sprachnachrichten auf AudioTrack-Stream umgestellt
