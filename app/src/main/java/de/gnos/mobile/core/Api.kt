@@ -64,9 +64,9 @@ data class AppSettings(
     /**
      * 1:1-Chat ueber Knotenketten (Relay) bevorzugen; bei bekannter Mesh-Route wird zuerst
      * das Relay-Verfahren probiert, faellt es aus (alte Stationen), automatisch auf den
-     * bisherigen Digipeater-Weg zurueck; Standard aus (Verhalten wie bisher).
+     * bisherigen Digipeater-Weg zurueck; Standard an (abschaltbar).
      */
-    val chatRelay: Boolean = false,
+    val chatRelay: Boolean = true,
     /** NF-Empfangspegel 1..200 % (100 % = unveraenderter USB-Pegel). */
     val rxLevelPercent: Int = 100,
     /** NF-Sendepegel 1..100. */

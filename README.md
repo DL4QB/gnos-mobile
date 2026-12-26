@@ -53,7 +53,7 @@ dann kommen auch die Updates automatisch über den Play Store.
 | | |
 |---|---|
 | **Postfach** | Mails schreiben, senden, abholen – mit Anhängen bis 50 kB; an E-Mail-Adressen wie `name@darc.de` auch über das Internet-Gateway. Gesendete Mails im eigenen Ordner. |
-| **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Einen Digipeater-Weg (z. B. `DL4QB-2`) kann man bei Bedarf eintragen; sonst sucht die App die Route automatisch per DSR und bevorzugt dabei den Forwarder. Optional (Einstellungen: **Relay (Knotenkette)**, Standard aus) baut sie den Chat ueber mehrere Knoten hop-by-hop auf; faellt das aus, greift wieder der Digipeater-Weg. |
+| **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Einen Digipeater-Weg (z. B. `DL4QB-2`) kann man bei Bedarf eintragen; sonst sucht die App die Route automatisch per DSR und bevorzugt dabei den Forwarder. Standardmaessig nutzt sie dafuer **Relay (Knotenkette)** (abschaltbar in den Einstellungen): der Chat wird ueber mehrere Knoten hop-by-hop aufgebaut; faellt das aus, greift automatisch der Digipeater-Weg. |
 | **Rundruf** | Eine Nachricht an alle, die zuhören. Verpasste Rundrufe holt die App auf Wunsch von der Server-Mailbox nach. |
 | **Convers** | Der Konferenz-Kanal: ein Tipp, und die App verbindet sich über `DL4QB-2` direkt in Kanal 262. |
 | **Media** | Bilder und Sprachnachrichten anschauen, aufnehmen und senden: auf Funk die letzten 2 Medien, per HAMNET alle – immer nur auf Knopfdruck. |
@@ -329,7 +329,7 @@ einen bestimmten Digipeater-Weg erzwingen wollen, tippen Sie ihn dort ein (z. B.
 zwei Rufzeichen mit Komma). Das Rufzeichen ohne SSID steht für den Basisruf (SSID 0); die
 eigene SSID bleibt erhalten.
 
-In den Einstellungen laesst sich **Relay (Knotenkette)** einschalten (Standard aus):
+**Relay (Knotenkette)** ist standardmaessig aktiv (in den Einstellungen abschaltbar):
 Dann versucht die App bei bekannten Mesh-Routen zuerst ein Relay ueber die
 Zwischenknoten (jeder Abschnitt eine eigene AX.25-Verbindung, der Zielknoten
 bestaetigt den Aufbau; der Nutzer sieht nur „Verbinden … Verbunden“). Scheitert

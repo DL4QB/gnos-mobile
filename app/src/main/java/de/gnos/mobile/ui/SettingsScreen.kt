@@ -315,7 +315,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Text(
-                    text = "1:1-Chat über mehrere Knoten: erst Relay versuchen (Zwischenknoten unsichtbar), sonst automatisch bisheriger Digipeater-Weg. Standard aus.",
+                    text = "1:1-Chat über mehrere Knoten: erst Relay versuchen (Zwischenknoten unsichtbar), sonst automatisch bisheriger Digipeater-Weg. Standard an.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

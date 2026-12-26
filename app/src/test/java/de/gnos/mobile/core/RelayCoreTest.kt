@@ -147,6 +147,16 @@ class RelayCoreTest {
         }
 
     @Test
+    fun defaultSettingsEnableRelayAndStoreKeepsValue() {
+        assertTrue(AppSettings().chatRelay)
+        val store = Store(tempFolder.newFolder("relay_defaults"))
+        assertTrue(store.loadSettings().chatRelay)
+        val off = AppSettings(callsign = "DL1AAA-5", chatRelay = false)
+        store.saveSettings(off)
+        assertEquals(false, store.loadSettings().chatRelay)
+    }
+
+    @Test
     fun callerSendsOpenViaHop15GetsOkAndChats() = runBlocking {
         val link = RelayLink()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))

@@ -1809,6 +1809,7 @@ class RealCoreTest {
                 forwarder = "",
                 interfaceType = InterfaceType.DIGIRIG,
                 beaconEnabled = false,
+                chatRelay = false,
             ),
         )
         core.connectLink()
@@ -1863,6 +1864,7 @@ class RealCoreTest {
                 forwarder = "",
                 interfaceType = InterfaceType.DIGIRIG,
                 beaconEnabled = false,
+                chatRelay = false,
             ),
         )
         core.connectLink()
@@ -1919,6 +1921,7 @@ class RealCoreTest {
                 forwarder = "",
                 interfaceType = InterfaceType.HAMNET,
                 beaconEnabled = false,
+                chatRelay = false,
             ),
         )
         core.connectLink()
@@ -2040,6 +2043,7 @@ class RealCoreTest {
                 forwarder = "DL4QB-2",
                 interfaceType = InterfaceType.DIGIRIG,
                 beaconEnabled = false,
+                chatRelay = false,
             ),
         )
         core.connectLink()

@@ -1,3 +1,10 @@
+## 1.3.40
+
+- Relay (Knotenkette) im 1:1-Chat jetzt standardmaessig aktiv: bekannte
+  Mesh-Routen werden bevorzugt hop-by-hop ueber die Zwischenknoten aufgebaut;
+  scheitert das oder ist ein Knoten alt, geht es automatisch ueber den
+  bisherigen Digipeater-Weg weiter. In den Einstellungen abschaltbar.
+
 ## 1.3.39
 
 - Chat 1:1: neues Relay-Verfahren (Knotenkette, wie gnos-ng 0.47.77) als Option
