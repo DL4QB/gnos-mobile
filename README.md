@@ -21,7 +21,7 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 >
 > **🖥️ PC-Version:** [gnos-ng auf GitHub](https://github.com/DL4QB/gnos-ng) – der große Bruder für Linux, Raspberry Pi und Windows.
 
-<img src="docs/img/ukw.png" width="760" alt="gnos mobile mit UKW-Funkgerät">
+<img src="docs/img/gnos-mobile-ic705-portable.jpg" width="760" alt="gnos mobile mit Icom IC-705 im Portabelbetrieb auf 144.950 MHz">
 
 > ## ⬇ [App herunterladen (gnos-mobile.apk)](https://github.com/DL4QB/gnos-mobile/releases/latest/download/gnos-mobile.apk)
 >
