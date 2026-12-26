@@ -13,7 +13,7 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 
 > ### ℹ️ Hinweis zu MeshCom
 >
-> Der **volle Funktionsumfang** von gnos mobile – Postfach, Chat, Rundrufe, Convers und Media – steht mit einer **UKW- oder HAMNET-Verbindung (auch HAMNET per VPN)** zur Verfügung. In diesem Zusammenspiel ist **MeshCom hervorragend integriert**. Wer gnos mobile nur über MeshCom nutzt, sollte sich bewusst sein, dass dann nur ein eingeschränkter Teil der Funktionen verfügbar ist; der volle Funktionsumfang setzt eine UKW- oder HAMNET-Anbindung voraus.
+> gnos mobile ist kein weiterer MeshCom-Client, sondern Teil der netzübergreifenden GNOS-Kommunikations- und Experimentierplattform, in der MeshCom ein fester Bestandteil ist. Die reine MeshCom-Nutzung ist möglich, jedoch funktional eingeschränkt. Sein volles Potenzial entfaltet gnos mobile über regionale UKW-Verbindungen und insbesondere über HAMNET (auch via DARC-VPN).
 
 > **🌐 HAMNET per VPN nutzen:** Du kannst das HAMNET auch ganz simpel per VPN nutzen — ohne eigene HAMNET-Richtfunkanbindung. Die Einrichtung unter **[vpn.hamnet.network/w/](https://vpn.hamnet.network/w/)** funktioniert ganz unkompliziert über deinen **DARC-Login**.
 >
