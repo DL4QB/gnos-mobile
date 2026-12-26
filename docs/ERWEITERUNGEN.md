@@ -194,3 +194,13 @@ unterstuetzt (alte C2-Koepfe werden abgelehnt). Bei 10240 Byte inklusive
 4-Byte-Kopf bleiben 1279 Frames = 25,58 s. Aufnahme-Live-Anzeige, Autostopp
 und Wiedergabe sind auf 3200 umgestellt; native Bibliothek nur noch mit
 CODEC2_MODE_3200_EN gebaut.
+
+## 18. 1:1-Chat ueber Knotenketten (Relay) - umgesetzt 26.12.2026
+Mobil ist Endpunkt (Anrufer und Ziel): Relay-Dienst auf `Basisruf-15`,
+Protokoll `OPEN`/`OK`/`DATA`/`CLOSE` wie gnos-ng 0.47.77 (nur Text
+`HELLO`/`CHAT`/`TYPING`/`NOTICE`, keine Dateien und kein Convers). Die Route
+stammt aus `MeshRoutes` (HELLO 2-Hop sowie DSR-RREP auch ueber mehr als zwei
+Zwischenknoten); bei Fehler oder alten Gegenstellen greift automatisch der
+Via-Fallback ueber den bisherigen Digipeater-Weg. Die Einstellung `chatRelay`
+ist standardmaessig aktiv; als Ziel akzeptiert die App eingehende
+Relay-Verbindungen an der eigenen `Basis-15` automatisch.

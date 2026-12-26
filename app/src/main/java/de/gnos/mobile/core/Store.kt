@@ -52,6 +52,7 @@ class Store(private val dir: File) {
             notifySounds = map["notifySounds"]?.toBooleanStrictOrNull() ?: defaults.notifySounds,
             beaconEnabled = map["beaconEnabled"]?.toBooleanStrictOrNull() ?: defaults.beaconEnabled,
             updateCheck = map["updateCheck"]?.toBooleanStrictOrNull() ?: defaults.updateCheck,
+            chatRelay = map["chatRelay"]?.toBooleanStrictOrNull() ?: defaults.chatRelay,
             rxLevelPercent = (map["rxLevelPercent"]?.toIntOrNull() ?: defaults.rxLevelPercent).coerceIn(1, 200),
             txLevelPercent = (map["txLevelPercent"]?.toIntOrNull() ?: defaults.txLevelPercent).coerceIn(1, 100),
             txDelayMs = (map["txDelayMs"]?.toIntOrNull() ?: defaults.txDelayMs).coerceAtLeast(0),
@@ -74,6 +75,7 @@ class Store(private val dir: File) {
             appendLine("notifySounds=${settings.notifySounds}")
             appendLine("beaconEnabled=${settings.beaconEnabled}")
             appendLine("updateCheck=${settings.updateCheck}")
+            appendLine("chatRelay=${settings.chatRelay}")
             appendLine("rxLevelPercent=${settings.rxLevelPercent}")
             appendLine("txLevelPercent=${settings.txLevelPercent}")
             appendLine("txDelayMs=${settings.txDelayMs}")

@@ -1,3 +1,17 @@
+## 1.3.39
+
+- Chat 1:1: neues Relay-Verfahren (Knotenkette, wie gnos-ng 0.47.77) als Option
+  in den Einstellungen (Standard aus): bekannte Mesh-Routen werden hop-by-hop
+  ueber eigene AX.25-Verbindungen aufgebaut, Zwischenknoten bleiben unsichtbar,
+  erst die Zielbestaetigung schaltet auf "Verbunden"; faellt das Relay aus oder
+  ist ein Knoten alt, erfolgt automatisch der bisherige Digipeater-Weg
+- Eingehende Relay-Verbindungen an der eigenen Dienst-Adresse (Basisruf-15)
+  werden angenommen; Texte laufen ueber HELLO/CHAT/TYPING/NOTICE, Dateien und
+  Convers bleiben in dieser Version auf den direkten/Digipeater-Weg beschraenkt
+- Mesh-Routen behalten fuer Relay den vollen Zwischenknotenpfad auch ueber
+  mehr als zwei Hops (HELLO und DSR-RREP); DSR-Suche fuer Chat mit TTL 6, wenn
+  Relay eingeschaltet ist
+
 ## 1.3.38
 
 - Media: Sprachnachrichten nur noch FreeDV/Codec2 3200 bps als Standard und

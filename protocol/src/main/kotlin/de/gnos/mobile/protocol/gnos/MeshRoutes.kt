@@ -40,6 +40,7 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
     private class Entry(
         val dest: String,
         val via: List<Address>,
+        val relayHops: List<Address>,
         val hops: Int,
         var quality: Int,
         var seenMs: Long,
@@ -154,7 +155,7 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
             val (dest, list) = it.next()
             if (dest != norm && !(allowBase && dest.substringBefore('-') == base)) continue
             val before = list.size
-            list.removeAll { it.via == targetVia }
+            list.removeAll { it.relayHops == targetVia }
             removed += before - list.size
             if (list.isEmpty()) it.remove()
         }
@@ -222,7 +223,7 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
             if ('-' in search.target || dest.substringBefore('-') != targetBase) return true
         }
         val viaCalls = path.dropLast(1)
-        if (viaCalls.size > 2) return true // AX.25 erlaubt hoechstens 2 Digipeater
+        if (viaCalls.size > 16) return true
         val via = ArrayList<Address>(viaCalls.size)
         for (call in viaCalls) {
             via.add(try {
@@ -232,7 +233,7 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
             })
         }
         val quality = if (flags == "c") 8 else 9
-        put(Entry(dest, via, path.size, quality, now, DSR_TTL_MS), now)
+        put(Entry(dest, if (via.size <= 2) via else emptyList(), via, path.size, quality, now, DSR_TTL_MS), now)
         return true
     }
 
@@ -265,7 +266,7 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
         val interval = parseIntervalSeconds(flags)
         val ttlMs = maxOf(DEFAULT_TTL_MS, ((interval ?: 0.0) * 3.5 * 1000.0).toLong())
         prune(now)
-        put(Entry(src, emptyList(), 1, 9, now, ttlMs))
+        put(Entry(src, emptyList(), emptyList(), 1, 9, now, ttlMs))
 
         val itemsText = parts[3]
         if (itemsText == "-") return true
@@ -283,7 +284,7 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
             } catch (_: IllegalArgumentException) {
                 continue
             }
-            put(Entry(dest, listOf(viaCall), 2, parsed.quality, now, ttlMs))
+            put(Entry(dest, listOf(viaCall), listOf(viaCall), 2, parsed.quality, now, ttlMs))
         }
         return true
     }
@@ -312,14 +313,14 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
 
     private fun put(entry: Entry, now: Long = entry.seenMs) {
         val list = routes.getOrPut(entry.dest) { mutableListOf() }
-        val existing = list.firstOrNull { it.via == entry.via && it.hops == entry.hops }
+        val existing = list.firstOrNull { it.relayHops == entry.relayHops && it.hops == entry.hops }
         if (existing != null) {
             existing.quality = entry.quality
             existing.seenMs = now
             existing.ttlMs = entry.ttlMs
             return
         }
-        list.add(Entry(entry.dest, entry.via, entry.hops, entry.quality, now, entry.ttlMs))
+        list.add(Entry(entry.dest, entry.via, entry.relayHops, entry.hops, entry.quality, now, entry.ttlMs))
         while (list.size > MAX_ALTERNATIVES) {
             val worst = list.minWithOrNull(
                 compareBy<Entry> { it.seenMs }.thenByDescending { it.hops },
@@ -346,7 +347,7 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
     /** True, wenn das Ziel direkt gehoert wurde (1 Hop ohne Digipeater). */
     fun isDirect(peer: String, now: Long = clockMs()): Boolean {
         val all = matching(peer, now)
-        return all.any { it.hops <= 1 || it.via.isEmpty() }
+        return all.any { it.hops <= 1 }
     }
 
     /**
@@ -359,15 +360,24 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
         preferVia: String? = null,
         now: Long = clockMs(),
     ): List<List<Address>> {
+        return candidates(peer, preferVia, now, 2)
+    }
+
+    fun relayCandidates(
+        peer: String,
+        preferVia: String? = null,
+        now: Long = clockMs(),
+    ): List<List<Address>> = candidates(peer, preferVia, now, 16)
+
+    private fun candidates(peer: String, preferVia: String?, now: Long, limit: Int): List<List<Address>> {
         val all = matching(peer, now)
-        if (all.isEmpty()) return emptyList()
-        if (all.any { it.hops <= 1 || it.via.isEmpty() }) return emptyList()
+        if (all.any { it.hops <= 1 }) return emptyList()
         val preferredBase = preferVia?.trim()?.uppercase()?.substringBefore('-')
             ?.takeIf { it.isNotEmpty() }
-        val sorted = all.filter { it.via.isNotEmpty() && it.via.size <= 2 }
+        val sorted = all.filter { it.relayHops.size in 1..limit }
             .sortedWith(
                 compareBy<Entry> {
-                    val first = it.via.firstOrNull()?.call
+                    val first = it.relayHops.firstOrNull()?.call
                     if (preferredBase != null && first == preferredBase) 0 else 1
                 }
                     .thenBy { it.hops }
@@ -377,8 +387,8 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
         val out = ArrayList<List<Address>>()
         val seen = HashSet<String>()
         for (entry in sorted) {
-            val key = entry.via.joinToString(",") { it.toString() }
-            if (seen.add(key)) out.add(entry.via)
+            val key = entry.relayHops.joinToString(",") { it.toString() }
+            if (seen.add(key)) out.add(entry.relayHops)
         }
         return out
     }

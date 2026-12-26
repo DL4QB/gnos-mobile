@@ -61,6 +61,12 @@ data class AppSettings(
     val beaconEnabled: Boolean = true,
     /** Beim Oeffnen automatisch nach neuen Versionen suchen (Standard an). */
     val updateCheck: Boolean = true,
+    /**
+     * 1:1-Chat ueber Knotenketten (Relay) bevorzugen; bei bekannter Mesh-Route wird zuerst
+     * das Relay-Verfahren probiert, faellt es aus (alte Stationen), automatisch auf den
+     * bisherigen Digipeater-Weg zurueck; Standard aus (Verhalten wie bisher).
+     */
+    val chatRelay: Boolean = false,
     /** NF-Empfangspegel 1..200 % (100 % = unveraenderter USB-Pegel). */
     val rxLevelPercent: Int = 100,
     /** NF-Sendepegel 1..100. */

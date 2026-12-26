@@ -16,6 +16,8 @@ import de.gnos.mobile.protocol.gnos.HELLO_CAPS
 import de.gnos.mobile.protocol.gnos.Imgsync
 import de.gnos.mobile.protocol.gnos.Mail
 import de.gnos.mobile.protocol.gnos.MeshRoutes
+import de.gnos.mobile.protocol.gnos.RELAY_SSID
+import de.gnos.mobile.protocol.gnos.RelayEndpoint
 import de.gnos.mobile.protocol.gnos.MAIL_RESUME_CAP
 import de.gnos.mobile.protocol.gnos.MailQuery
 import de.gnos.mobile.protocol.gnos.MailReceiver
@@ -116,10 +118,17 @@ private const val MESH_HELLO_REFRESH_MS = 200_000L
 /** Abstand fuer periodische Mesh-HELLOs auf Funk (haelt die Nachbarschaft frisch). */
 private const val MESH_HELLO_REFRESH_RADIO_MS = 600_000L
 
+/** 1:1-Chat-Relay (Knotenkette): AX.25-SABM-Versuche und Zeitlimits. */
+private const val RELAY_CONNECT_RETRIES = 1
+private const val RELAY_SETUP_TIMEOUT_MS = 90_000L
+private const val RELAY_TARGET_OPEN_TIMEOUT_MS = 15_000L
+private val RELAY_CHAT_COMMANDS = setOf("HELLO", "CHAT", "TYPING", "NOTICE")
+
 /** Wartezeit auf eine DSR-Antwort (RREP) vor dem Verbindungsaufbau. */
 private const val DSR_WAIT_MS = 4_000L
 private const val DSR_POLL_MS = 100L
 private const val DSR_TTL_HOPS = 3
+private const val DSR_RELAY_TTL_HOPS = 6
 
 /** Neue Routensuche, wenn eine bekannte Route nicht antwortet (z. B. Forwarder weg). */
 private const val DSR_FAILOVER_TTL_HOPS = 6
@@ -243,7 +252,7 @@ class RealCore(
     override val mheard: StateFlow<List<MHeardEntry>> = _mheard.asStateFlow()
 
     /** Eine AX.25-Verbindung mit ihrer Aufgabe. */
-    private class Session(val conn: Ax25Connection, val peer: String) {
+    private class Session(val conn: Ax25Connection, var peer: String) {
         var connected = false
         var closing = false
         var chat: ChatSession? = null
@@ -299,6 +308,21 @@ class RealCore(
 
         /** Zahl der DSR-Neuversuche nach ausbleibender Antwort (hoechstens 1). */
         var dsrFailovers = 0
+
+        /** 1:1-Chat-Relay (Knotenkette): Rolle caller/target, Protokoll-Endpunkt. */
+        var relayRole = ""
+        var relay: RelayEndpoint? = null
+        var relayReady = false
+        var relaySetupJob: Job? = null
+        var relayTarget = ""
+        var relayHops: List<String> = emptyList()
+        var relayCurrentHops: List<Address> = emptyList()
+        var relayFallbackVia: List<List<Address>> = emptyList()
+        var relayFallbackRelay: List<List<Address>> = emptyList()
+        var relayFallbackHandled = false
+
+        /** Eingehender Relay-Aufbau: erst nach akzeptiertem OPEN als Chat sichtbar. */
+        var relayPendingIncoming = false
     }
 
     private val meshRoutes = MeshRoutes(clockMs)
@@ -453,14 +477,20 @@ class RealCore(
             if (line.isEmpty()) return@launch
             if (name !in openedPeers) openedPeers[name] = System.currentTimeMillis()
             val (session, problem) = ensureSessionAuto(name, mailOnly = false)
+            val ready = if (session != null && session.relayRole.isNotEmpty()) {
+                session.relayReady
+            } else {
+                session?.connected == true
+            }
+            val chat = session?.chat
             when {
                 session == null -> addMessage(name, true, "*** Nicht gesendet ($problem): $line")
-                !session.connected -> {
+                !ready || chat == null -> {
                     session.queuedTexts.add(line)
                     addMessage(name, true, line)
                 }
                 transport?.mayTransmit == true -> {
-                    session.chat?.sendChat(line)
+                    chat.sendChat(line)
                     addMessage(name, true, line)
                 }
                 else -> addMessage(name, true, "*** Nicht gesendet (Senden gesperrt): $line")
@@ -512,6 +542,14 @@ class RealCore(
                     name,
                     true,
                     ChatFileInfo(sender.transferId, safeName, sender.size, 0, sender.wireSize, FileTransferState.FAILED, problem),
+                )
+                return@launch
+            }
+            if (session.relayRole.isNotEmpty()) {
+                addFileMessage(
+                    name,
+                    true,
+                    ChatFileInfo(sender.transferId, safeName, sender.size, 0, sender.wireSize, FileTransferState.FAILED, "Relay: Dateien werden noch nicht unterstützt"),
                 )
                 return@launch
             }
@@ -1412,7 +1450,9 @@ class RealCore(
             radio.updateAudioLevels(appliedRxLevelPercent, current.txLevelPercent)
             // Basisruf (SSID 0) zusaetzlich als 1:1-Chat-Adresse annehmen,
             // auch wenn die Station eine eigene SSID nutzt (wie PC-gnos).
-            val localAddresses = linkedSetOf(own, Address(own.call, SMTP_SSID), Address(own.call, 0))
+            val localAddresses = linkedSetOf(
+                own, Address(own.call, SMTP_SSID), Address(own.call, 0), Address(own.call, RELAY_SSID),
+            )
             val created = Transport(
                 scope = scope,
                 link = radio,
@@ -1500,6 +1540,22 @@ class RealCore(
 
         override fun disconnected(conn: Ax25Connection, reason: String) {
             val session = sessions.remove(conn.id) ?: return
+            if (session.relayRole.isNotEmpty()) {
+                session.relaySetupJob?.cancel()
+                session.relaySetupJob = null
+                val wasReady = session.relayReady
+                session.relayReady = false
+                session.relay = null
+                session.relayPendingIncoming = false
+                if (!wasReady && session.relayRole == "caller") {
+                    handleRelayFailure(session, reason)
+                    return
+                }
+                if (wasReady) addMessage(session.peer, false, "*** Verbindung beendet: $reason")
+                dropped(session, reason)
+                rebuildConversations()
+                return
+            }
             if (retryAutoRoute(session, reason)) {
                 rebuildConversations()
                 return
@@ -1520,13 +1576,45 @@ class RealCore(
      * direkt erreichbar ist und noch keine Route im Cache liegt. Der Forwarder
      * wird bei der Wegewahl bevorzugt.
      */
+    /** Startet eine ausgehende Relay-Verbindung (Knotenkette) zum naechsten Hop. */
+    private fun connectRelayCaller(peer: String, hops: List<Address>): Pair<Session?, String> {
+        val own = ownAddress() ?: return null to "kein Rufzeichen"
+        val current = transport ?: return null to "Schnittstelle nicht verbunden"
+        if (!current.isReady) return null to "Schnittstelle nicht verbunden"
+        val first = hops.firstOrNull() ?: return null to "keine Relay-Route"
+        val conn = try {
+            current.connect(
+                Address(first.call, RELAY_SSID), own, emptyList(),
+                connectRetry = RELAY_CONNECT_RETRIES,
+            )
+        } catch (e: IllegalArgumentException) {
+            return null to "Verbindung nicht möglich"
+        } ?: return null to sendProblem()
+        val session = Session(conn, peer)
+        session.relayRole = "caller"
+        session.relayTarget = peer
+        session.relayCurrentHops = hops
+        session.relayHops = hops.map { it.toString() }
+        val forwarder = normalize(_settings.value.forwarder)
+        session.relayFallbackRelay = meshRoutes.relayCandidates(peer, preferVia = forwarder).drop(1)
+        session.relayFallbackVia = meshRoutes.viaCandidates(peer, preferVia = forwarder)
+        addMessage(
+            peer, false,
+            "*** Verbindung über Relay (Knotenkette): ${hops.joinToString(",") { it.toString() }}",
+        )
+        sessions[conn.id] = session
+        return session to ""
+    }
+
     private suspend fun ensureSessionAuto(
         peer: String,
         mailOnly: Boolean,
         viaOverride: List<Address>? = null,
         connectRetry: Int? = null,
     ): Pair<Session?, String> {
-        val existing = sessions.values.firstOrNull { it.peer == peer && it.receiver == null }
+        val existing = sessions.values.firstOrNull {
+            it.peer == peer && it.receiver == null && !it.relayPendingIncoming
+        }
         if (existing != null || transport?.isReady != true) {
             return ensureSession(
                 peer, mailOnly, viaOverride, connectRetry, autoRoute = true,
@@ -1536,14 +1624,20 @@ class RealCore(
         val isHamnet = _settings.value.interfaceType == InterfaceType.HAMNET
         val directHamnet = isHamnet && meshRoutes.isDirect(peer)
         val manual = if (directHamnet) null else (viaOverride ?: peerPaths[peer])
+        val relayAllowed = _settings.value.chatRelay && manual == null && !directHamnet &&
+            peer != forwarder
+        fun relayCandidates(): List<List<Address>> =
+            if (relayAllowed) meshRoutes.relayCandidates(peer, preferVia = forwarder) else emptyList()
         val hasRoute = meshRoutes.isDirect(peer) ||
-            meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty()
+            meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty() ||
+            relayCandidates().isNotEmpty()
         val needSearch = manual == null && peer != forwarder && !directHamnet && !hasRoute
         if (needSearch) {
             val own = ownAddress()
             val current = transport
             if (own != null && current != null && current.isReady && current.mayTransmit) {
-                val req = meshRoutes.startSearch(peer, own.toString(), ttl = DSR_TTL_HOPS)
+                val ttl = if (_settings.value.chatRelay) DSR_RELAY_TTL_HOPS else DSR_TTL_HOPS
+                val req = meshRoutes.startSearch(peer, own.toString(), ttl = ttl)
                 if (req != null) {
                     current.sendUi(
                         own,
@@ -1553,7 +1647,8 @@ class RealCore(
                     var waited = 0L
                     while (waited < DSR_WAIT_MS) {
                         if (meshRoutes.isDirect(peer) ||
-                            meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty()
+                            meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty() ||
+                            relayCandidates().isNotEmpty()
                         ) {
                             break
                         }
@@ -1563,6 +1658,14 @@ class RealCore(
                         waited += DSR_POLL_MS
                     }
                 }
+            }
+        }
+        if (relayAllowed) {
+            val candidates = relayCandidates()
+            if (candidates.isNotEmpty()) {
+                val (relaySession, problem) = connectRelayCaller(peer, candidates.first())
+                if (relaySession != null) return relaySession to ""
+                addMessage(peer, false, "*** Relay nicht gestartet ($problem)")
             }
         }
         return ensureSession(peer, mailOnly, viaOverride, connectRetry, autoRoute = true)
@@ -1576,7 +1679,9 @@ class RealCore(
         connectRetry: Int? = null,
         autoRoute: Boolean = false,
     ): Pair<Session?, String> {
-        val existing = sessions.values.firstOrNull { it.peer == peer && it.receiver == null }
+        val existing = sessions.values.firstOrNull {
+            it.peer == peer && it.receiver == null && !it.relayPendingIncoming
+        }
         if (existing != null) {
             if (existing.closing) return null to "Trennung läuft noch"
             if (!mailOnly) existing.mailOnly = false
@@ -1739,9 +1844,206 @@ class RealCore(
         }
     }
 
+    // ------------------------------------------------------------ 1:1-Chat-Relay (Knotenkette)
+
+    private fun attachRelayChat(session: Session) {
+        val own = ownAddress()?.toString() ?: session.conn.local.call
+        val send: (ByteArray) -> Unit = { bytes -> sendRelayChatBytes(session, bytes) }
+        val chat = ChatSession(own, HOSTNAME, session.peer, send, HELLO_CAPS)
+        chat.onHello = { _, hello ->
+            session.peerCaps = hello.caps
+            if (!session.helloSent) {
+                session.helloSent = true
+                chat.sendHello()
+            }
+        }
+        chat.onTyping = { peer -> markPeerTyping(peer) }
+        chat.onChat = { peer, text ->
+            clearPeerTyping(peer)
+            addMessage(peer, false, text)
+            playTone(MessageTone.CHAT)
+            if (_settings.value.notifyBroadcasts && !isForeground()) {
+                notifier.notify("Chat von $peer", text)
+            }
+        }
+        session.chat = chat
+    }
+
+    /** Chatzeilen (HELLO/CHAT/TYPING/NOTICE) in Relay-DATA verpacken. */
+    private fun sendRelayChatBytes(session: Session, bytes: ByteArray) {
+        val endpoint = session.relay ?: return
+        val text = String(bytes, Charsets.UTF_8)
+        for (raw in text.split('\n')) {
+            val line = raw.trimEnd('\r')
+            if (line.isEmpty() || !line.startsWith("GNOS/1 ")) continue
+            val cmd = line.substring(7).substringBefore(' ').uppercase()
+            if (cmd in RELAY_CHAT_COMMANDS) endpoint.sendLine(line)
+        }
+    }
+
+    private fun setupRelayCaller(session: Session) {
+        val own = ownAddress()?.toString() ?: session.conn.local.toString()
+        val send: (ByteArray) -> Unit = { bytes -> sendSessionBytes(session, bytes) }
+        val endpoint = RelayEndpoint.caller(
+            own, HOSTNAME, session.relayTarget, session.relayHops, send,
+        )
+        endpoint.onReady = {
+            session.relayReady = true
+            session.relaySetupJob?.cancel()
+            session.relaySetupJob = null
+            attachRelayChat(session)
+            session.helloSent = true
+            session.chat?.sendHello()
+            session.queuedTexts.forEach { session.chat?.sendChat(it) }
+            session.queuedTexts.clear()
+            addMessage(session.peer, false, "*** Relay verbunden: ${session.peer}")
+            rebuildConversations()
+        }
+        endpoint.onData = { line ->
+            session.chat?.onData((line + "\n").toByteArray(Charsets.UTF_8))
+        }
+        endpoint.onFail = { reason -> handleRelayFailure(session, reason) }
+        endpoint.onClose = {
+            if (session.relayReady) {
+                relaySessionClosed(session, "*** Relay-Verbindung beendet")
+            } else {
+                handleRelayFailure(session, "geschlossen")
+            }
+        }
+        session.relay = endpoint
+        endpoint.startCaller()
+        session.relaySetupJob = scope.launch {
+            delay(RELAY_SETUP_TIMEOUT_MS)
+            if (!session.relayReady && session.relay != null) {
+                handleRelayFailure(session, "timeout")
+            }
+        }
+        rebuildConversations()
+    }
+
+    private fun setupRelayTarget(session: Session) {
+        val send: (ByteArray) -> Unit = { bytes -> sendSessionBytes(session, bytes) }
+        val own = ownAddress()?.toString() ?: session.conn.local.toString()
+        val endpoint = RelayEndpoint.target(own, HOSTNAME, send)
+        endpoint.onIncomingOpen = { msg ->
+            val local = ownAddress()
+            val ok = local != null &&
+                (msg.dst == local.toString() || msg.dst == local.call) &&
+                msg.hops.isEmpty() &&
+                msg.src.substringBefore('-') != local.call
+            if (ok) {
+                session.peer = msg.src
+                session.relayPendingIncoming = false
+                session.relayTarget = msg.src
+            }
+            ok
+        }
+        endpoint.onReady = {
+            session.relayReady = true
+            session.relaySetupJob?.cancel()
+            session.relaySetupJob = null
+            attachRelayChat(session)
+            addMessage(session.peer, false, "*** Relay-Verbindung von ${session.peer} angenommen")
+            rebuildConversations()
+        }
+        endpoint.onData = { line ->
+            session.chat?.onData((line + "\n").toByteArray(Charsets.UTF_8))
+        }
+        endpoint.onFail = { reason -> relaySessionClosed(session, "*** Relay abgelehnt: $reason") }
+        endpoint.onClose = { relaySessionClosed(session, "*** Relay-Verbindung beendet") }
+        session.relay = endpoint
+        session.relaySetupJob = scope.launch {
+            delay(RELAY_TARGET_OPEN_TIMEOUT_MS)
+            if (!session.relayReady && session.relay != null) {
+                relaySessionClosed(session, "*** Relay-Zeitüberschreitung")
+            }
+        }
+        rebuildConversations()
+    }
+
+    private fun relaySessionClosed(session: Session, text: String) {
+        session.relaySetupJob?.cancel()
+        session.relaySetupJob = null
+        val wasReady = session.relayReady
+        session.relayReady = false
+        val endpoint = session.relay
+        session.relay = null
+        session.relayPendingIncoming = false
+        if (endpoint != null && !endpoint.isClosed && wasReady) endpoint.close()
+        if (!session.closing && sessions[session.conn.id] === session) {
+            if (text.isNotEmpty()) addMessage(session.peer, false, text)
+            close(session)
+        }
+        rebuildConversations()
+    }
+
+    /** Relay vor "connected" gescheitert: alternative Relay-Route oder Via-Fallback. */
+    private fun handleRelayFailure(session: Session, reason: String) {
+        val peer = session.peer
+        session.relaySetupJob?.cancel()
+        session.relaySetupJob = null
+        val endpoint = session.relay
+        session.relay = null
+        session.relayReady = false
+        session.relayPendingIncoming = false
+        if (endpoint != null && !endpoint.isClosed && !session.closing) endpoint.close()
+        if (session.relayFallbackHandled) return
+        session.relayFallbackHandled = true
+        sessions.remove(session.conn.id)
+        if (session.connected && !session.closing) {
+            session.closing = true
+            transport?.disconnect(session.conn)
+        }
+        val nextRelay = session.relayFallbackRelay.firstOrNull()
+        if (nextRelay != null) {
+            addMessage(peer, false, "*** Relay fehlgeschlagen ($reason); versuche nächste Relay-Route")
+            val (replacement, problem) = connectRelayCaller(peer, nextRelay)
+            if (replacement != null) {
+                val rest = session.relayFallbackRelay.drop(1)
+                replacement.relayFallbackRelay = rest
+                replacement.relayFallbackVia = session.relayFallbackVia
+                transferPending(session, replacement)
+                rebuildConversations()
+                return
+            }
+            addMessage(peer, false, "*** Keine Verbindung: $problem")
+        }
+        val via = session.relayFallbackVia.firstOrNull()
+        if (via != null) {
+            addMessage(
+                peer, false,
+                "*** Relay fehlgeschlagen ($reason); versuche Via ${via.joinToString(",") { it.toString() }}",
+            )
+            val (replacement, problem) = ensureSession(
+                peer = peer,
+                mailOnly = session.mailOnly,
+                viaOverride = via,
+                connectRetry = null,
+                autoRoute = true,
+            )
+            if (replacement != null) {
+                transferPending(session, replacement)
+                rebuildConversations()
+                return
+            }
+            addMessage(peer, false, "*** Keine Verbindung: $problem")
+        } else if (nextRelay == null) {
+            addMessage(peer, false, "*** Relay-Verbindung fehlgeschlagen: $reason")
+        }
+        rebuildConversations()
+    }
+
     private fun onConnected(conn: Ax25Connection, incoming: Boolean) {
         val session = sessions.getOrPut(conn.id) { Session(conn, conn.remote.toString()) }
         session.connected = true
+        if (incoming && conn.local.ssid == RELAY_SSID) {
+            withBatchedSend(session) { setupRelayTarget(session) }
+            return
+        }
+        if (session.relayRole == "caller") {
+            withBatchedSend(session) { setupRelayCaller(session) }
+            return
+        }
         val send: (ByteArray) -> Unit = { sendSessionBytes(session, it) }
         withBatchedSend(session) {
             if (incoming && conn.local.ssid == SMTP_SSID) {
@@ -1900,6 +2202,11 @@ class RealCore(
     private fun onData(conn: Ax25Connection, bytes: ByteArray) {
         val session = sessions[conn.id] ?: return
         withBatchedSend(session) {
+            val relay = session.relay
+            if (relay != null) {
+                relay.onBytes(bytes)
+                return@withBatchedSend
+            }
             val receiver = session.receiver
             if (receiver != null) {
                 receiver.onData(bytes)
@@ -1963,6 +2270,11 @@ class RealCore(
 
     private fun dropped(session: Session, reason: String) {
         clearPeerTyping(session.peer)
+        session.relaySetupJob?.cancel()
+        session.relaySetupJob = null
+        session.relay = null
+        session.relayReady = false
+        session.relayPendingIncoming = false
         session.mediaTimeoutJob?.cancel()
         session.mediaTimeoutJob = null
         if (session.mediaClient != null) {
@@ -2049,6 +2361,13 @@ class RealCore(
     private fun close(session: Session) {
         clearPeerTyping(session.peer)
         flushSendBatch(session)
+        session.relaySetupJob?.cancel()
+        session.relaySetupJob = null
+        val endpoint = session.relay
+        session.relayReady = false
+        session.relay = null
+        session.relayPendingIncoming = false
+        if (endpoint != null && !endpoint.isClosed) endpoint.close()
         session.closing = true
         transport?.disconnect(session.conn)
     }
@@ -3068,13 +3387,18 @@ class RealCore(
 
     private fun rebuildConversations() {
         val history = _messages.value.groupBy { it.peer }
-        val chats = sessions.values.filter { it.receiver == null && !it.mailOnly }
+        val chats = sessions.values.filter {
+            it.receiver == null && !it.mailOnly && !it.relayPendingIncoming
+        }
         val peers = history.keys + openedPeers.keys + chats.map { it.peer }
         _conversations.value = peers.map { peer ->
             val last = history[peer]?.lastOrNull()
             val session = chats.firstOrNull { it.peer == peer }
             val state = when {
                 session == null || session.closing -> PeerState.DISCONNECTED
+                session.relayRole.isNotEmpty() -> {
+                    if (session.relayReady) PeerState.CONNECTED else PeerState.CONNECTING
+                }
                 session.connected -> PeerState.CONNECTED
                 else -> PeerState.CONNECTING
             }

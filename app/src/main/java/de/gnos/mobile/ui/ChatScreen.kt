@@ -285,6 +285,15 @@ fun ChatScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            if (settings.chatRelay) {
+                Text(
+                    text = "Relay (Knotenkette) ist in den Einstellungen aktiv: bekannte Mesh-Routen werden automatisch über Relay aufgebaut; manueller Digipeater-Weg hat Vorrang.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
             Spacer(Modifier.height(8.dp))
 
             if (conversations.isEmpty()) {

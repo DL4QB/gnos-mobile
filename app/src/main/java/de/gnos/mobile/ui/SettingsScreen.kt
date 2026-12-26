@@ -88,6 +88,7 @@ fun SettingsScreen(
     var notifyBroadcasts by rememberSaveable { mutableStateOf(currentSettings.notifyBroadcasts) }
     var notifySounds by rememberSaveable { mutableStateOf(currentSettings.notifySounds) }
     var updateCheck by rememberSaveable { mutableStateOf(currentSettings.updateCheck) }
+    var chatRelay by rememberSaveable { mutableStateOf(currentSettings.chatRelay) }
     val updateState by Updater.state.collectAsState()
     var rxLevelPercent by rememberSaveable { mutableIntStateOf(currentSettings.rxLevelPercent) }
     var txLevelPercent by rememberSaveable { mutableIntStateOf(currentSettings.txLevelPercent) }
@@ -300,6 +301,28 @@ fun SettingsScreen(
                 checked = notifySounds && notifyBroadcasts,
                 onCheckedChange = { notifySounds = it },
                 enabled = notifyBroadcasts,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Relay (Knotenkette)",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = "1:1-Chat über mehrere Knoten: erst Relay versuchen (Zwischenknoten unsichtbar), sonst automatisch bisheriger Digipeater-Weg. Standard aus.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = chatRelay,
+                onCheckedChange = { chatRelay = it },
             )
         }
 
@@ -587,6 +610,7 @@ fun SettingsScreen(
                             notifySounds = notifySounds,
                             beaconEnabled = true,
                             updateCheck = updateCheck,
+                            chatRelay = chatRelay,
                             rxLevelPercent = rxLevelPercent.coerceIn(1, 200),
                             txLevelPercent = txLevelPercent.coerceIn(1, 100),
                             txDelayMs = txDelayVal ?: currentSettings.txDelayMs,
