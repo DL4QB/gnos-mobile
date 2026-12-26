@@ -1,3 +1,9 @@
+## 1.3.41
+
+- Doku: HAMNET ohne Zugangsschluessel nutzbar (Schluessel im Feld nur noch
+  optional, falls ein Server einen verlangt); Relay-Tests fuer die
+  4-Knoten-Kaskade ergaenzt (keine Funktionsaenderung gegenueber 1.3.40)
+
 ## 1.3.40
 
 - Relay (Knotenkette) im 1:1-Chat jetzt standardmaessig aktiv: bekannte

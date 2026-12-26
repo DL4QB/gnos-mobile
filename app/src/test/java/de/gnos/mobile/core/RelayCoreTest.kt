@@ -281,4 +281,98 @@ class RelayCoreTest {
         awaitCond { core.link.value == LinkState.Closed }
         scope.cancel()
     }
+
+    @Test
+    fun callerWithDefaultChatRelayUsesFourNodeChainViaRrepAndChats() = runBlocking {
+        val link = RelayLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = RealCore(
+            store = Store(tempFolder.newFolder("relay_chain_default")),
+            links = { link },
+            keepAlive = RELAY_KEEP_ALIVE,
+            scope = scope,
+            ax25Params = params(),
+            beaconInitialDelayMs = 60_000L,
+            beaconIntervalMs = 60_000L,
+            broadcastSyncInitialDelayMs = 60_000L,
+        )
+        // Ohne explizite chatRelay-Angabe greift der Default (true)
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1AAA-5",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.DIGIRIG,
+                txAllowed = true,
+                beaconEnabled = false,
+            ),
+        )
+        assertTrue(core.settings.value.chatRelay)
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        val remote = RemotePeer(listOf("DL4QB-15"), params(), link)
+        var sid = ""
+        remote.onLine = { line ->
+            val msg = parseRelayLine(line)
+            if (msg?.kind == "OPEN" && remote.conn != null) {
+                sid = msg.sid
+                assertEquals("DL1AAA-5", msg.src)
+                assertEquals("DL2XYZ-1", msg.dst)
+                assertEquals(4, msg.ttl)
+                assertEquals(listOf("DL4QB-2", "DL3QB-3", "DL4QB-4"), msg.hops)
+                remote.station.send(remote.conn!!, (encodeOk(sid, "DL2XYZ-1") + "\n").toByteArray())
+            }
+        }
+        val job = pump(link, "DL1AAA", remote.station, scope)
+
+        // openChat loest DSR-RREQ aus; RREP liefert 4-Knoten-Pfad (3 Zwischenknoten)
+        val openJob = scope.launch { core.openChat("DL2XYZ-1", "") }
+        var rreqText = ""
+        awaitCond(diag = { "tx=${link.tx.map { it.info.toString(Charsets.UTF_8) }}" }) {
+            val found = link.tx.firstOrNull { frame ->
+                frame.dst == Address("MESH") &&
+                    frame.info.toString(Charsets.UTF_8).startsWith("GNOS/1 MESH Q1 DL1AAA-5 ")
+            }
+            if (found != null) {
+                rreqText = found.info.toString(Charsets.UTF_8).trim()
+                true
+            } else {
+                false
+            }
+        }
+        val rid = rreqText.split(' ')[4]
+        link.inject(
+            ui(
+                parseCall("DL4QB-2"),
+                Address("MESH"),
+                "GNOS/1 MESH P1 DL1AAA-5 DL1AAA-5 $rid - DL4QB-2,DL3QB-3,DL4QB-4,DL2XYZ-1".toByteArray(),
+            ),
+        )
+        openJob.join()
+
+        awaitCond(diag = { "tx=${link.tx.map { "${it.type} ${it.src}>${it.dst} ${it.digis}" }}" }) {
+            link.tx.any {
+                it.type == "SABM" && it.dst == parseCall("DL4QB-15") &&
+                    it.src == parseCall("DL1AAA-5") && it.digis.isEmpty()
+            }
+        }
+        awaitCond(diag = { "heard=${remote.heard} msgs=${core.messages.value.map { it.text }}" }) {
+            core.messages.value.any { it.peer == "DL2XYZ-1" && it.text.contains("Relay verbunden") }
+        }
+        core.sendChat("DL2XYZ-1", "hallo 4-knoten-kette")
+        awaitCond(diag = { "heard=${remote.heard}" }) {
+            remote.heard.any {
+                parseRelayLine(it)?.let { m -> m.kind == "DATA" && m.data == "GNOS/1 CHAT hallo 4-knoten-kette" } == true
+            }
+        }
+        remote.station.send(remote.conn!!, (encodeData(sid, "GNOS/1 CHAT antwort 4-knoten") + "\n").toByteArray())
+        awaitCond { core.messages.value.any { it.peer == "DL2XYZ-1" && !it.outgoing && it.text == "antwort 4-knoten" } }
+        core.closeChat("DL2XYZ-1")
+        awaitCond(diag = { "heard=${remote.heard}" }) { remote.heard.any { parseRelayLine(it)?.kind == "CLOSE" } }
+
+        job.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
 }

@@ -457,8 +457,9 @@ und prüfen, ob oben „Verbunden“ steht und Senden erlaubt ist.
 **Sie brauchen HAMNET nicht** – mit Funkgerät sind die HAMNET-Felder gar nicht sichtbar.
 
 Andersherum geht es auch **nur mit HAMNET**, ganz ohne Funkgerät: Das Handy braucht dafür WLAN
-oder HAMNET-VPN. Im Zahnrad bei „Schnittstelle“ **HAMNET** wählen, Host/Port stehen schon da, den
-**Schlüssel** vom Betreiber eintragen und speichern. Danach oben **„Verbinden“**.
+oder HAMNET-VPN. Im Zahnrad bei „Schnittstelle“ **HAMNET** wählen, Host/Port stehen schon da und
+speichern. Danach oben **„Verbinden“**. Ein **Zugangsschlüssel ist in der Regel nicht nötig**;
+nur falls der Server eines Betreibers einen verlangt, trägt man ihn im Feld „HAMNET-Schlüssel“ ein.
 
 **Anleitung:** [HAMNET auf dem Smartphone – Einsteiger-Anleitung (PDF)](HAMNET_auf_dem_Smartphone.pdf)
 mit WireGuard, DARC-Login, Android/iPhone und der Einrichtung von gnos mobile über HAMNET.
