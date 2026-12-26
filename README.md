@@ -11,6 +11,12 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 >
 > **Fast nichts manuell konfigurieren:** Im Wesentlichen nur das eigene **Rufzeichen** eintragen und verbinden — **Mailbox/Postfach, Mail-Abholung, Rundrufe, Medien-Pinnwand und Convers** arbeiten mit **DB0SEP** als eigentlicher Mailbox zusammen.
 
+> ## ⚠️ Wichtig: Nur MeshCom ist stark eingeschränkt
+>
+> Wenn du **gnos mobile ausschließlich über MeshCom** nutzt (ohne UKW-Funkgerät und ohne HAMNET-Verbindung), ist der Funktionsumfang **stark eingeschränkt**: Im Wesentlichen bleiben kurze MeshCom-Nachrichten. **Postfach-Mails senden/abholen, Chat, Rundrufe, Convers und Media funktionieren nicht oder nur eingeschränkt.**
+>
+> **Alle Funktionen von gnos mobile sind erst mit einer UKW- oder HAMNET-Verbindung verfügbar** (Funkgerät per Kabel/Digirig Lite oder HAMNET per WLAN/VPN, siehe unten).
+
 > **🌐 HAMNET per VPN nutzen:** Du kannst das HAMNET auch ganz simpel per VPN nutzen — ohne eigene HAMNET-Richtfunkanbindung. Die Einrichtung unter **[vpn.hamnet.network/w/](https://vpn.hamnet.network/w/)** funktioniert ganz unkompliziert über deinen **DARC-Login**.
 >
 > **📄 HAMNET auf dem Smartphone – Einsteiger-Anleitung (PDF):** [Android und iPhone mit WireGuard und DARC-Zugang (PDF)](HAMNET_auf_dem_Smartphone.pdf)
