@@ -18,6 +18,9 @@ object Codec2Audio {
     /** Obergrenze fuer eine Sprachnachricht inklusive 4-Byte-Kopf. */
     const val MAX_UPLOAD_BYTES = 10 * 1024
 
+    /** Maximale Dauer einer 1:1-Chat-Sprachnachricht in Sekunden. */
+    const val CHAT_MAX_DURATION_SEC = 15.0
+
     /** 3200 bps: 64 Bit = 8 Byte je 20-ms-Frame (160 Samples bei 8 kHz). */
     fun samplesPerFrame(bitrate: Int = DEFAULT_BITRATE): Int {
         require(bitrate == BITRATE_3200) { "Nur Codec2 3200 bps" }
@@ -40,6 +43,38 @@ object Codec2Audio {
 
     fun maxDurationSec(bitrate: Int = DEFAULT_BITRATE): Double =
         maxSamples(bitrate).toDouble() / SAMPLE_RATE.toDouble()
+
+    /** Maximale Anzahl Frames fuer eine gegebene Dauer in Sekunden. */
+    fun maxFramesForDuration(durationSec: Double, bitrate: Int = DEFAULT_BITRATE): Int {
+        if (durationSec <= 0.0) return 0
+        val totalSamples = kotlin.math.floor(durationSec * SAMPLE_RATE + 1e-9).toInt()
+        return (totalSamples / samplesPerFrame(bitrate)).coerceAtLeast(0)
+    }
+
+    /** Maximale Anzahl PCM-Samples fuer eine gegebene Dauer in Sekunden. */
+    fun maxSamplesForDuration(durationSec: Double, bitrate: Int = DEFAULT_BITRATE): Int =
+        maxFramesForDuration(durationSec, bitrate) * samplesPerFrame(bitrate)
+
+    /** Maximale Bytegroesse (inkl. C2-Kopf) fuer eine gegebene Dauer in Sekunden. */
+    fun maxBytesForDuration(durationSec: Double, bitrate: Int = DEFAULT_BITRATE): Int =
+        HEADER_BYTES + maxFramesForDuration(durationSec, bitrate) * bytesPerFrame(bitrate)
+
+    /** Prueft, ob ein Dateiname auf eine Codec2-Sprachnachricht (.c2) hinweist. */
+    fun isVoiceFileName(filename: String): Boolean {
+        val clean = filename.trim()
+        return clean.length > 3 && clean.endsWith(".c2", ignoreCase = true)
+    }
+
+    /** Prueft, ob Dateiname und Inhalt einer gueltigen Chat-Sprachnachricht (<= 15 s) entsprechen. */
+    fun isChatVoice(filename: String, bytes: ByteArray): Boolean {
+        if (!isVoiceFileName(filename)) return false
+        if (bytes.size <= HEADER_BYTES || bytes.size > maxBytesForDuration(CHAT_MAX_DURATION_SEC)) return false
+        if ((bytes.size - HEADER_BYTES) % bytesPerFrame(BITRATE_3200) != 0) return false
+        val frame = parse(bytes) ?: return false
+        val sec = frame.rawBits.size.toDouble() / bytesPerFrame(frame.bitrate) *
+            samplesPerFrame(frame.bitrate).toDouble() / SAMPLE_RATE.toDouble()
+        return sec > 0.0 && sec <= CHAT_MAX_DURATION_SEC
+    }
 
     fun header(bitrate: Int = DEFAULT_BITRATE): ByteArray = byteArrayOf(
         'C'.code.toByte(),

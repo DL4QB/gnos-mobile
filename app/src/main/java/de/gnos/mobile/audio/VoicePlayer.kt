@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class VoicePlayer(context: Context) {
     private val appContext = context.applicationContext
     private val generation = AtomicInteger(0)
+    private val lock = Any()
     private var track: AudioTrack? = null
     @Volatile
     private var playing = false
@@ -39,20 +40,17 @@ class VoicePlayer(context: Context) {
             } catch (_: Throwable) {
                 null
             }
+            if (generation.get() != gen) return@Thread
             if (decoded == null) {
                 AppLog.warn("VoicePlayer", "Sprachnachricht konnte nicht dekodiert werden")
                 onError("Sprachnachricht kann nicht dekodiert werden")
-                onState(false)
-                return@Thread
-            }
-            if (generation.get() != gen) {
-                onState(false)
+                if (generation.get() == gen) onState(false)
                 return@Thread
             }
             val pcm = decoded.pcm
             if (pcm.isEmpty()) {
                 onError("Sprachnachricht ist leer")
-                onState(false)
+                if (generation.get() == gen) onState(false)
                 return@Thread
             }
             val minBuf = try {
@@ -85,26 +83,33 @@ class VoicePlayer(context: Context) {
             } catch (e: Exception) {
                 AppLog.warn("VoicePlayer", "AudioTrack nicht verfuegbar: ${e.message}")
                 onError("Wiedergabe nicht möglich")
-                onState(false)
+                if (generation.get() == gen) onState(false)
                 return@Thread
             }
             if (audio.state != AudioTrack.STATE_INITIALIZED) {
                 AppLog.warn("VoicePlayer", "AudioTrack nicht initialisiert (state=${audio.state})")
                 try { audio.release() } catch (_: Exception) {}
                 onError("Wiedergabe nicht möglich")
-                onState(false)
+                if (generation.get() == gen) onState(false)
                 return@Thread
             }
             preferredSpeakerIfUsbAudio()?.let { device ->
                 try { audio.setPreferredDevice(device) } catch (_: Exception) {}
             }
-            try {
+            // Zwischen Vorbereitung und Start kann stop()/toggle() dazwischenkommen.
+            synchronized(lock) {
+                if (generation.get() != gen) {
+                    try { audio.release() } catch (_: Exception) {}
+                    return@Thread
+                }
                 track = audio
                 playing = true
+            }
+            try {
                 onState(true)
                 audio.play()
                 var offset = 0
-                while (offset < pcm.size && playing && generation.get() == gen) {
+                while (offset < pcm.size && generation.get() == gen) {
                     val count = minOf(1600, pcm.size - offset)
                     val written = audio.write(
                         pcm, offset, count, AudioTrack.WRITE_BLOCKING,
@@ -113,10 +118,10 @@ class VoicePlayer(context: Context) {
                     offset += written
                 }
                 // Rest im Puffer ausspielen lassen (hoechstens etwa die Puffergroesse)
-                if (offset >= pcm.size && playing && generation.get() == gen) {
+                if (offset >= pcm.size && generation.get() == gen) {
                     val remaining = maxOf(0, pcm.size - audio.playbackHeadPosition)
                     val end = System.currentTimeMillis() + remaining * 1000L / Codec2Audio.SAMPLE_RATE + 150L
-                    while (playing && generation.get() == gen && System.currentTimeMillis() < end) {
+                    while (generation.get() == gen && System.currentTimeMillis() < end) {
                         Thread.sleep(30)
                     }
                 }
@@ -124,8 +129,12 @@ class VoicePlayer(context: Context) {
                 AppLog.warn("VoicePlayer", "Wiedergabe abgebrochen: ${e.message}")
                 if (generation.get() == gen) onError("Wiedergabe fehlgeschlagen")
             } finally {
-                if (track === audio) track = null
-                playing = false
+                synchronized(lock) {
+                    if (track === audio) {
+                        track = null
+                        playing = false
+                    }
+                }
                 try { audio.stop() } catch (_: Exception) {}
                 try { audio.release() } catch (_: Exception) {}
                 if (generation.get() == gen) onState(false)
@@ -135,8 +144,12 @@ class VoicePlayer(context: Context) {
 
     fun stop(onState: ((Boolean) -> Unit)? = null) {
         generation.incrementAndGet()
-        playing = false
-        val t = track
+        val t = synchronized(lock) {
+            playing = false
+            val cur = track
+            track = null
+            cur
+        }
         if (t != null) {
             try { t.stop() } catch (_: Exception) {}
         }

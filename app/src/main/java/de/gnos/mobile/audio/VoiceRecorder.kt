@@ -15,6 +15,7 @@ data class VoiceRecordingStatus(
     val active: Boolean = false,
     val samples: Int = 0,
     val maxSamples: Int = Codec2Audio.maxSamples(Codec2Audio.BITRATE_3200),
+    val maxBytes: Int = Codec2Audio.MAX_UPLOAD_BYTES,
 ) {
     val remainingSec: Double
         get() = maxOf(0, maxSamples - samples).toDouble() / Codec2Audio.SAMPLE_RATE
@@ -24,17 +25,34 @@ data class VoiceRecordingStatus(
             return Codec2Audio.HEADER_BYTES + frames * Codec2Audio.bytesPerFrame(Codec2Audio.BITRATE_3200)
         }
     val remainingBytes: Int
-        get() = maxOf(0, Codec2Audio.MAX_UPLOAD_BYTES - usedBytes)
+        get() = maxOf(0, maxBytes - usedBytes)
 }
 
 /**
  * Nimmt das Mikrofon mit 16 kHz Mono auf und rechnet auf 8 kHz herunter.
- * Die Aufnahme stoppt am 10-KB-Limit (Codec2 3200) selbsttaetig; der
- * Fortschritt wird live ueber [status] gemeldet.
+ * Die Aufnahme stoppt am konfigurierten Limit (Standard: 10 KB / 25,58 s fuer Media)
+ * selbsttaetig; der Fortschritt wird live ueber [status] gemeldet.
  */
-class VoiceRecorder {
-    private val maxSamples = Codec2Audio.maxSamples(Codec2Audio.BITRATE_3200)
-    private val _status = MutableStateFlow(VoiceRecordingStatus(maxSamples = maxSamples))
+class VoiceRecorder(maxDurationSec: Double? = null) {
+    private val maxSamples: Int = if (maxDurationSec != null) {
+        minOf(
+            Codec2Audio.maxSamples(Codec2Audio.BITRATE_3200),
+            Codec2Audio.maxSamplesForDuration(maxDurationSec, Codec2Audio.BITRATE_3200),
+        )
+    } else {
+        Codec2Audio.maxSamples(Codec2Audio.BITRATE_3200)
+    }
+    private val maxBytes: Int = if (maxDurationSec != null) {
+        minOf(
+            Codec2Audio.MAX_UPLOAD_BYTES,
+            Codec2Audio.maxBytesForDuration(maxDurationSec, Codec2Audio.BITRATE_3200),
+        )
+    } else {
+        Codec2Audio.MAX_UPLOAD_BYTES
+    }
+    private val _status = MutableStateFlow(
+        VoiceRecordingStatus(maxSamples = maxSamples, maxBytes = maxBytes),
+    )
     val status: StateFlow<VoiceRecordingStatus> = _status.asStateFlow()
 
     private val stopRequested = AtomicBoolean(false)
@@ -50,7 +68,12 @@ class VoiceRecorder {
         stopRequested.set(false)
         cancelled.set(false)
         finished.set(false)
-        _status.value = VoiceRecordingStatus(active = true, samples = 0, maxSamples = maxSamples)
+        _status.value = VoiceRecordingStatus(
+            active = true,
+            samples = 0,
+            maxSamples = maxSamples,
+            maxBytes = maxBytes,
+        )
         worker = Thread({ recordLoop() }, "voice-recorder").also { it.start() }
     }
 
@@ -140,6 +163,7 @@ class VoiceRecorder {
                         active = true,
                         samples = written,
                         maxSamples = maxSamples,
+                        maxBytes = maxBytes,
                     )
                 }
                 if (written >= maxSamples) break

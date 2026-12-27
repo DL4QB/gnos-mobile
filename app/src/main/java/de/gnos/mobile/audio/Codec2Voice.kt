@@ -10,11 +10,18 @@ import de.gnos.mobile.protocol.gnos.Codec2Audio
 object Codec2Voice {
     data class Decoded(val pcm: ShortArray, val bitrate: Int, val durationSec: Double)
 
-    /** Kodiert PCM (8 kHz Mono) als Codec2 3200 mit C2-Kopf, hoechstens 10 KB. */
-    fun encode(pcm: ShortArray): Result<ByteArray> = runCatching {
+    /** Kodiert PCM (8 kHz Mono) als Codec2 3200 mit C2-Kopf, hoechstens 10 KB bzw. [maxDurationSec]. */
+    fun encode(pcm: ShortArray, maxDurationSec: Double? = null): Result<ByteArray> = runCatching {
         val bitrate = Codec2Audio.BITRATE_3200
         val spf = Codec2Audio.samplesPerFrame(bitrate)
-        val maxFrames = Codec2Audio.maxFrames(bitrate)
+        val maxFrames = if (maxDurationSec != null) {
+            minOf(
+                Codec2Audio.maxFrames(bitrate),
+                Codec2Audio.maxFramesForDuration(maxDurationSec, bitrate),
+            )
+        } else {
+            Codec2Audio.maxFrames(bitrate)
+        }
         val frames = minOf(pcm.size / spf, maxFrames)
         if (frames <= 0) error("Aufnahme ist zu kurz")
         val use = if (pcm.size == frames * spf) pcm else pcm.copyOf(frames * spf)

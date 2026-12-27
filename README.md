@@ -344,7 +344,15 @@ bleiben sichtbar.
 <img src="docs/img/bedienung-06-chat.png" width="320">
 
 Im Chat können Sie schreiben, **Dateien** bis 50 kB senden und empfangen (Papierklammer-Symbol)
-sowie die Chat-Verbindung trennen (**Chat trennen**); der Pfeil sendet die Nachricht. Ein Tipp auf **Chat** bei einer Station in **MHeard** verbindet sofort (Route automatisch).
+sowie die Chat-Verbindung trennen (**Chat trennen**); der Pfeil sendet die Nachricht.
+Bei leerem Eingabefeld erscheint stattdessen ein **Mikrofonsymbol**: Damit nehmen Sie eine
+**Sprachnachricht** von höchstens **15 Sekunden** auf (Restzeit und Fortschrittsbalken laufen mit,
+am Limit wird automatisch gestoppt und gesendet; Codec2 3200 wie in Media). Gesendete und
+empfangene Sprachnachrichten erscheinen als anklickbare Sprachblase mit Play/Stopp und Dauer; die
+Übertragung nutzt die bestehende Chat-Dateiübertragung. Empfangene Sprachnachrichten lassen sich
+weiterhin speichern oder teilen.
+
+<img src="docs/img/bedienung-10-sprachnachricht.png" width="320"> Ein Tipp auf **Chat** bei einer Station in **MHeard** verbindet sofort (Route automatisch).
 
 ### Rundruf
 

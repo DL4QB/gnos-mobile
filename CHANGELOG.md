@@ -4,6 +4,11 @@ Neue Einträge ab 26.12.2026. Ältere Versionen stehen in der Git-Historie.
 
 ## Unveröffentlicht
 
+## 1.3.43 – 27.12.2026
+
+- Sprachnachrichten im privaten 1:1-Chat: Mikrofonsymbol in der Eingabezeile (wie bei WhatsApp), Aufnahme maximal 15 Sekunden mit Live-Restzeit und Fortschrittsbalken, automatischer Stopp und automatisches Senden als Codec2 3200 (C2-Kopf, `.c2`).
+- Gesendete und empfangene Sprachnachrichten erscheinen als direkt anklickbare Sprachblasen (Play/Stopp, Dauer) und lassen sich empfangen speichern oder teilen; Übertragung über die bestehende Chat-Dateiübertragung, kompatibel zu gnos-ng 0.47.85.
+
 ## 1.3.42 – 27.12.2026
 
 - Oberfläche an WhatsApp angelehnt: Marke „gnos mobile“ oben deutlich sichtbar, Rufzeichen/Status darunter (auf schmalen Displays mit Umbruch, Status bleibt lesbar), rechts nur Verbinden/Trennen; Einstellungen und App beenden im „Mehr“-Sheet unten.

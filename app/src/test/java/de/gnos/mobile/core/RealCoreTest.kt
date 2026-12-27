@@ -644,6 +644,16 @@ class RealCoreTest {
         }
         assertEquals(0, link.txFrames.size)
 
+        // Gueltige ausgehende Sprachnachricht (.c2) legt Bytes fuer Wiedergabe in Shared-Ablage
+        val voiceBytes = de.gnos.mobile.protocol.gnos.Codec2Audio.wrap(ByteArray(8 * 10) { it.toByte() })
+        core.sendChatFile("DL2XYZ", "voice-12345.c2", voiceBytes)
+        awaitCond {
+            core.messages.value.any { it.file?.name == "voice-12345.c2" }
+        }
+        val voiceFile = core.messages.value.first { it.file?.name == "voice-12345.c2" }.file!!
+        assertTrue(voiceFile.storedName.isNotBlank())
+        assertTrue(voiceBytes.contentEquals(core.readSharedFile(voiceFile.storedName)))
+
         core.disconnectLink()
         awaitCond { core.link.value == LinkState.Closed }
         scope.cancel()

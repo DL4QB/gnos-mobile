@@ -1,5 +1,7 @@
 package de.gnos.mobile.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,10 +53,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +76,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import de.gnos.mobile.R
+import de.gnos.mobile.audio.Codec2Voice
+import de.gnos.mobile.audio.VoicePlayer
+import de.gnos.mobile.audio.VoiceRecorder
+import de.gnos.mobile.audio.VoiceRecordingStatus
 import de.gnos.mobile.core.AppSettings
 import de.gnos.mobile.core.BroadcastMessage
 import de.gnos.mobile.core.ChatFileInfo
@@ -83,6 +92,12 @@ import de.gnos.mobile.core.FileTransferState
 import de.gnos.mobile.core.MAX_CHAT_FILE_BYTES
 import de.gnos.mobile.core.PeerState
 import de.gnos.mobile.core.isRadio
+import de.gnos.mobile.protocol.gnos.Codec2Audio
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ChatScreen(
@@ -469,9 +484,115 @@ private fun ChatDetailView(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var pendingRadioFile by remember { mutableStateOf<PickedFileResult.Ok?>(null) }
     var filePickError by remember { mutableStateOf<String?>(null) }
     var pendingSaveFile by remember { mutableStateOf<ChatFileInfo?>(null) }
+
+    var recorder by remember { mutableStateOf<VoiceRecorder?>(null) }
+    val fallbackStatus = remember {
+        MutableStateFlow(
+            VoiceRecordingStatus(
+                maxSamples = Codec2Audio.maxSamplesForDuration(Codec2Audio.CHAT_MAX_DURATION_SEC),
+                maxBytes = Codec2Audio.maxBytesForDuration(Codec2Audio.CHAT_MAX_DURATION_SEC),
+            ),
+        )
+    }
+    val recStatus by (recorder?.status ?: fallbackStatus).collectAsState()
+    var encodingVoice by remember { mutableStateOf(false) }
+    val latestPeer = rememberUpdatedState(peer)
+    val player = remember { VoicePlayer(context) }
+    var playingTransferId by remember { mutableStateOf<String?>(null) }
+    val latestRecorder = rememberUpdatedState(recorder)
+
+    DisposableEffect(peer) {
+        onDispose {
+            latestRecorder.value?.cancel()
+            recorder = null
+            player.stop()
+            playingTransferId = null
+        }
+    }
+
+    // Waehrend der Aufnahme verwirft die Zurueck-Taste die Aufnahme statt den Chat zu schliessen.
+    BackHandler(enabled = recorder != null) {
+        recorder?.cancel()
+        recorder = null
+    }
+
+    fun toggleVoicePlayback(transferId: String, bytes: ByteArray) {
+        if (playingTransferId == transferId) {
+            player.stop { scope.launch { if (playingTransferId == transferId) playingTransferId = null } }
+            return
+        }
+        player.stop()
+        playingTransferId = null
+        player.toggle(
+            bytes,
+            onState = { playing ->
+                scope.launch {
+                    if (playing) {
+                        playingTransferId = transferId
+                    } else if (playingTransferId == transferId) {
+                        playingTransferId = null
+                    }
+                }
+            },
+            onError = { msg ->
+                scope.launch {
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+        )
+    }
+
+    fun startVoiceRecording() {
+        if (!hasCallsign || recorder != null || encodingVoice) return
+        player.stop()
+        playingTransferId = null
+        val startedPeer = peer
+        val rec = VoiceRecorder(maxDurationSec = Codec2Audio.CHAT_MAX_DURATION_SEC)
+        recorder = rec
+        rec.start { pcm, error ->
+            scope.launch {
+                if (recorder !== rec) return@launch
+                recorder = null
+                if (error != null) {
+                    Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                if (pcm == null || pcm.isEmpty()) {
+                    Toast.makeText(context, "Aufnahme zu kurz", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                encodingVoice = true
+                val result = withContext(Dispatchers.IO) {
+                    Codec2Voice.encode(pcm, Codec2Audio.CHAT_MAX_DURATION_SEC)
+                }
+                encodingVoice = false
+                if (latestPeer.value != startedPeer) return@launch
+                result.onSuccess { bytes ->
+                    onSendFile("voice-${System.currentTimeMillis()}.c2", bytes)
+                }.onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        "Sprachnachricht nicht sendbar: ${err.message ?: "Fehler"}",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+    }
+
+    val recordPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            startVoiceRecording()
+        } else {
+            Toast.makeText(context, "Mikrofon-Berechtigung fehlt", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val openDocLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -622,22 +743,59 @@ private fun ChatDetailView(
             items(messages) { msg ->
                 val file = msg.file
                 if (file != null) {
-                    FileTransferBubble(
-                        sender = if (msg.outgoing) "Ich" else msg.peer,
-                        file = file,
-                        timeMs = msg.timeMs,
-                        outgoing = msg.outgoing,
-                        onCancel = { onCancelFile(file.transferId) },
-                        onSaveAs = {
-                            pendingSaveFile = file
-                            saveDocLauncher.launch(file.name)
-                        },
-                        onShare = {
-                            if (!shareBytes(context, file.name, storedName = file.storedName)) {
-                                Toast.makeText(context, "Teilen nicht möglich", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                    )
+                    val voiceBytes = remember(file.storedName, file.state) {
+                        if (file.state == FileTransferState.DONE &&
+                            file.storedName.isNotBlank() &&
+                            Codec2Audio.isVoiceFileName(file.name)
+                        ) {
+                            onReadSharedFile(file.storedName)
+                        } else {
+                            null
+                        }
+                    }
+                    val voiceDuration = remember(voiceBytes, file.name) {
+                        if (voiceBytes != null && Codec2Audio.isChatVoice(file.name, voiceBytes)) {
+                            Codec2Audio.durationSec(voiceBytes)
+                        } else {
+                            -1.0
+                        }
+                    }
+                    if (voiceBytes != null && voiceDuration > 0.0) {
+                        VoiceMessageBubble(
+                            sender = if (msg.outgoing) "Ich" else msg.peer,
+                            timeMs = msg.timeMs,
+                            outgoing = msg.outgoing,
+                            durationSec = voiceDuration,
+                            playing = playingTransferId == file.transferId,
+                            onTogglePlay = { toggleVoicePlayback(file.transferId, voiceBytes) },
+                            onSaveAs = {
+                                pendingSaveFile = file
+                                saveDocLauncher.launch(file.name)
+                            },
+                            onShare = {
+                                if (!shareBytes(context, file.name, storedName = file.storedName)) {
+                                    Toast.makeText(context, "Teilen nicht möglich", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        )
+                    } else {
+                        FileTransferBubble(
+                            sender = if (msg.outgoing) "Ich" else msg.peer,
+                            file = file,
+                            timeMs = msg.timeMs,
+                            outgoing = msg.outgoing,
+                            onCancel = { onCancelFile(file.transferId) },
+                            onSaveAs = {
+                                pendingSaveFile = file
+                                saveDocLauncher.launch(file.name)
+                            },
+                            onShare = {
+                                if (!shareBytes(context, file.name, storedName = file.storedName)) {
+                                    Toast.makeText(context, "Teilen nicht möglich", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        )
+                    }
                 } else {
                     MessageBubble(
                         sender = if (msg.outgoing) "Ich" else msg.peer,
@@ -661,47 +819,222 @@ private fun ChatDetailView(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = onInputChange,
-                placeholder = { Text("Nachricht") },
-                singleLine = false,
-                minLines = 1,
-                maxLines = 5,
-                modifier = Modifier.weight(1f),
+        if (encodingVoice) {
+            Text(
+                text = "Sprachnachricht wird kodiert …",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 4.dp),
             )
-            OutlinedIconButton(
-                onClick = { openDocLauncher.launch(arrayOf("*/*")) },
-                enabled = hasCallsign,
-                modifier = Modifier.size(48.dp),
+        }
+
+        if (recorder != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_attach),
-                    contentDescription = "Datei senden",
-                    modifier = Modifier.size(22.dp),
-                )
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Aufnahme läuft …",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = HudText,
+                        )
+                        Text(
+                            text = "Noch ${fmtVoiceOne(recStatus.remainingSec)} s",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = {
+                            (recStatus.samples.toFloat() / recStatus.maxSamples.coerceAtLeast(1).toFloat())
+                                .coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                recorder?.cancel()
+                                recorder = null
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("Abbrechen")
+                        }
+                        Button(
+                            onClick = { recorder?.stop() },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("Senden")
+                        }
+                    }
+                }
             }
-            Button(
-                onClick = onSend,
-                enabled = hasCallsign && input.isNotBlank(),
-                modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-                contentPadding = PaddingValues(0.dp),
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_send),
-                    contentDescription = "Senden",
-                    modifier = Modifier.size(20.dp),
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = onInputChange,
+                    placeholder = { Text("Nachricht") },
+                    singleLine = false,
+                    minLines = 1,
+                    maxLines = 5,
+                    modifier = Modifier.weight(1f),
                 )
+                OutlinedIconButton(
+                    onClick = { openDocLauncher.launch(arrayOf("*/*")) },
+                    enabled = hasCallsign && !encodingVoice,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_attach),
+                        contentDescription = "Datei senden",
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                if (input.isNotBlank()) {
+                    Button(
+                        onClick = onSend,
+                        enabled = hasCallsign && !encodingVoice,
+                        modifier = Modifier.size(48.dp),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_send),
+                            contentDescription = "Senden",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                startVoiceRecording()
+                            } else {
+                                recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        enabled = hasCallsign && !encodingVoice,
+                        modifier = Modifier.size(48.dp),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_mic),
+                            contentDescription = "Sprachnachricht aufnehmen",
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
             }
         }
     }
 }
+
+@Composable
+private fun VoiceMessageBubble(
+    sender: String,
+    timeMs: Long,
+    outgoing: Boolean,
+    durationSec: Double,
+    playing: Boolean,
+    onTogglePlay: () -> Unit,
+    onSaveAs: () -> Unit,
+    onShare: () -> Unit,
+) {
+    val alignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart
+    val containerColor = if (outgoing) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = alignment,
+    ) {
+        Surface(
+            color = containerColor,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .heightIn(min = 48.dp)
+                .clickable(onClick = onTogglePlay),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "$sender • ${formatTime(timeMs)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (playing) "■" else "▶",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "Sprachnachricht · ${formatVoiceSeconds(durationSec)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = HudText,
+                    )
+                }
+                if (!outgoing) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onSaveAs,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                        ) {
+                            Text("Speichern unter", maxLines = 1, softWrap = false)
+                        }
+                        OutlinedButton(
+                            onClick = onShare,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                        ) {
+                            Text("Teilen")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun fmtVoiceOne(value: Double): String = String.format(Locale.GERMANY, "%.1f", value)
+
+private fun formatVoiceSeconds(sec: Double): String = if (sec <= 0.0) "0,0 s" else "${fmtVoiceOne(sec)} s"
 
 @Composable
 private fun FileTransferBubble(

@@ -586,11 +586,30 @@ class RealCore(
                     detail = if (ok) "Gesendet" else translateFileError(detail),
                 )
             }
+            val storedName = if (de.gnos.mobile.protocol.gnos.Codec2Audio.isChatVoice(safeName, data)) {
+                try {
+                    store.saveSharedFile(data)
+                } catch (e: Exception) {
+                    AppLog.warn("Chat", "Sprachnachricht nicht speicherbar: ${e.message}")
+                    ""
+                }
+            } else {
+                ""
+            }
             val initialDetail = if (session.connected) "Warte auf Annahme …" else "Verbinde …"
             addFileMessage(
                 name,
                 true,
-                ChatFileInfo(sender.transferId, safeName, sender.size, 0, sender.wireSize, FileTransferState.TRANSFERRING, initialDetail),
+                ChatFileInfo(
+                    sender.transferId,
+                    safeName,
+                    sender.size,
+                    0,
+                    sender.wireSize,
+                    FileTransferState.TRANSFERRING,
+                    initialDetail,
+                    storedName = storedName,
+                ),
             )
             if (!session.connected) {
                 session.pendingFileSend = sendSession
