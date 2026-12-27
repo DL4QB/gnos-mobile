@@ -1,7 +1,7 @@
 # Vorgemerkte Erweiterungen
 
 Stand 21.12.2026: **Alle vorgemerkten Punkte und die Erweiterungen 1.3.0 sind umgesetzt**
-(Dateiuebertragung 1:1-Chat, Mail-Anhaenge bis 50 kB, In-App-Update mit APK-Aufraeumen,
+(Dateiuebertragung 1:1-Chat, Mail-Anhaenge bis 10 kB, In-App-Update mit APK-Aufraeumen,
 Rundruf-Nachholen, Convers direkt Kanal 262, Media letztes Bild/6-KB-Kompression, Yaesu FT-991A,
 1:1-Verbindungsliste mit DL4QB-2-Weg, Postfach Gesendet, Benachrichtigungen fuer Post/Chat/Rundruf,
 Bake immer aktiv).
@@ -15,7 +15,7 @@ Reihenfolge nach Aufwand gegen Nutzen:
 | 3 | Eigenes App-Symbol | klein | Aussehen | umgesetzt |
 | 4 | Digipeater-Wege | mittel | hoch | umgesetzt |
 | 5 | Abgebrochene Mail fortsetzen | groß | mittel | umgesetzt |
-| 6 | Dateien im 1:1-Chat und Mail-Anhaenge (bis 50 kB) | mittel | hoch | umgesetzt |
+| 6 | Dateien im 1:1-Chat und Mail-Anhaenge (bis 10 kB) | mittel | hoch | umgesetzt |
 | 7 | Mail ueber die naechste gehoerte Station | mittel | hoch | umgesetzt |
 | 8 | Rundrufe von der Server-Mailbox nachholen (BCSYNC, ohne Datenbank) | mittel | hoch | umgesetzt 21.12.2026 |
 | 9 | Convers-Modus (Kanal, Einladung/Zustimmung, Mitglieder, Thema) | mittel | hoch | umgesetzt 21.12.2026 |

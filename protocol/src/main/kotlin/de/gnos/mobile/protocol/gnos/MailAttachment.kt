@@ -6,13 +6,13 @@ import java.nio.charset.StandardCharsets
  * Kleiner Dateianhang im weiterleitbaren Mailtext, bytegenau kompatibel zu
  * gnos_ng/mail_attachment.py.
  *
- * Base85 (wie Python ``base64.b85encode``) haelt auch 50 kB Binaerdaten unter
+ * Base85 (wie Python ``base64.b85encode``) haelt auch 10 kB Binaerdaten unter
  * dem 64-KiB-Limit der Mail.  Alte Stationen speichern den Text unveraendert
  * und leiten ihn weiter.  Fehlerhafte oder fremde Anhangdaten bleiben beim
  * Entpacken als Originaltext sichtbar.
  */
 
-const val MAX_ATTACHMENT = 50000
+const val MAX_ATTACHMENT = 10000
 const val ATTACHMENT_MARKER = "\n\nGNOS-ATTACHMENT/1 "
 const val ATTACHMENT_END = "\nGNOS-ATTACHMENT-END"
 
@@ -101,7 +101,7 @@ fun b85decode(text: String): ByteArray? {
  */
 fun packAttachment(body: String, name: String, data: ByteArray): String {
     if (data.size > MAX_ATTACHMENT) {
-        throw IllegalArgumentException("Attachment exceeds 50 kB (50,000 bytes).")
+        throw IllegalArgumentException("Attachment exceeds 10 kB (10,000 bytes).")
     }
     val safeName = attachmentFilename(name)
     val sha = sha256Hex(data)

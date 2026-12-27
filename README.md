@@ -56,7 +56,7 @@ dann kommen auch die Updates automatisch über den Play Store.
 
 | | |
 |---|---|
-| **Postfach** | Mails schreiben, senden, abholen – mit Anhängen bis 50 kB; an E-Mail-Adressen wie `name@darc.de` auch über das Internet-Gateway. Gesendete Mails im eigenen Ordner. |
+| **Postfach** | Mails schreiben, senden, abholen – mit Anhängen bis 10 kB; an E-Mail-Adressen wie `name@darc.de` auch über das Internet-Gateway. Gesendete Mails im eigenen Ordner. |
 | **Chat 1:1** | Direkt mit einer Station schreiben, Textdateien (10 kB) und Sprachnachrichten (max. 15 s) austauschen. Die App sucht die Route automatisch per DSR und bevorzugt dabei den Forwarder; ein manueller Digipeater-Weg ist nicht mehr nötig. Standardmaessig nutzt sie dafuer **Relay (Knotenkette)** (abschaltbar in den Einstellungen): der Chat wird ueber mehrere Knoten hop-by-hop aufgebaut; faellt das aus, greift automatisch der bisherige Weg. |
 | **Rundruf** | Eine Nachricht an alle, die zuhören. Verpasste Rundrufe holt die App auf Wunsch von der Server-Mailbox nach. |
 | **Convers** | Der Konferenz-Kanal: ein Tipp, und die App verbindet sich über `DL4QB-2` direkt in Kanal 262. |
@@ -304,7 +304,7 @@ die Monitor-Leiste einzeilig das letzte Paket.
   Mail über den Mail-Forwarder an das Internet-Gateway; Antworten aus dem Internet kommen als
   normale Mail im Postfach an.
 - **Gesendet:** zeigt alle erfolgreich gesendeten Mails; mit **Eingang** zurück zur Hauptliste.
-- Mails mit Anhang (bis 50 kB) lassen sich direkt öffnen, speichern und teilen.
+- Mails mit Anhang (bis 10 kB) lassen sich direkt öffnen, speichern und teilen.
 - **Weiterleiten:** In einer geöffneten Mail den Knopf **Weiterleiten** tippen; Betreff
   (mit `Fwd:`) und Originaltext sind vorbelegt, ein Anhang wird mit übernommen. Nur der
   Empfänger wird neu eingetragen.

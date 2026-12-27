@@ -71,7 +71,7 @@ import de.gnos.mobile.protocol.gnos.attachmentFilename
 import de.gnos.mobile.protocol.gnos.packAttachment
 import de.gnos.mobile.protocol.gnos.unpackAttachment
 
-// Anhang (max. 50 kB) ueber Konfigurationswechsel/Tabwechsel erhalten.
+// Anhang (max. 10 kB) ueber Konfigurationswechsel/Tabwechsel erhalten.
 private val AttachmentSaver = listSaver<Attachment?, Any>(
     save = { att ->
         if (att == null) emptyList()
@@ -388,11 +388,9 @@ private fun MailListItem(
     val shape = RoundedCornerShape(13.dp)
     val partner = (if (mail.state == MailState.RECEIVED) mail.from else mail.to)
         .ifBlank { if (mail.from.isNotBlank()) mail.from else mail.to }
-    val station = stationColor(partner)
+    // Nur ungelesene Mails erhalten eine dezente Cyan-Hervorhebung im HUD-Stil
     val baseColor = if (unread) Color(0xCC0A2635) else HudCardGlass
-    val tintColor = station?.bg?.copy(alpha = if (unread) 0.34f else 0.18f) ?: Color.Transparent
-    val borderColor = station?.border?.copy(alpha = if (unread) 0.70f else 0.34f)
-        ?: if (unread) HudAccentLine else HudBorder.copy(alpha = 0.85f)
+    val borderColor = if (unread) HudAccentLine else HudBorder.copy(alpha = 0.85f)
     val weight = if (unread) FontWeight.Bold else FontWeight.SemiBold
     val initial = partner.trim().trimStart('-').take(1).uppercase().ifEmpty { "?" }
 
@@ -401,7 +399,6 @@ private fun MailListItem(
             .fillMaxWidth()
             .clip(shape)
             .background(baseColor)
-            .background(tintColor)
             .border(1.dp, borderColor, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 10.dp),
@@ -411,11 +408,10 @@ private fun MailListItem(
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(station?.bg?.copy(alpha = if (unread) 0.50f else 0.30f) ?: HudNavActive)
+                .background(if (unread) HudAccentSoft else HudNavActive)
                 .border(
                     1.dp,
-                    station?.border?.copy(alpha = if (unread) 0.90f else 0.55f)
-                        ?: if (unread) HudAccentLine else HudBorder,
+                    if (unread) HudAccentLine else HudBorder,
                     CircleShape,
                 ),
             contentAlignment = Alignment.Center,
@@ -424,7 +420,7 @@ private fun MailListItem(
                 text = initial,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = station?.fg ?: if (unread) HudAccent else HudNavText,
+                color = if (unread) HudAccent else HudNavText,
             )
         }
         Spacer(Modifier.width(10.dp))
@@ -805,7 +801,7 @@ private fun MailComposeView(
                     modifier = Modifier.heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
-                    Text(if (attachment == null) "Anhang (max. 50 kB)" else "Anhang ersetzen")
+                    Text(if (attachment == null) "Anhang (max. 10 kB)" else "Anhang ersetzen")
                 }
                 if (attachment != null) {
                     Text(

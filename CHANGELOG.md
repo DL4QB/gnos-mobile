@@ -4,6 +4,12 @@ Neue Einträge ab 26.12.2026. Ältere Versionen stehen in der Git-Historie.
 
 ## Unveröffentlicht
 
+## 1.3.45 – 27.12.2026
+
+- Postfach: Nur ungelesene Mails sind dezent farbig hinterlegt (passend zur HUD-Palette in Cyan/Teal statt Lila); gelesene und gesendete Mails bleiben neutral dunkel.
+- MHeard: Buttons „Chat“ und „Mail“ in Cyan; Rufzeichen mit Medium etwas größer (17 sp, fett); die Zeile „Weg: direkt / über …“ etwas heller dargestellt.
+- Mail-Anhänge: Höchstgrenze von 50 kB auf 10 kB (10.000 Byte) gesenkt, inklusive Prüfung beim Packen/Entpacken, Oberflächenlabel und README.
+
 ## 1.3.44 – 27.12.2026
 
 - Chat-Kopfzeile: „Chat trennen“ deutlich orange hervorgehoben, Zurück-Pfeil cyan; Postfach-Mails dezent je Gegenstelle eingefärbt; Monitor-Zeile („MONITOR“, Ein-/Ausklappen) in abgestimmtem Rot.

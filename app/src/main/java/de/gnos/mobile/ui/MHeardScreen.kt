@@ -1,5 +1,6 @@
 package de.gnos.mobile.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,9 +27,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.gnos.mobile.core.MHeardEntry
 
 /**
@@ -145,7 +148,8 @@ private fun MHeardListItem(
             ) {
                 Text(
                     text = "${entry.call} • ${entry.medium.name}",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
@@ -158,7 +162,7 @@ private fun MHeardListItem(
             Text(
                 text = if (entry.path.isEmpty()) "Weg: direkt" else "Weg: über ${entry.path}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Color(0xFFA8C8DA),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -172,6 +176,8 @@ private fun MHeardListItem(
                 )
             }
             Spacer(Modifier.height(8.dp))
+            val actionColors = ButtonDefaults.outlinedButtonColors(contentColor = HudAccent)
+            val actionBorder = BorderStroke(1.dp, HudAccentLine)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -179,12 +185,16 @@ private fun MHeardListItem(
                 OutlinedButton(
                     onClick = onOpenChat,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    colors = actionColors,
+                    border = actionBorder,
                 ) {
                     Text("Chat")
                 }
                 OutlinedButton(
                     onClick = onComposeMail,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    colors = actionColors,
+                    border = actionBorder,
                 ) {
                     Text("Mail")
                 }
