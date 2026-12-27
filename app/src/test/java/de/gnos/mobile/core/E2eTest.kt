@@ -170,32 +170,32 @@ class E2eTest {
             check(dialIns() == dialInsBefore) { "Mail kam nicht ueber den offenen Chat" }
 
             // Chat-Datei App -> PC (mit sha256-Vergleich)
-            val appChatBytes = ByteArray(4096) { i -> ((i * 37 + 13) and 0xFF).toByte() }
+            val appChatBytes = ByteArray(4096) { i -> ('a'.code + (i % 26)).toByte() }
             val appChatSha = sha256Hex(appChatBytes)
-            core.sendChatFile("DL2XYZ-2", "app-zu-pc.bin", appChatBytes)
+            core.sendChatFile("DL2XYZ-2", "app-zu-pc.txt", appChatBytes)
             await("Chat-Datei App->PC abgeschlossen", 90) {
                 core.messages.value.any {
-                    it.outgoing && it.file?.name == "app-zu-pc.bin" &&
+                    it.outgoing && it.file?.name == "app-zu-pc.txt" &&
                         it.file?.state == FileTransferState.DONE
                 }
             }
             await("Chat-Datei mit sha256 beim PC angekommen", 90) {
                 val st = pc()
-                "app-zu-pc.bin" in st && appChatSha in st
+                "app-zu-pc.txt" in st && appChatSha in st
             }
 
             // Chat-Datei PC -> App (mit sha256-Vergleich)
-            val pcChatBytes = ByteArray(4321) { i -> ((i * 53 + 7) and 0xFF).toByte() }
+            val pcChatBytes = ByteArray(4321) { i -> ('A'.code + (i % 26)).toByte() }
             val pcChatSha = sha256Hex(pcChatBytes)
-            val pcSrcFile = File(tmp, "pc-zu-app.bin").apply { writeBytes(pcChatBytes) }
+            val pcSrcFile = File(tmp, "pc-zu-app.txt").apply { writeBytes(pcChatBytes) }
             server.command("sendfile ${pcSrcFile.absolutePath}")
             await("Chat-Datei PC->App in der App", 90) {
                 core.messages.value.any {
-                    !it.outgoing && it.file?.name == "pc-zu-app.bin" &&
+                    !it.outgoing && it.file?.name == "pc-zu-app.txt" &&
                         it.file?.state == FileTransferState.DONE
                 }
             }
-            val recMsg = core.messages.value.last { !it.outgoing && it.file?.name == "pc-zu-app.bin" }
+            val recMsg = core.messages.value.last { !it.outgoing && it.file?.name == "pc-zu-app.txt" }
             val recBytes = core.readSharedFile(recMsg.file!!.storedName)
             assertNotNull("Empfangene Chat-Datei nicht lesbar", recBytes)
             assertEquals("Chat-Datei PC->App sha256", pcChatSha, sha256Hex(recBytes!!))

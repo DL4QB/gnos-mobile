@@ -57,7 +57,7 @@ dann kommen auch die Updates automatisch über den Play Store.
 | | |
 |---|---|
 | **Postfach** | Mails schreiben, senden, abholen – mit Anhängen bis 50 kB; an E-Mail-Adressen wie `name@darc.de` auch über das Internet-Gateway. Gesendete Mails im eigenen Ordner. |
-| **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Die App sucht die Route automatisch per DSR und bevorzugt dabei den Forwarder; ein manueller Digipeater-Weg ist nicht mehr nötig. Standardmaessig nutzt sie dafuer **Relay (Knotenkette)** (abschaltbar in den Einstellungen): der Chat wird ueber mehrere Knoten hop-by-hop aufgebaut; faellt das aus, greift automatisch der bisherige Weg. |
+| **Chat 1:1** | Direkt mit einer Station schreiben, Textdateien (10 kB) und Sprachnachrichten (max. 15 s) austauschen. Die App sucht die Route automatisch per DSR und bevorzugt dabei den Forwarder; ein manueller Digipeater-Weg ist nicht mehr nötig. Standardmaessig nutzt sie dafuer **Relay (Knotenkette)** (abschaltbar in den Einstellungen): der Chat wird ueber mehrere Knoten hop-by-hop aufgebaut; faellt das aus, greift automatisch der bisherige Weg. |
 | **Rundruf** | Eine Nachricht an alle, die zuhören. Verpasste Rundrufe holt die App auf Wunsch von der Server-Mailbox nach. |
 | **Convers** | Der Konferenz-Kanal: ein Tipp, und die App verbindet sich über `DL4QB-2` direkt in Kanal 262. |
 | **Media** | Bilder und Sprachnachrichten anschauen, aufnehmen und senden: auf Funk die letzten 2 Medien, per HAMNET alle – immer nur auf Knopfdruck. |
@@ -343,8 +343,9 @@ bleiben sichtbar.
 
 <img src="docs/img/bedienung-06-chat.png" width="320">
 
-Im Chat können Sie schreiben, **Dateien** bis 50 kB senden und empfangen (Papierklammer-Symbol)
+Im Chat können Sie schreiben, **Textdateien** (z. B. `.txt`, `.md`, `.csv`, `.log`; höchstens 10 kB) senden und empfangen (Papierklammer-Symbol)
 sowie die Chat-Verbindung trennen (**Chat trennen**); der Pfeil sendet die Nachricht.
+Bei einer Relay-Verbindung erscheint beim Antippen von Datei oder Mikrofon ein Hinweis, dass Dateien und Sprachnachrichten nur in einer direkten 1:1-Verbindung auf demselben Medium (HAMNET oder UKW) funktionieren; über Relay werden nur Textnachrichten übertragen.
 Bei leerem Eingabefeld erscheint stattdessen ein **Mikrofonsymbol**: Damit nehmen Sie eine
 **Sprachnachricht** von höchstens **15 Sekunden** auf (Restzeit und Fortschrittsbalken laufen mit,
 am Limit wird automatisch gestoppt und gesendet; Codec2 3200 wie in Media). Gesendete und
@@ -394,6 +395,8 @@ Eine Convers-Einladung einer anderen Station erscheint als Fenster mit **„Anne
 
 ### Media (Bilder und Sprachnachrichten)
 
+<img src="docs/img/bedienung-11-media.png" width="320">
+
 Der Bereich **„Media“** holt Bilder und Sprachnachrichten aus der Media-Pinnwand der
 Server-Mailbox – **nur auf Knopfdruck**, nie automatisch:
 
@@ -406,6 +409,7 @@ Die drei Aktionen **„Abholen“**, **„Bild“** und **„Audio“** stehen g
 - **Gelöschte Bilder:** Wird ein Bild auf CSL/der Server-Mailbox gelöscht, entfernt der nächste
   Druck auf „Abholen“ es auch auf dem Handy. Bei HAMNET verschwinden auch Bilder, die der Server
   nicht mehr führt (auch wenn keine Löschmeldung mehr vorliegt).
+- **„Kamera“** öffnet die eingebaute Kamera; das Foto wird wie ein ausgewähltes Bild **lokal auf höchstens 6 KB** komprimiert und vor dem Senden angezeigt.
 - **„Bild“** öffnet die Galerie und komprimiert das Bild **lokal auf höchstens 6 KB**
   (WebP, max. 640×480). Danach zeigt die App eine Vorschau mit optionalem Beschriftungsfeld;
   erst **„Senden“** überträgt es in die Media-Pinnwand, **„Abbrechen“** verwirft es.

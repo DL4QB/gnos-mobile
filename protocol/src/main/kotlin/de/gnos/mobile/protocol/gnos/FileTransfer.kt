@@ -377,6 +377,7 @@ class FileReceiver(
     private val autoAccept: Boolean = true,
     private val receiveDir: String = "",
     private val existing: (String) -> Boolean = { false },
+    private val contentFilter: ((filename: String, data: ByteArray) -> String?)? = null,
 ) {
     /** Empfangene, gepruefte Datei. */
     data class ReceivedFile(
@@ -493,6 +494,12 @@ class FileReceiver(
         val name = progressName(tid)
         val (file, error) = finish(tid)
         if (file != null) {
+            val reject = contentFilter?.invoke(file.filename, file.data)
+            if (reject != null) {
+                sendAck(tid, false, reject, "END")
+                onRefused?.invoke(file.filename, reject)
+                return
+            }
             sendAck(tid, true, fullPath(file.filename), "END")
             onFinished?.invoke(file)
         } else {

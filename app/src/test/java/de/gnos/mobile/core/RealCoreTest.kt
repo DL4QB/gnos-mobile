@@ -634,7 +634,7 @@ class RealCoreTest {
         awaitCond { core.messages.value.any { it.file?.state == FileTransferState.FAILED } }
         assertEquals(0, link.txFrames.size)
 
-        // Uebergrosse Datei (> 50.000 Byte) wird sofort abgelehnt
+        // Uebergrosse Datei (> 10 kB) wird sofort abgelehnt
         core.saveSettings(core.settings.value.copy(txAllowed = true))
         core.sendChatFile("DL2XYZ", "gross.bin", ByteArray(MAX_CHAT_FILE_BYTES + 1))
         awaitCond {

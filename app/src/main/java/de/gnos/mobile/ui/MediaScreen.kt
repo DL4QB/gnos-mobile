@@ -2,6 +2,7 @@ package de.gnos.mobile.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
 import de.gnos.mobile.audio.Codec2Voice
 import de.gnos.mobile.audio.VoicePlayer
 import de.gnos.mobile.audio.VoiceRecorder
@@ -72,6 +74,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 
 private data class PendingVoice(val bytes: ByteArray, val durationSec: Double)
@@ -104,6 +107,8 @@ fun MediaScreen(
     var compressing by remember { mutableStateOf(false) }
     var encodingVoice by remember { mutableStateOf(false) }
     var pendingSave by remember { mutableStateOf<MediaImage?>(null) }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var cameraFile by remember { mutableStateOf<File?>(null) }
     var recorder by remember { mutableStateOf<VoiceRecorder?>(null) }
     val fallbackStatus = remember { MutableStateFlow(VoiceRecordingStatus()) }
     val recStatus by (recorder?.status ?: fallbackStatus).collectAsState()
@@ -204,16 +209,14 @@ fun MediaScreen(
         ).show()
     }
 
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    fun compressPickedImage(uri: Uri, cleanup: () -> Unit = {}) {
         compressing = true
         localStatus = "Bild wird komprimiert …"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 compressImageForMedia(context, uri, MAX_MEDIA_BYTES)
             }
+            cleanup()
             compressing = false
             result.onSuccess { img ->
                 localStatus = null
@@ -225,7 +228,45 @@ fun MediaScreen(
         }
     }
 
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) compressPickedImage(uri)
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { ok ->
+        val file = cameraFile
+        val uri = cameraUri
+        cameraFile = null
+        cameraUri = null
+        if (ok && uri != null) {
+            compressPickedImage(uri) { file?.delete() }
+        } else {
+            file?.delete()
+        }
+    }
+
     val busy = media.busy || compressing || recorder != null || encodingVoice
+
+    fun startCamera() {
+        if (!hasCallsign || busy) return
+        try {
+            val dir = File(context.cacheDir, "camera")
+            dir.mkdirs()
+            val file = File(dir, "cam_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            cameraFile = file
+            cameraUri = uri
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            cameraFile?.delete()
+            cameraFile = null
+            cameraUri = null
+            localStatus = "Kamera nicht verfügbar"
+        }
+    }
     val mediaWorkBusy = compressing || recorder != null || encodingVoice
     LaunchedEffect(mediaWorkBusy) { onBusyChange(mediaWorkBusy) }
     DisposableEffect(Unit) {
@@ -436,61 +477,83 @@ fun MediaScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val actionPadding = PaddingValues(horizontal = 4.dp)
-                    OutlinedButton(
-                        onClick = onFetch,
-                        enabled = hasCallsign && !busy,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        contentPadding = actionPadding,
+                val actionPadding = PaddingValues(horizontal = 4.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_refresh),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Abholen", maxLines = 1, softWrap = false)
+                        OutlinedButton(
+                            onClick = onFetch,
+                            enabled = hasCallsign && !busy,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = actionPadding,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_refresh),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Abholen", maxLines = 1, softWrap = false)
+                        }
+                        OutlinedButton(
+                            onClick = { picker.launch(arrayOf("image/*")) },
+                            enabled = hasCallsign && !busy,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = actionPadding,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_nav_media),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Bild", maxLines = 1, softWrap = false)
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { picker.launch(arrayOf("image/*")) },
-                        enabled = hasCallsign && !busy,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        contentPadding = actionPadding,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_nav_media),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Bild", maxLines = 1, softWrap = false)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                PackageManager.PERMISSION_GRANTED
-                            if (granted) {
-                                startVoiceRecording()
-                            } else {
-                                recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        },
-                        enabled = hasCallsign && !busy,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        contentPadding = actionPadding,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_mic),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Audio", maxLines = 1, softWrap = false)
+                        OutlinedButton(
+                            onClick = { startCamera() },
+                            enabled = hasCallsign && !busy,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = actionPadding,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_camera),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Kamera", maxLines = 1, softWrap = false)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                    PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    startVoiceRecording()
+                                } else {
+                                    recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            enabled = hasCallsign && !busy,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = actionPadding,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mic),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Audio", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
                 if (status.isNotBlank()) {
@@ -518,9 +581,9 @@ fun MediaScreen(
             item {
                 Text(
                     text = if (isHamnet) {
-                        "Noch kein Medium. „Abholen“ holt alle Medien aus Media; „Bild“ sendet ein Bild, „Audio“ nimmt eine Sprachnachricht auf (max. 10 KB)."
+                        "Noch kein Medium. „Abholen“ holt alle Medien aus Media; „Bild“ wählt ein Bild, „Kamera“ nimmt ein Foto auf, „Audio“ nimmt eine Sprachnachricht auf (max. 10 KB)."
                     } else {
-                        "Noch kein Medium. „Abholen“ holt die letzten 2 Medien; „Bild“ sendet ein Bild, „Audio“ nimmt eine Sprachnachricht auf (max. 10 KB)."
+                        "Noch kein Medium. „Abholen“ holt die letzten 2 Medien; „Bild“ wählt ein Bild, „Kamera“ nimmt ein Foto auf, „Audio“ nimmt eine Sprachnachricht auf (max. 10 KB)."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

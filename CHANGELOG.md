@@ -4,6 +4,14 @@ Neue Einträge ab 26.12.2026. Ältere Versionen stehen in der Git-Historie.
 
 ## Unveröffentlicht
 
+## 1.3.44 – 27.12.2026
+
+- Chat-Kopfzeile: „Chat trennen“ deutlich orange hervorgehoben, Zurück-Pfeil cyan; Postfach-Mails dezent je Gegenstelle eingefärbt; Monitor-Zeile („MONITOR“, Ein-/Ausklappen) in abgestimmtem Rot.
+- Media: eingebaute Kamera als eigene Aktion im gleichmäßigen Raster Abholen/Bild/Kamera/Audio (Systemkamera, bestehende Bildkomprimierung).
+- Chat-Dateianhänge: höchstens 10 kB und nur Textdateien (gültige .c2-Sprachnachrichten bleiben als interne Ausnahme erlaubt); Prüfung beim Senden, Empfangen und Auswählen.
+- Relay-Verbindungen: Popup-Hinweis, dass Dateien und Sprachnachrichten nur bei direkter 1:1-Verbindung auf demselben Medium (HAMNET oder UKW) funktionieren; über Relay werden nur Textnachrichten übertragen.
+- Kein Mail-Weg für Sprachnachrichten (Idee verworfen); Dateianhänge im Chat bleiben auf 10 kB/Text begrenzt.
+
 ## 1.3.43 – 27.12.2026
 
 - Sprachnachrichten im privaten 1:1-Chat: Mikrofonsymbol in der Eingabezeile (wie bei WhatsApp), Aufnahme maximal 15 Sekunden mit Live-Restzeit und Fortschrittsbalken, automatischer Stopp und automatisches Senden als Codec2 3200 (C2-Kopf, `.c2`).

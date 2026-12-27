@@ -386,18 +386,22 @@ private fun MailListItem(
     // WhatsApp-aehnliche Listenzeile im HUD-Look: Avatar, Partner, Betreff, Zeit
     val unread = !mail.read && mail.state != MailState.SENT
     val shape = RoundedCornerShape(13.dp)
-    val containerColor = if (unread) Color(0xCC0A2635) else HudCardGlass
-    val borderColor = if (unread) HudAccentLine else HudBorder.copy(alpha = 0.85f)
-    val weight = if (unread) FontWeight.Bold else FontWeight.SemiBold
     val partner = (if (mail.state == MailState.RECEIVED) mail.from else mail.to)
         .ifBlank { if (mail.from.isNotBlank()) mail.from else mail.to }
+    val station = stationColor(partner)
+    val baseColor = if (unread) Color(0xCC0A2635) else HudCardGlass
+    val tintColor = station?.bg?.copy(alpha = if (unread) 0.34f else 0.18f) ?: Color.Transparent
+    val borderColor = station?.border?.copy(alpha = if (unread) 0.70f else 0.34f)
+        ?: if (unread) HudAccentLine else HudBorder.copy(alpha = 0.85f)
+    val weight = if (unread) FontWeight.Bold else FontWeight.SemiBold
     val initial = partner.trim().trimStart('-').take(1).uppercase().ifEmpty { "?" }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(containerColor)
+            .background(baseColor)
+            .background(tintColor)
             .border(1.dp, borderColor, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 10.dp),
@@ -407,15 +411,20 @@ private fun MailListItem(
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(HudNavActive)
-                .border(1.dp, if (unread) HudAccentLine else HudBorder, CircleShape),
+                .background(station?.bg?.copy(alpha = if (unread) 0.50f else 0.30f) ?: HudNavActive)
+                .border(
+                    1.dp,
+                    station?.border?.copy(alpha = if (unread) 0.90f else 0.55f)
+                        ?: if (unread) HudAccentLine else HudBorder,
+                    CircleShape,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = initial,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = if (unread) HudAccent else HudNavText,
+                color = station?.fg ?: if (unread) HudAccent else HudNavText,
             )
         }
         Spacer(Modifier.width(10.dp))

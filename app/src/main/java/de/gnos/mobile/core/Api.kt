@@ -97,6 +97,8 @@ data class Conversation(
     val state: PeerState,
     val lastText: String,
     val lastTimeMs: Long,
+    /** Verbindung laeuft ueber eine Relay-Kette (kein direkter 1:1-Weg). */
+    val relay: Boolean = false,
 )
 
 enum class FileTransferState { TRANSFERRING, DONE, FAILED }

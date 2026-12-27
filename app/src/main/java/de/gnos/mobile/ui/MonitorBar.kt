@@ -72,10 +72,10 @@ fun MonitorBar(
             ) {
                 Text(
                     text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = HudNavHead, letterSpacing = 1.2.sp)) {
+                        withStyle(SpanStyle(color = HudConnected, letterSpacing = 1.2.sp)) {
                             append("MONITOR ")
                         }
-                        withStyle(SpanStyle(color = HudAccent, fontWeight = FontWeight.Bold)) {
+                        withStyle(SpanStyle(color = HudConnected, fontWeight = FontWeight.Bold)) {
                             append("(${entries.size})")
                         }
                     },
@@ -84,7 +84,7 @@ fun MonitorBar(
                 )
                 Text(
                     text = if (expanded) "EINKLAPPEN \u25BC" else "AUSKLAPPEN \u25B2",
-                    color = HudAccent,
+                    color = HudConnected,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.6.sp,

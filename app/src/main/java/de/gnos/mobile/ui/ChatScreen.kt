@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -83,6 +85,8 @@ import de.gnos.mobile.audio.VoiceRecordingStatus
 import de.gnos.mobile.core.AppSettings
 import de.gnos.mobile.core.BroadcastMessage
 import de.gnos.mobile.core.ChatFileInfo
+import de.gnos.mobile.core.chatFileRejectReason
+import de.gnos.mobile.core.isAllowedChatFile
 import de.gnos.mobile.core.ChatMessage
 import de.gnos.mobile.core.ConversLine
 import de.gnos.mobile.core.ConversLineKind
@@ -191,12 +195,15 @@ fun ChatScreen(
 
     if (subTab == 0 && selectedPeer != null) {
         val peer = selectedPeer!!
-        val convState = conversations.firstOrNull { it.peer == peer }?.state ?: PeerState.DISCONNECTED
+        val conv = conversations.firstOrNull { it.peer == peer }
+        val convState = conv?.state ?: PeerState.DISCONNECTED
+        val convRelay = conv?.relay == true
         val peerMessages = messages.filter { it.peer == peer }
         BackHandler { selectedPeer = null }
         ChatDetailView(
             peer = peer,
             state = convState,
+            relay = convRelay,
             messages = peerMessages,
             typing = peer in typingPeers,
             input = chatInput,
@@ -468,6 +475,7 @@ private fun ConversationListItem(
 private fun ChatDetailView(
     peer: String,
     state: PeerState,
+    relay: Boolean = false,
     messages: List<ChatMessage>,
     typing: Boolean,
     input: String,
@@ -488,6 +496,7 @@ private fun ChatDetailView(
     var pendingRadioFile by remember { mutableStateOf<PickedFileResult.Ok?>(null) }
     var filePickError by remember { mutableStateOf<String?>(null) }
     var pendingSaveFile by remember { mutableStateOf<ChatFileInfo?>(null) }
+    var showDirectOnly by remember { mutableStateOf(false) }
 
     var recorder by remember { mutableStateOf<VoiceRecorder?>(null) }
     val fallbackStatus = remember {
@@ -547,6 +556,7 @@ private fun ChatDetailView(
     }
 
     fun startVoiceRecording() {
+        if (relay) { showDirectOnly = true; return }
         if (!hasCallsign || recorder != null || encodingVoice) return
         player.stop()
         playingTransferId = null
@@ -594,6 +604,24 @@ private fun ChatDetailView(
         }
     }
 
+    if (showDirectOnly) {
+        AlertDialog(
+            onDismissRequest = { showDirectOnly = false },
+            title = { Text("Nur direkte Verbindung") },
+            text = {
+                Text(
+                    "Dateien und Sprachnachrichten funktionieren nur in einer direkten " +
+                        "1:1-Verbindung, wenn sich beide Stationen auf demselben Medium " +
+                        "(HAMNET oder UKW) direkt hören. Über mehrere Zwischenstationen " +
+                        "(Relay) werden nur Textnachrichten übertragen.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showDirectOnly = false }) { Text("OK") }
+            },
+        )
+    }
+
     val openDocLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -601,7 +629,10 @@ private fun ChatDetailView(
         when (val res = readPickedDocument(context, uri, MAX_CHAT_FILE_BYTES)) {
             is PickedFileResult.Error -> filePickError = res.reason
             is PickedFileResult.Ok -> {
-                if (isRadio) {
+                if (!isAllowedChatFile(res.name, res.data)) {
+                    filePickError = chatFileRejectReason(res.name, res.data)
+                        ?: "Nur Textdateien (max. 10 kB) sind im Chat erlaubt"
+                } else if (isRadio) {
                     pendingRadioFile = res
                 } else {
                     onSendFile(res.name, res.data)
@@ -680,14 +711,21 @@ private fun ChatDetailView(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedIconButton(
+            OutlinedButton(
                 onClick = onBack,
                 modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                contentPadding = PaddingValues(0.dp),
+                border = BorderStroke(1.5.dp, HudAccent),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = HudAccentSoft,
+                    contentColor = HudAccent,
+                ),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_back),
                     contentDescription = "Zurück",
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
             Column(
@@ -721,12 +759,21 @@ private fun ChatDetailView(
                     Text("Chat verbinden", maxLines = 1, softWrap = false)
                 }
             } else {
-                OutlinedButton(
+                Button(
                     onClick = onDisconnect,
                     modifier = Modifier.heightIn(min = 48.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = HudAlert,
+                        contentColor = HudAccentText,
+                    ),
                 ) {
-                    Text("Chat trennen", maxLines = 1, softWrap = false)
+                    Text(
+                        "Chat trennen",
+                        maxLines = 1,
+                        softWrap = false,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         }
@@ -902,7 +949,9 @@ private fun ChatDetailView(
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedIconButton(
-                    onClick = { openDocLauncher.launch(arrayOf("*/*")) },
+                    onClick = {
+                        if (relay) showDirectOnly = true else openDocLauncher.launch(arrayOf("*/*"))
+                    },
                     enabled = hasCallsign && !encodingVoice,
                     modifier = Modifier.size(48.dp),
                 ) {
@@ -929,12 +978,16 @@ private fun ChatDetailView(
                 } else {
                     Button(
                         onClick = {
-                            val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                PackageManager.PERMISSION_GRANTED
-                            if (granted) {
-                                startVoiceRecording()
+                            if (relay) {
+                                showDirectOnly = true
                             } else {
-                                recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                    PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    startVoiceRecording()
+                                } else {
+                                    recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
                             }
                         },
                         enabled = hasCallsign && !encodingVoice,

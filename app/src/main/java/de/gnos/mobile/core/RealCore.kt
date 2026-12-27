@@ -137,9 +137,6 @@ private const val DSR_FAILOVER_WAIT_MS = 6_000L
 /** Groesstes Info-Feld eines Rundrufs (bleibt FX.25-tauglich). */
 private const val MAX_BROADCAST_BYTES = 200
 
-/** Groesste Dateigroesse im 1:1-Chat (50 kB). */
-const val MAX_CHAT_FILE_BYTES = 50_000
-
 /** 1:1-Chat: hoechstens ein Schreib-Signal alle 10 s, sichtbar fuer 15 s. */
 private const val TYPING_INTERVAL_MS = 10_000L
 private const val TYPING_TTL_MS = 15_000L
@@ -521,17 +518,13 @@ class RealCore(
             val name = normalize(peer) ?: return@launch
             val safeName = safeFilename(filename)
             if (name !in openedPeers) openedPeers[name] = System.currentTimeMillis()
-            if (data.isEmpty() || data.size > MAX_CHAT_FILE_BYTES) {
+            val reject = chatFileRejectReason(safeName, data)
+            if (reject != null) {
                 val tid = UUID.randomUUID().toString().take(8)
-                val reason = if (data.isEmpty()) {
-                    "Datei ist leer"
-                } else {
-                    "Datei zu gross (${data.size} > $MAX_CHAT_FILE_BYTES Byte)"
-                }
                 addFileMessage(
                     name,
                     true,
-                    ChatFileInfo(tid, safeName, data.size, 0, data.size, FileTransferState.FAILED, reason),
+                    ChatFileInfo(tid, safeName, data.size, 0, data.size, FileTransferState.FAILED, reject),
                 )
                 return@launch
             }
@@ -549,7 +542,7 @@ class RealCore(
                 addFileMessage(
                     name,
                     true,
-                    ChatFileInfo(sender.transferId, safeName, sender.size, 0, sender.wireSize, FileTransferState.FAILED, "Relay: Dateien werden noch nicht unterstützt"),
+                    ChatFileInfo(sender.transferId, safeName, sender.size, 0, sender.wireSize, FileTransferState.FAILED, "Nur in direkter 1:1-Verbindung auf demselben Medium (HAMNET oder UKW)"),
                 )
                 return@launch
             }
@@ -2133,7 +2126,18 @@ class RealCore(
                     send = send,
                     maxSize = MAX_CHAT_FILE_BYTES,
                     autoAccept = true,
+                    contentFilter = { filename, bytes ->
+                        if (!isAllowedChatFile(filename, bytes)) {
+                            "only text files up to 10 KB are allowed in chat"
+                        } else null
+                    },
                 )
+                fileReceiver.acceptFilter = { info ->
+                    val proposed = safeFilename(info.filename)
+                    if (!isTextChatFileName(proposed) && !de.gnos.mobile.protocol.gnos.Codec2Audio.isVoiceFileName(proposed)) {
+                        "only text files up to 10 KB are allowed in chat"
+                    } else null
+                }
                 var currentStartTid: String? = null
                 var currentStartSize = 0
                 var currentStartTotal = 0
@@ -2936,7 +2940,8 @@ class RealCore(
     }
 
     private fun translateFileError(detail: String): String = when {
-        detail.startsWith("file too large") -> "Datei zu gross (max. $MAX_CHAT_FILE_BYTES Byte)"
+        detail.startsWith("file too large") -> "Datei zu gross (max. 10 kB)"
+        detail == "only text files up to 10 KB are allowed in chat" -> "Nur Textdateien (max. 10 kB) sind im Chat erlaubt"
         detail == "aborted" -> "Abgebrochen"
         detail == "automatic acceptance disabled" -> "Empfang deaktiviert"
         detail == "SHA-256 does not match" -> "Pruefsumme stimmt nicht"
@@ -3426,7 +3431,8 @@ class RealCore(
                 last.file != null -> "Datei: ${last.file.name}"
                 else -> last.text
             }
-            Conversation(peer, state, lastText, last?.timeMs ?: openedPeers[peer] ?: 0L)
+            Conversation(peer, state, lastText, last?.timeMs ?: openedPeers[peer] ?: 0L,
+                relay = session != null && session.relayRole.isNotEmpty())
         }.sortedByDescending { it.lastTimeMs }
     }
 
