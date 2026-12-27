@@ -20,8 +20,8 @@ android {
         applicationId = "de.gnos.mobile"
         minSdk = 26
         targetSdk = 37
-        versionCode = 72
-        versionName = "1.3.41"
+        versionCode = 73
+        versionName = "1.3.42"
         manifestPlaceholders["usesCleartextTraffic"] = allowCleartext.toString()
         buildConfigField(
             "String",

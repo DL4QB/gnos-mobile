@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,6 +29,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -56,6 +62,7 @@ import de.gnos.mobile.audio.Codec2Voice
 import de.gnos.mobile.audio.VoicePlayer
 import de.gnos.mobile.audio.VoiceRecorder
 import de.gnos.mobile.audio.VoiceRecordingStatus
+import de.gnos.mobile.R
 import de.gnos.mobile.core.MAX_MEDIA_BYTES
 import de.gnos.mobile.core.MediaImage
 import de.gnos.mobile.core.MediaItemInfo
@@ -79,10 +86,12 @@ fun MediaScreen(
     media: MediaUiState,
     hasCallsign: Boolean,
     isHamnet: Boolean,
+    linkReady: Boolean = false,
     ownCallsign: String = "",
     onFetch: () -> Unit,
     onUpload: (bytes: ByteArray, mime: String, text: String, thumbBytes: ByteArray, thumbMime: String, durationSec: Double) -> Unit,
     onDelete: (String) -> Unit = {},
+    onBusyChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -217,6 +226,11 @@ fun MediaScreen(
     }
 
     val busy = media.busy || compressing || recorder != null || encodingVoice
+    val mediaWorkBusy = compressing || recorder != null || encodingVoice
+    LaunchedEffect(mediaWorkBusy) { onBusyChange(mediaWorkBusy) }
+    DisposableEffect(Unit) {
+        onDispose { onBusyChange(false) }
+    }
 
     pendingMedia?.let { img ->
         val preview = remember(img.bytes) { decodeOrientedBitmap(img.bytes) }
@@ -424,38 +438,60 @@ fun MediaScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val actionPadding = PaddingValues(horizontal = 4.dp)
                     OutlinedButton(
                         onClick = onFetch,
                         enabled = hasCallsign && !busy,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = actionPadding,
                     ) {
-                        Text(if (isHamnet) "Alle abholen" else "Abholen (2 Medien)")
+                        Icon(
+                            painter = painterResource(R.drawable.ic_refresh),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Abholen", maxLines = 1, softWrap = false)
                     }
-                    Button(
+                    OutlinedButton(
                         onClick = { picker.launch(arrayOf("image/*")) },
                         enabled = hasCallsign && !busy,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = actionPadding,
                     ) {
-                        Text("Bild auswählen")
+                        Icon(
+                            painter = painterResource(R.drawable.ic_nav_media),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Bild", maxLines = 1, softWrap = false)
                     }
-                }
-                Button(
-                    onClick = {
-                        val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                            PackageManager.PERMISSION_GRANTED
-                        if (granted) {
-                            startVoiceRecording()
-                        } else {
-                            recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
-                    enabled = hasCallsign && !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("🎤 Sprachnachricht aufnehmen (max. 10 KB)")
+                    OutlinedButton(
+                        onClick = {
+                            val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                startVoiceRecording()
+                            } else {
+                                recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        enabled = hasCallsign && !busy,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = actionPadding,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_mic),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Audio", maxLines = 1, softWrap = false)
+                    }
                 }
                 if (status.isNotBlank()) {
                     Text(
@@ -465,10 +501,13 @@ fun MediaScreen(
                     )
                 }
                 Text(
-                    text = if (isHamnet) {
-                        "HAMNET verbunden: beim Abholen dürfen alle Medien aus Media geholt werden."
-                    } else {
-                        "Nur auf Aufforderung: beim Abholen werden die letzten 2 Medien geholt."
+                    text = when {
+                        isHamnet && linkReady ->
+                            "HAMNET verbunden: beim Abholen dürfen alle Medien aus Media geholt werden."
+                        isHamnet ->
+                            "HAMNET ist noch nicht verbunden: Zum Abholen aller Medien zuerst oben „Verbinden“ tippen."
+                        else ->
+                            "Nur auf Aufforderung: beim Abholen werden die letzten 2 Medien geholt."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -478,7 +517,11 @@ fun MediaScreen(
         if (media.items.isEmpty()) {
             item {
                 Text(
-                    text = "Noch kein Medium. Mit „Abholen“ wird das letzte Medium aus Media geholt.",
+                    text = if (isHamnet) {
+                        "Noch kein Medium. „Abholen“ holt alle Medien aus Media; „Bild“ sendet ein Bild, „Audio“ nimmt eine Sprachnachricht auf (max. 10 KB)."
+                    } else {
+                        "Noch kein Medium. „Abholen“ holt die letzten 2 Medien; „Bild“ sendet ein Bild, „Audio“ nimmt eine Sprachnachricht auf (max. 10 KB)."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp),

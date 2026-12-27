@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,7 +20,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalDensity
@@ -33,6 +36,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,12 +63,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import de.gnos.mobile.R
 import de.gnos.mobile.core.AppSettings
 import de.gnos.mobile.core.BroadcastMessage
 import de.gnos.mobile.core.ChatFileInfo
@@ -104,16 +112,24 @@ fun ChatScreen(
     onStartConversRoom: () -> Unit = {},
     pendingPeer: String? = null,
     onPendingPeerHandled: () -> Unit = {},
+    onDetailViewChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Chat, 1 = Rundruf, 2 = Convers
     var selectedPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var newPeerInput by rememberSaveable { mutableStateOf("") }
-    var newPeerViaInput by rememberSaveable { mutableStateOf("") }
     var newPeerError by rememberSaveable { mutableStateOf<String?>(null) }
     var chatInput by rememberSaveable { mutableStateOf("") }
     var lastTypingMs by remember { mutableStateOf(0L) }
     var broadcastInput by rememberSaveable { mutableStateOf("") }
+
+    val inChatDetail = subTab == 0 && selectedPeer != null
+    LaunchedEffect(inChatDetail) {
+        onDetailViewChange(inChatDetail)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onDetailViewChange(false) }
+    }
 
     convers.pendingInvite?.let { invite ->
         if (!invite.outgoing) {
@@ -253,41 +269,26 @@ fun ChatScreen(
                 Button(
                     onClick = {
                         val norm = normalizeCallsign(newPeerInput)
-                        val parsedVia = parseDigiPath(newPeerViaInput)
                         if (!isValidCallsign(norm)) {
                             newPeerError = "Ungültiges Rufzeichen"
-                        } else if (parsedVia == null) {
-                            newPeerError = "Ungültiger Digipeater-Weg (max. 2)"
                         } else {
                             newPeerInput = ""
-                            newPeerViaInput = ""
                             newPeerError = null
-                            onOpenChat(norm, parsedVia.joinToString(","))
+                            // Neue FlexNet-artige Wegsuche/Relay uebernimmt die Route automatisch
+                            onOpenChat(norm, "")
                             selectedPeer = norm
                         }
                     },
                     enabled = hasCallsign && newPeerInput.isNotBlank(),
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp),
                 ) {
                     Text("Öffnen")
                 }
             }
 
-            OutlinedTextField(
-                value = newPeerViaInput,
-                onValueChange = {
-                    newPeerViaInput = it.uppercase()
-                    newPeerError = null
-                },
-                label = { Text("Digipeater-Weg (optional, max. 2)") },
-                placeholder = { Text("DL4QB-2") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
             if (settings.chatRelay) {
                 Text(
-                    text = "Relay (Knotenkette) ist in den Einstellungen aktiv: bekannte Mesh-Routen werden automatisch über Relay aufgebaut; manueller Digipeater-Weg hat Vorrang.",
+                    text = "Relay (Knotenkette) ist in den Einstellungen aktiv: bekannte Mesh-Routen werden automatisch über Relay aufgebaut.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -555,17 +556,29 @@ private fun ChatDetailView(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedButton(onClick = onBack) {
-                Text("Zurück")
+            OutlinedIconButton(
+                onClick = onBack,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_back),
+                    contentDescription = "Zurück",
+                    modifier = Modifier.size(22.dp),
+                )
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(
                     text = peer,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = peerStateLabel(state),
@@ -578,12 +591,21 @@ private fun ChatDetailView(
                 )
             }
             if (state == PeerState.DISCONNECTED) {
-                OutlinedButton(onClick = onConnect, enabled = hasCallsign) {
-                    Text("Verbinden")
+                OutlinedButton(
+                    onClick = onConnect,
+                    enabled = hasCallsign,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                    Text("Chat verbinden", maxLines = 1, softWrap = false)
                 }
             } else {
-                OutlinedButton(onClick = onDisconnect) {
-                    Text("Trennen")
+                OutlinedButton(
+                    onClick = onDisconnect,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                    Text("Chat trennen", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -639,33 +661,43 @@ private fun ChatDetailView(
             )
         }
 
-        OutlinedTextField(
-            value = input,
-            onValueChange = onInputChange,
-            label = { Text("Nachricht") },
-            placeholder = { Text("Text eingeben …") },
-            singleLine = false,
-            minLines = 1,
-            maxLines = 5,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom,
         ) {
-            OutlinedButton(
+            OutlinedTextField(
+                value = input,
+                onValueChange = onInputChange,
+                placeholder = { Text("Nachricht") },
+                singleLine = false,
+                minLines = 1,
+                maxLines = 5,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedIconButton(
                 onClick = { openDocLauncher.launch(arrayOf("*/*")) },
                 enabled = hasCallsign,
+                modifier = Modifier.size(48.dp),
             ) {
-                Text("Datei")
+                Icon(
+                    painter = painterResource(R.drawable.ic_attach),
+                    contentDescription = "Datei senden",
+                    modifier = Modifier.size(22.dp),
+                )
             }
             Button(
                 onClick = onSend,
                 enabled = hasCallsign && input.isNotBlank(),
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                contentPadding = PaddingValues(0.dp),
             ) {
-                Text("Senden")
+                Icon(
+                    painter = painterResource(R.drawable.ic_send),
+                    contentDescription = "Senden",
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }
@@ -788,7 +820,7 @@ private fun BroadcastView(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
-            OutlinedButton(onClick = onSync, enabled = hasCallsign) {
+            OutlinedButton(onClick = onSync, enabled = hasCallsign, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Nachholen")
             }
         }
@@ -816,21 +848,28 @@ private fun BroadcastView(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedTextField(
                 value = input,
                 onValueChange = onInputChange,
-                label = { Text("Rundruf") },
+                placeholder = { Text("Rundruf") },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
             Button(
                 onClick = onSend,
                 enabled = hasCallsign && input.isNotBlank(),
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                contentPadding = PaddingValues(0.dp),
             ) {
-                Text("Senden")
+                Icon(
+                    painter = painterResource(R.drawable.ic_send),
+                    contentDescription = "Rundruf senden",
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }
@@ -894,7 +933,7 @@ private fun ConversView(
                         )
                     }
                 }
-                OutlinedButton(onClick = onLeave) {
+                OutlinedButton(onClick = onLeave, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Verlassen")
                 }
             }
@@ -920,13 +959,13 @@ private fun ConversView(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text(if (state.roomMode) "Nachricht (/join 262, /who, /help)" else "Nachricht (/help)") },
+                    placeholder = { Text(if (state.roomMode) "Nachricht (/join 262, /who, /help)" else "Nachricht (/help)") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
@@ -936,8 +975,15 @@ private fun ConversView(
                         input = ""
                     },
                     enabled = input.isNotBlank(),
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(0.dp),
                 ) {
-                    Text("Senden")
+                    Icon(
+                        painter = painterResource(R.drawable.ic_send),
+                        contentDescription = "Senden",
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         } else {
@@ -955,7 +1001,7 @@ private fun ConversView(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(Modifier.height(6.dp))
-                        OutlinedButton(onClick = onCancelRequest) {
+                        OutlinedButton(onClick = onCancelRequest, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text("Abbrechen")
                         }
                     }
@@ -980,7 +1026,7 @@ private fun ConversView(
                 Button(
                     onClick = onStartRoom,
                     enabled = hasCallsign && linkReady && !state.connecting,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Text(if (state.connecting) "Verbinde mit Convers 262 …" else "Convers verbinden (Kanal 262)")
                 }

@@ -1,10 +1,7 @@
 package de.gnos.mobile.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,15 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -33,19 +27,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.gnos.mobile.core.AppSettings
 import de.gnos.mobile.radio.LinkState
 
 /**
- * Kopfzeile im Design 01 "Quantum HUD": Markenzeichen, Rufzeichen mit
- * statusfarbenem Punkt, kompakte Verbinden/Trennen-Pille, Einstellungen
- * und Beenden als runde Symbole.
+ * Kopfzeile im Design 01 "Quantum HUD": Marke "gnos mobile" oben deutlich
+ * sichtbar, darunter Rufzeichen und Status. Rechts nur die globale
+ * Verbinden/Trennen-Aktion; Einstellungen und Beenden liegen im "Mehr"-Sheet.
  */
 @Composable
 fun HeaderBar(
@@ -53,8 +48,6 @@ fun HeaderBar(
     linkState: LinkState,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onExit: () -> Unit,
     modifier: Modifier = Modifier,
     connectBlocked: Boolean = false,
 ) {
@@ -67,17 +60,6 @@ fun HeaderBar(
         is LinkState.Error -> errColor
         is LinkState.Closed -> HudMuted
     }
-    val ready = linkState is LinkState.Ready
-    val statusShape = RoundedCornerShape(50)
-    val statusModifier = if (ready) {
-        Modifier
-            .clip(statusShape)
-            .background(HudConnectedBg)
-            .border(1.dp, HudConnectedLine, statusShape)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-    } else {
-        Modifier
-    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -87,114 +69,83 @@ fun HeaderBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, top = 8.dp, end = 12.dp, bottom = 6.dp),
+                    .padding(start = 12.dp, top = 8.dp, end = 10.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HudLogoBadge()
+                HudLogoBadge(size = 38.dp)
                 Spacer(Modifier.width(9.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (hasCallsign) settings.callsign else "Kein Rufzeichen",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = "gnos mobile",
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
-                        color = HudText,
+                        fontSize = 18.sp,
+                        color = HudAccent,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(
-                        modifier = statusModifier,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(if (ready) 8.dp else 7.dp)
+                                .size(8.dp)
                                 .background(statusColor, CircleShape),
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = "${interfaceLabel(settings.interfaceType)} · ${linkStateLabel(linkState)}",
-                            color = if (ready) HudConnectedText else statusColor,
-                            fontSize = if (ready) 12.5.sp else 11.5.sp,
-                            fontWeight = if (ready) FontWeight.ExtraBold else null,
-                            maxLines = 1,
+                            text = buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(color = HudText, fontWeight = FontWeight.Bold),
+                                ) {
+                                    append(if (hasCallsign) settings.callsign else "Kein Rufzeichen")
+                                }
+                                withStyle(
+                                    SpanStyle(color = statusColor, fontWeight = FontWeight.SemiBold),
+                                ) {
+                                    append(" · ${linkStateLabel(linkState)}")
+                                }
+                                withStyle(
+                                    SpanStyle(color = HudMuted, fontWeight = FontWeight.Normal),
+                                ) {
+                                    append(" · ${interfaceLabel(settings.interfaceType)}")
+                                }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 12.5.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Spacer(Modifier.width(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val pillShape = RoundedCornerShape(50)
-                    val pillPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
-                    if (isConnectedOrOpening) {
-                        OutlinedButton(
-                            onClick = onDisconnect,
-                            modifier = Modifier.height(34.dp),
-                            shape = pillShape,
-                            contentPadding = pillPadding,
-                            border = BorderStroke(1.dp, HudAccentLine),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = Color(0x142BE3FF),
-                                contentColor = HudAccent,
-                            ),
-                        ) {
-                            Text("Trennen", fontSize = 12.sp, maxLines = 1, softWrap = false)
-                        }
-                    } else {
-                        Button(
-                            onClick = onConnect,
-                            // Waehrend eines Updates gesperrt: die App wird gleich beendet
-                            enabled = hasCallsign && !connectBlocked,
-                            modifier = Modifier.height(34.dp),
-                            shape = pillShape,
-                            contentPadding = pillPadding,
-                        ) {
-                            Text("Verbinden", fontSize = 12.sp, maxLines = 1, softWrap = false)
-                        }
-                    }
-                    // Runde Symbolknoepfe als eigene Boxen, damit sie exakt 34 dp bleiben
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(HudCardGlass)
-                            .border(1.dp, HudBorder, CircleShape)
-                            .clickable(onClick = onOpenSettings)
-                            .semantics { contentDescription = "Einstellungen" },
-                        contentAlignment = Alignment.Center,
+                Spacer(Modifier.width(8.dp))
+                val pillShape = RoundedCornerShape(50)
+                val pillPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                if (isConnectedOrOpening) {
+                    OutlinedButton(
+                        onClick = onDisconnect,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = pillShape,
+                        contentPadding = pillPadding,
+                        border = BorderStroke(1.dp, HudAccentLine),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color(0x142BE3FF),
+                            contentColor = HudAccent,
+                        ),
                     ) {
-                        Text("\u2699\uFE0E", color = Color(0xFF9CD2E6), fontSize = 15.sp)
+                        Text("Trennen", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(errColor.copy(alpha = 0.16f))
-                            .border(1.dp, errColor.copy(alpha = 0.55f), CircleShape)
-                            .clickable(onClick = onExit)
-                            .semantics { contentDescription = "Beenden" },
-                        contentAlignment = Alignment.Center,
+                } else {
+                    Button(
+                        onClick = onConnect,
+                        // Waehrend eines Updates gesperrt: die App wird gleich beendet
+                        enabled = hasCallsign && !connectBlocked,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = pillShape,
+                        contentPadding = pillPadding,
                     ) {
-                        // Netz-Symbol gezeichnet, weil das Unicode-Zeichen nicht auf jedem Geraet existiert
-                        Canvas(modifier = Modifier.size(15.dp)) {
-                            val stroke = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round)
-                            drawArc(
-                                color = errColor,
-                                startAngle = -50f,
-                                sweepAngle = 280f,
-                                useCenter = false,
-                                style = stroke,
-                            )
-                            drawLine(
-                                color = errColor,
-                                start = Offset(size.width / 2f, 0f),
-                                end = Offset(size.width / 2f, size.height * 0.48f),
-                                strokeWidth = 1.7.dp.toPx(),
-                                cap = StrokeCap.Round,
-                            )
-                        }
+                        Text("Verbinden", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
             }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -24,6 +25,7 @@ import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -139,19 +141,22 @@ fun SettingsScreen(
 
     val allValid = callValid && fwdValid && fwdPathValid && txDelayValid && civBaudValid && civAddrValid && hamnetValid
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Column(modifier = modifier.fillMaxSize()) {
         Text(
             text = "Einstellungen",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
+            color = HudAccent,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
         )
-
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
         if (!hasSavedCallsign) {
             Text(
                 text = "Bitte zuerst ein eigenes Rufzeichen eintragen. Ohne Rufzeichen ist Verbinden gesperrt.",
@@ -585,46 +590,62 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(Modifier.height(4.dp))
-
-        Row(
+            Spacer(Modifier.height(4.dp))
+        }
+        Surface(
+            color = HudCard,
+            tonalElevation = 0.dp,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            if (hasSavedCallsign) {
-                OutlinedButton(onClick = handleCancel) {
-                    Text("Abbrechen")
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = HudBorder.copy(alpha = 0.7f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (hasSavedCallsign) {
+                        OutlinedButton(
+                            onClick = handleCancel,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Text("Abbrechen", maxLines = 1, softWrap = false)
+                        }
+                    }
+                    Button(
+                        enabled = allValid,
+                        onClick = {
+                            onSave(
+                                AppSettings(
+                                    callsign = normCall,
+                                    forwarder = normFwd.ifEmpty { currentSettings.forwarder },
+                                    forwarderPath = parsedFwdPath?.joinToString(",") ?: "",
+                                    interfaceType = selectedInterface,
+                                    txAllowed = txAllowed,
+                                    notifyBroadcasts = notifyBroadcasts,
+                                    notifySounds = notifySounds,
+                                    beaconEnabled = true,
+                                    updateCheck = updateCheck,
+                                    chatRelay = chatRelay,
+                                    rxLevelPercent = rxLevelPercent.coerceIn(1, 200),
+                                    txLevelPercent = txLevelPercent.coerceIn(1, 100),
+                                    txDelayMs = txDelayVal ?: currentSettings.txDelayMs,
+                                    civBaud = civBaudVal ?: currentSettings.civBaud,
+                                    civAddress = civAddressVal ?: currentSettings.civAddress,
+                                    hamnetHost = hamnetHost.trim(),
+                                    hamnetPort = hamnetPortVal ?: currentSettings.hamnetPort,
+                                    hamnetKey = hamnetKeyState.text.toString(),
+                                )
+                            )
+                            onClose()
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Text("Speichern", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
                 }
-            }
-            Button(
-                enabled = allValid,
-                onClick = {
-                    onSave(
-                        AppSettings(
-                            callsign = normCall,
-                            forwarder = normFwd.ifEmpty { currentSettings.forwarder },
-                            forwarderPath = parsedFwdPath?.joinToString(",") ?: "",
-                            interfaceType = selectedInterface,
-                            txAllowed = txAllowed,
-                            notifyBroadcasts = notifyBroadcasts,
-                            notifySounds = notifySounds,
-                            beaconEnabled = true,
-                            updateCheck = updateCheck,
-                            chatRelay = chatRelay,
-                            rxLevelPercent = rxLevelPercent.coerceIn(1, 200),
-                            txLevelPercent = txLevelPercent.coerceIn(1, 100),
-                            txDelayMs = txDelayVal ?: currentSettings.txDelayMs,
-                            civBaud = civBaudVal ?: currentSettings.civBaud,
-                            civAddress = civAddressVal ?: currentSettings.civAddress,
-                            hamnetHost = hamnetHost.trim(),
-                            hamnetPort = hamnetPortVal ?: currentSettings.hamnetPort,
-                            hamnetKey = hamnetKeyState.text.toString(),
-                        )
-                    )
-                    onClose()
-                },
-            ) {
-                Text("Speichern")
             }
         }
     }

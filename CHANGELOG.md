@@ -3,3 +3,12 @@
 Neue Einträge ab 26.12.2026. Ältere Versionen stehen in der Git-Historie.
 
 ## Unveröffentlicht
+
+## 1.3.42 – 27.12.2026
+
+- Oberfläche an WhatsApp angelehnt: Marke „gnos mobile“ oben deutlich sichtbar, Rufzeichen/Status darunter (auf schmalen Displays mit Umbruch, Status bleibt lesbar), rechts nur Verbinden/Trennen; Einstellungen und App beenden im „Mehr“-Sheet unten.
+- Feste untere Navigation (Postfach, Chat, MHeard, Media, Mehr) mit Icons, dauerhaften Labels, Ereignispunkten und 48-dp-Zielen; Monitor eingeklappt einzeilig darüber, ausgeklappt mit sichtbarer Navigation.
+- Postfach mit Abholen/Eingang/Gesendet oben, „Neue Mail“ als beschrifteter FAB und Listenzeilen mit Avatar; Mail-Detail und -Compose mit klaren Aktionsleisten; Chat-Detail mit Zurück-Icon, „Chat verbinden/trennen“ und Eingabe mit Anhang-/Senden-Icon; Einstellungen mit fester Speichern/Abbrechen-Leiste; Media mit drei gleichwertigen Aktionen Abholen/Bild/Audio und konsistenten Hinweisen.
+- Tab-Zustand über SaveableStateHolder, Mail-Anhang über Saver, laufende Medienaufnahme/-verarbeitung vor Tabwechsel geschützt; lokale Vector-Icons ohne neue Abhängigkeit.
+- Chat-Menü: manueller Digipeater-Weg entfernt (Route übernimmt die automatische FlexNet-artige Wegsuche/Relay); Monitor während Medienverarbeitung gesperrt; Statuszeile bleibt auch auf 360 dp und bei großer Schrift lesbar; Media-Aktionen Abholen/Bild/Audio gleichwertig.
+- Querformat/kurze Fenster: eingeklappte Monitorleiste nur als bedienbare Kopfzeile, damit Hinweise und Inhalt nicht abgeschnitten werden.

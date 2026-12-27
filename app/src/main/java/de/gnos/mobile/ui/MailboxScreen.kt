@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,7 +32,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,10 +42,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,9 +56,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.gnos.mobile.R
 import de.gnos.mobile.core.AppSettings
 import de.gnos.mobile.core.MailItem
 import de.gnos.mobile.core.MailState
@@ -62,6 +70,18 @@ import de.gnos.mobile.protocol.gnos.MAX_ATTACHMENT
 import de.gnos.mobile.protocol.gnos.attachmentFilename
 import de.gnos.mobile.protocol.gnos.packAttachment
 import de.gnos.mobile.protocol.gnos.unpackAttachment
+
+// Anhang (max. 50 kB) ueber Konfigurationswechsel/Tabwechsel erhalten.
+private val AttachmentSaver = listSaver<Attachment?, Any>(
+    save = { att ->
+        if (att == null) emptyList()
+        else listOf(att.name, att.size, att.data)
+    },
+    restore = { saved ->
+        if (saved.size < 3) null
+        else Attachment(saved[0] as String, saved[1] as Int, saved[2] as ByteArray)
+    },
+)
 
 @Composable
 fun MailboxScreen(
@@ -75,6 +95,7 @@ fun MailboxScreen(
     onResendMail: (String) -> Unit,
     pendingMailTo: String? = null,
     onPendingMailToHandled: () -> Unit = {},
+    onDetailViewChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var selectedMailId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -87,7 +108,16 @@ fun MailboxScreen(
     var draftTo by rememberSaveable { mutableStateOf("") }
     var draftSubject by rememberSaveable { mutableStateOf("") }
     var draftBody by rememberSaveable { mutableStateOf("") }
-    var draftAttachment by remember { mutableStateOf<Attachment?>(null) }
+    var draftAttachment by rememberSaveable(stateSaver = AttachmentSaver) {
+        mutableStateOf<Attachment?>(null)
+    }
+
+    LaunchedEffect(composing, selectedMailId) {
+        onDetailViewChange(composing || selectedMailId != null)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onDetailViewChange(false) }
+    }
 
     fun resetDraft() {
         draftTo = ""
@@ -204,110 +234,145 @@ fun MailboxScreen(
         return
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            val buttonPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
-            OutlinedButton(
-                onClick = onFetchMail,
-                enabled = settings.callsign.isNotBlank(),
-                contentPadding = buttonPadding,
-                modifier = Modifier.weight(1f),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Abholen", maxLines = 1, softWrap = false)
+                val buttonPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                OutlinedButton(
+                    onClick = onFetchMail,
+                    enabled = settings.callsign.isNotBlank(),
+                    contentPadding = buttonPadding,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_refresh),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Abholen", maxLines = 1, softWrap = false)
+                }
+                if (!showSent) {
+                    Button(
+                        onClick = { showSent = false },
+                        contentPadding = buttonPadding,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Text("Eingang", maxLines = 1, softWrap = false)
+                    }
+                    OutlinedButton(
+                        onClick = { showSent = true },
+                        contentPadding = buttonPadding,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Text("Gesendet", maxLines = 1, softWrap = false)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { showSent = false },
+                        contentPadding = buttonPadding,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Text("Eingang", maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = { showSent = true },
+                        contentPadding = buttonPadding,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Text("Gesendet", maxLines = 1, softWrap = false)
+                    }
+                }
             }
-            Button(
+            if (showSent) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Gesendet (${mails.count { it.state == MailState.SENT }})",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (mailStatus.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = mailStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            val visibleMails = (if (showSent) {
+                mails.filter { it.state == MailState.SENT }
+            } else {
+                mails.filter { it.state != MailState.SENT }
+            }).sortedByDescending { it.timeMs }
+            if (visibleMails.isEmpty()) {
+                Text(
+                    text = if (showSent) "Keine gesendeten Mails." else "Keine Mails vorhanden.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(visibleMails, key = { it.id }) { item ->
+                        MailListItem(
+                            mail = item,
+                            onClick = {
+                                if (!item.read) {
+                                    onMarkRead(item.id)
+                                }
+                                selectedMailId = item.id
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (settings.callsign.isNotBlank()) {
+            ExtendedFloatingActionButton(
                 onClick = {
                     if (replying || forwarding) resetDraft()
                     composing = true
                 },
-                enabled = settings.callsign.isNotBlank(),
-                contentPadding = buttonPadding,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 16.dp),
+                containerColor = HudAccent,
+                contentColor = HudAccentText,
+                shape = RoundedCornerShape(18.dp),
             ) {
-                Text("Neue Mail", maxLines = 1, softWrap = false)
-            }
-            if (showSent) {
-                Button(
-                    onClick = { showSent = false },
-                    contentPadding = buttonPadding,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("Posteingang", maxLines = 1, softWrap = false)
-                }
-            } else {
-                OutlinedButton(
-                    onClick = { showSent = true },
-                    contentPadding = buttonPadding,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("Gesendet", maxLines = 1, softWrap = false)
-                }
-            }
-        }
-        if (showSent) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Gesendet (${mails.count { it.state == MailState.SENT }})",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        if (mailStatus.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = mailStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                Icon(
+                    painter = painterResource(R.drawable.ic_compose),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
                 )
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        val visibleMails = (if (showSent) {
-            mails.filter { it.state == MailState.SENT }
-        } else {
-            mails.filter { it.state != MailState.SENT }
-        }).sortedByDescending { it.timeMs }
-        if (visibleMails.isEmpty()) {
-            Text(
-                text = if (showSent) "Keine gesendeten Mails." else "Keine Mails vorhanden.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 16.dp),
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(visibleMails, key = { it.id }) { item ->
-                    MailListItem(
-                        mail = item,
-                        onClick = {
-                            if (!item.read) {
-                                onMarkRead(item.id)
-                            }
-                            selectedMailId = item.id
-                        },
-                    )
-                }
+                Spacer(Modifier.width(8.dp))
+                Text("Neue Mail", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -318,56 +383,57 @@ private fun MailListItem(
     mail: MailItem,
     onClick: () -> Unit,
 ) {
-    // Design 01: Glas-Karte mit Cyan-Kante links, ungelesene Mails heller
-    val unread = !mail.read
+    // WhatsApp-aehnliche Listenzeile im HUD-Look: Avatar, Partner, Betreff, Zeit
+    val unread = !mail.read && mail.state != MailState.SENT
     val shape = RoundedCornerShape(13.dp)
     val containerColor = if (unread) Color(0xCC0A2635) else HudCardGlass
     val borderColor = if (unread) HudAccentLine else HudBorder.copy(alpha = 0.85f)
-    val weight = if (unread) FontWeight.Bold else FontWeight.Normal
+    val weight = if (unread) FontWeight.Bold else FontWeight.SemiBold
+    val partner = (if (mail.state == MailState.RECEIVED) mail.from else mail.to)
+        .ifBlank { if (mail.from.isNotBlank()) mail.from else mail.to }
+    val initial = partner.trim().trimStart('-').take(1).uppercase().ifEmpty { "?" }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .clip(shape)
             .background(containerColor)
             .border(1.dp, borderColor, shape)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .background(Brush.verticalGradient(listOf(HudAccent, Color(0xFF0D6C8A)))),
-        )
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(HudNavActive)
+                .border(1.dp, if (unread) HudAccentLine else HudBorder, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = initial,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (unread) HudAccent else HudNavText,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
+                Text(
+                    text = partner,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = weight,
+                    color = if (unread) Color(0xFFCFF3FF) else HudText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (unread) {
-                        Box(
-                            modifier = Modifier
-                                .width(6.dp)
-                                .height(6.dp)
-                                .background(HudAccent, CircleShape),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        text = "${mail.from} → ${mail.to}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = weight,
-                        color = if (unread) Color(0xFFCFF3FF) else HudText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = formatDateTime(mail.timeMs),
@@ -375,21 +441,31 @@ private fun MailListItem(
                     color = HudNavHead,
                 )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
-                text = mail.subject,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = weight,
+                text = mail.subject.ifBlank { "(kein Betreff)" },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
                 color = HudText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
-            Text(
-                text = mailStateLabel(mail),
-                style = MaterialTheme.typography.labelSmall,
-                color = HudMuted,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (unread) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(HudAccent, CircleShape),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                }
+                Text(
+                    text = mailStateLabel(mail),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudMuted,
+                )
+            }
         }
     }
 }
@@ -459,10 +535,30 @@ private fun MailDetailView(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedButton(onClick = onBack) {
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_back),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
                 Text("Zurück")
             }
-            OutlinedButton(onClick = onDelete) {
+            OutlinedButton(
+                onClick = onDelete,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
                 Text("Löschen")
             }
         }
@@ -476,9 +572,10 @@ private fun MailDetailView(
                 Button(
                     onClick = onReply,
                     enabled = hasCallsign && mail.from.isNotBlank(),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp),
                 ) {
-                    Text("Antworten")
+                    Text("Antworten", maxLines = 1, softWrap = false)
                 }
             }
             if (mail.state == MailState.FAILED) {
@@ -491,17 +588,19 @@ private fun MailDetailView(
                         }
                     },
                     enabled = hasCallsign,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp),
                 ) {
-                    Text("Erneut senden")
+                    Text("Erneut senden", maxLines = 1, softWrap = false)
                 }
             }
             OutlinedButton(
                 onClick = onForward,
                 enabled = hasCallsign,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp),
             ) {
-                Text("Weiterleiten")
+                Text("Weiterleiten", maxLines = 1, softWrap = false)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -538,8 +637,12 @@ private fun MailDetailView(
                         fontWeight = FontWeight.Bold,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { saveAttachmentLauncher.launch(attachment.name) }) {
-                            Text("Speichern unter")
+                        OutlinedButton(
+                            onClick = { saveAttachmentLauncher.launch(attachment.name) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                        ) {
+                            Text("Speichern unter", maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             onClick = {
@@ -547,6 +650,8 @@ private fun MailDetailView(
                                     Toast.makeText(context, "Teilen nicht möglich", Toast.LENGTH_SHORT).show()
                                 }
                             },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
                         ) {
                             Text("Teilen")
                         }
@@ -632,101 +737,129 @@ private fun MailComposeView(
         )
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(12.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onCancel) {
-                    Text("Abbrechen")
-                }
-                Button(
-                    onClick = {
-                        val packed = if (attachment != null) {
-                            packAttachment(body, attachment.name, attachment.data)
-                        } else {
-                            body
-                        }
-                        if (isRadio && attachment != null) {
-                            pendingRadioSend = packed
-                        } else {
-                            onSend(packed)
-                        }
-                    },
-                    enabled = hasCallsign && to.isNotBlank() && (body.isNotBlank() || attachment != null),
-                ) {
-                    Text("Senden")
-                }
-            }
+    val sendEnabled = hasCallsign && to.isNotBlank() && (body.isNotBlank() || attachment != null)
+    val sendAction = {
+        val packed = if (attachment != null) {
+            packAttachment(body, attachment.name, attachment.data)
+        } else {
+            body
         }
+        if (isRadio && attachment != null) {
+            pendingRadioSend = packed
+        } else {
+            onSend(packed)
+        }
+    }
 
-        OutlinedTextField(
-            value = to,
-            onValueChange = { onToChange(if ('@' in it) it else it.uppercase()) },
-            label = { Text("An") },
-            placeholder = {
-                if (recipientPlaceholder.isNotBlank()) {
-                    Text(recipientPlaceholder, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f))
-                }
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+    Column(modifier = modifier.fillMaxSize()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = HudAccent,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
         )
-        OutlinedTextField(
-            value = subject,
-            onValueChange = onSubjectChange,
-            label = { Text("Betreff") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedButton(onClick = { attachLauncher.launch(arrayOf("*/*")) }) {
-                Text(if (attachment == null) "Anhang (max. 50 kB)" else "Anhang ersetzen")
-            }
-            if (attachment != null) {
-                Text(
-                    text = "${attachment.name} (${formatBytes(attachment.size)})",
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(onClick = { onAttachmentChange(null) }) {
-                    Text("Entfernen")
+            OutlinedTextField(
+                value = to,
+                onValueChange = { onToChange(if ('@' in it) it else it.uppercase()) },
+                label = { Text("An") },
+                placeholder = {
+                    if (recipientPlaceholder.isNotBlank()) {
+                        Text(recipientPlaceholder, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f))
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = subject,
+                onValueChange = onSubjectChange,
+                label = { Text("Betreff") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = { attachLauncher.launch(arrayOf("*/*")) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                    Text(if (attachment == null) "Anhang (max. 50 kB)" else "Anhang ersetzen")
+                }
+                if (attachment != null) {
+                    Text(
+                        text = "${attachment.name} (${formatBytes(attachment.size)})",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(
+                        onClick = { onAttachmentChange(null) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                    ) {
+                        Text("Entfernen")
+                    }
                 }
             }
-        }
-        attachError?.let { err ->
-            Text(
-                text = err,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+            attachError?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            OutlinedTextField(
+                value = body,
+                onValueChange = onBodyChange,
+                label = { Text("Text") },
+                minLines = 4,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
-        OutlinedTextField(
-            value = body,
-            onValueChange = onBodyChange,
-            label = { Text("Text") },
-            minLines = 6,
+        Surface(
+            color = HudCard,
+            tonalElevation = 0.dp,
             modifier = Modifier.fillMaxWidth(),
-        )
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = HudBorder.copy(alpha = 0.7f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = onCancel,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Text("Abbrechen", maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = { sendAction() },
+                        enabled = sendEnabled,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Text("Senden", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
     }
 }
 

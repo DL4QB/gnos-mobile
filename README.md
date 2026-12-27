@@ -57,7 +57,7 @@ dann kommen auch die Updates automatisch über den Play Store.
 | | |
 |---|---|
 | **Postfach** | Mails schreiben, senden, abholen – mit Anhängen bis 50 kB; an E-Mail-Adressen wie `name@darc.de` auch über das Internet-Gateway. Gesendete Mails im eigenen Ordner. |
-| **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Einen Digipeater-Weg (z. B. `DL4QB-2`) kann man bei Bedarf eintragen; sonst sucht die App die Route automatisch per DSR und bevorzugt dabei den Forwarder. Standardmaessig nutzt sie dafuer **Relay (Knotenkette)** (abschaltbar in den Einstellungen): der Chat wird ueber mehrere Knoten hop-by-hop aufgebaut; faellt das aus, greift automatisch der Digipeater-Weg. |
+| **Chat 1:1** | Direkt mit einer Station schreiben und Dateien austauschen. Die App sucht die Route automatisch per DSR und bevorzugt dabei den Forwarder; ein manueller Digipeater-Weg ist nicht mehr nötig. Standardmaessig nutzt sie dafuer **Relay (Knotenkette)** (abschaltbar in den Einstellungen): der Chat wird ueber mehrere Knoten hop-by-hop aufgebaut; faellt das aus, greift automatisch der bisherige Weg. |
 | **Rundruf** | Eine Nachricht an alle, die zuhören. Verpasste Rundrufe holt die App auf Wunsch von der Server-Mailbox nach. |
 | **Convers** | Der Konferenz-Kanal: ein Tipp, und die App verbindet sich über `DL4QB-2` direkt in Kanal 262. |
 | **Media** | Bilder und Sprachnachrichten anschauen, aufnehmen und senden: auf Funk die letzten 2 Medien, per HAMNET alle – immer nur auf Knopfdruck. |
@@ -286,24 +286,24 @@ Oben steht jetzt zum Beispiel **„IC-7100 • Verbunden“**. Fertig!
 
 ## So bedienen Sie die App
 
-Oben wechseln Sie zwischen vier Bereichen: **Postfach**, **Chat**, **MHeard** und **Media**;
-der aktive Bereich ist cyan hervorgehoben. Die Monitor-Leiste ganz unten zeigt immer das letzte
-Paket. Die Kopfzeile zeigt Rufzeichen und Verbindungszustand (grüner Punkt = verbunden), daneben
-**Verbinden/Trennen**, das Zahnrad für die Einstellungen und ganz rechts das rote Power-Symbol
-zum Beenden.
+Unten wechseln Sie zwischen vier Bereichen: **Postfach**, **Chat**, **MHeard** und **Media**;
+der aktive Bereich ist cyan hervorgehoben. Der fünfte Punkt **Mehr** öffnet **Einstellungen** und
+**App beenden**. Die Kopfzeile zeigt oben die Marke **gnos mobile**, darunter Rufzeichen und
+Verbindungszustand (Punkt = verbunden), rechts **Verbinden/Trennen**. Über der Navigation zeigt
+die Monitor-Leiste einzeilig das letzte Paket.
 
 ### Postfach
 
 <img src="docs/img/bedienung-01-postfach.png" width="320">
 
 - **Abholen:** fragt beim Forwarder nach neuer Post.
-- **Neue Mail:** schreibt eine Mail. Das Feld **„An“** ist leer; als grauer Hinweis steht
+- **Neue Mail** (beschrifteter Knopf unten rechts): schreibt eine Mail. Das Feld **„An“** ist leer; als grauer Hinweis steht
   „Rufzeichen oder name@darc.de“. Eine Mail antippen, um sie zu lesen.
 - **Internet-Mail:** Statt eines Rufzeichens eine E-Mail-Adresse eintragen, z. B.
   `dl1abc@darc.de` (die Kurzform `dl1abc@darc` wird zu `dl1abc@darc.de` ergänzt). Die App schickt die
   Mail über den Mail-Forwarder an das Internet-Gateway; Antworten aus dem Internet kommen als
   normale Mail im Postfach an.
-- **Gesendet:** zeigt alle erfolgreich gesendeten Mails; mit **Posteingang** zurück zur Hauptliste.
+- **Gesendet:** zeigt alle erfolgreich gesendeten Mails; mit **Eingang** zurück zur Hauptliste.
 - Mails mit Anhang (bis 50 kB) lassen sich direkt öffnen, speichern und teilen.
 - **Weiterleiten:** In einer geöffneten Mail den Knopf **Weiterleiten** tippen; Betreff
   (mit `Fwd:`) und Originaltext sind vorbelegt, ein Anhang wird mit übernommen. Nur der
@@ -320,26 +320,22 @@ Eine Mail schreiben:
 ### Chat (1:1)
 
 Im Bereich **Chat** oben **„Chat“** wählen, das Rufzeichen der Gegenstelle eintragen und
-**„Öffnen“** tippen. Das Feld **Digipeater-Weg** bleibt leer; **`DL4QB-2`** steht nur als grauer
-Hinweis darin. Die App wählt den Weg automatisch aus den gehörten Mesh-Routen, auch zwischen
-UKW und HAMNET. Ist keine Route bekannt, fragt sie vor dem Verbindungsaufbau per DSR
-(RREQ) nach dem Weg und bevorzugt die Antwort über den Forwarder; direkt im HAMNET
-gehörte Ziele werden weiterhin direkt gerufen. Antwortet eine bekannte Route nicht (z. B.
-weil der Forwarder fehlt), verwirft die App sie und sucht automatisch mit höherem TTL neu.
-Auf HAMNET meldet sie ihre direkt gehörten
+**„Öffnen“** tippen. Ein manueller Digipeater-Weg ist nicht mehr nötig: Die App wählt den Weg
+automatisch aus den gehörten Mesh-Routen (FlexNet-artige Wegsuche), auch zwischen UKW und HAMNET.
+Ist keine Route bekannt, fragt sie vor dem Verbindungsaufbau per DSR (RREQ) nach dem Weg und
+bevorzugt die Antwort über den Forwarder; direkt im HAMNET gehörte Ziele werden weiterhin direkt
+gerufen. Antwortet eine bekannte Route nicht (z. B. weil der Forwarder fehlt), verwirft die App
+sie und sucht automatisch mit höherem TTL neu. Auf HAMNET meldet sie ihre direkt gehörten
 Gateways im Mesh-HELLO und erneuert das HELLO während der Verbindung (auf Funk ebenfalls
-regelmäßig), damit die Gegenstelle die Route kennt. Nur wenn Sie
-einen bestimmten Digipeater-Weg erzwingen wollen, tippen Sie ihn dort ein (z. B. `DL4QB-2` oder
-zwei Rufzeichen mit Komma). Das Rufzeichen ohne SSID steht für den Basisruf (SSID 0); die
-eigene SSID bleibt erhalten.
+regelmäßig), damit die Gegenstelle die Route kennt. Das Rufzeichen ohne SSID steht für den Basisruf
+(SSID 0); die eigene SSID bleibt erhalten.
 
 **Relay (Knotenkette)** ist standardmaessig aktiv (in den Einstellungen abschaltbar):
 Dann versucht die App bei bekannten Mesh-Routen zuerst ein Relay ueber die
 Zwischenknoten (jeder Abschnitt eine eigene AX.25-Verbindung, der Zielknoten
 bestaetigt den Aufbau; der Nutzer sieht nur „Verbinden … Verbunden“). Scheitert
 das oder unterstuetzt ein Knoten das Verfahren nicht, geht es automatisch mit dem
-bisherigen Digipeater-Weg weiter; ein manuell eingetragener Digipeater-Weg hat
-Vorrang. Dateien und Convers laufen in dieser Version nicht ueber Relay.
+bisherigen Weg weiter. Dateien und Convers laufen in dieser Version nicht ueber Relay.
 
 Darunter zeigen die **Verbindungen** alle bisherigen Gegenstellen. **Laufende Verbindungen sind
 deutlich cyan hinterlegt** und mit einem grünen Punkt sowie **„Verbunden“** markiert, getrennte
@@ -347,9 +343,8 @@ bleiben sichtbar.
 
 <img src="docs/img/bedienung-06-chat.png" width="320">
 
-Im Chat können Sie schreiben, **Dateien** bis 50 kB senden und empfangen sowie die Verbindung
-trennen. Ein Tipp auf **Chat** bei einer Station in **MHeard** verbindet sofort (ohne festen
-Digipeater-Weg).
+Im Chat können Sie schreiben, **Dateien** bis 50 kB senden und empfangen (Papierklammer-Symbol)
+sowie die Chat-Verbindung trennen (**Chat trennen**); der Pfeil sendet die Nachricht. Ein Tipp auf **Chat** bei einer Station in **MHeard** verbindet sofort (Route automatisch).
 
 ### Rundruf
 
@@ -394,19 +389,20 @@ Eine Convers-Einladung einer anderen Station erscheint als Fenster mit **„Anne
 Der Bereich **„Media“** holt Bilder und Sprachnachrichten aus der Media-Pinnwand der
 Server-Mailbox – **nur auf Knopfdruck**, nie automatisch:
 
-- **„Abholen“** (auf Funk: **„Abholen (2 Medien)“**) holt die **zwei neuesten Medien**; auf dem
-  Handy bleiben auf Funk die letzten 2 Medien gespeichert (Dateien, keine Datenbank).
-- Per **HAMNET** heißt der Knopf **„Alle abholen“** – dann dürfen **alle** Bilder geholt werden.
-- Bereits vorhandene Bilder werden nicht erneut geladen.
+Die drei Aktionen **„Abholen“**, **„Bild“** und **„Audio“** stehen gleichwertig nebeneinander;
+  der Hinweis darunter nennt die jeweilige Wirkung.
+
+- **„Abholen“** holt auf Funk die **zwei neuesten Medien**, per **HAMNET** dürfen **alle** Medien
+  geholt werden; auf dem Handy bleiben auf Funk die letzten 2 Medien gespeichert (Dateien, keine
+  Datenbank). Bereits vorhandene Bilder werden nicht erneut geladen.
 - **Gelöschte Bilder:** Wird ein Bild auf CSL/der Server-Mailbox gelöscht, entfernt der nächste
-  Druck auf „Abholen“/„Alle abholen“ es auch auf dem Handy. Bei „Alle abholen“ per HAMNET
-  verschwinden auch Bilder, die der Server nicht mehr führt (auch wenn keine Löschmeldung
-  mehr vorliegt).
-- **„Bild auswählen“** öffnet die Galerie und komprimiert das Bild **lokal auf höchstens 6 KB**
+  Druck auf „Abholen“ es auch auf dem Handy. Bei HAMNET verschwinden auch Bilder, die der Server
+  nicht mehr führt (auch wenn keine Löschmeldung mehr vorliegt).
+- **„Bild“** öffnet die Galerie und komprimiert das Bild **lokal auf höchstens 6 KB**
   (WebP, max. 640×480). Danach zeigt die App eine Vorschau mit optionalem Beschriftungsfeld;
   erst **„Senden“** überträgt es in die Media-Pinnwand, **„Abbrechen“** verwirft es.
   Hochformat und Querformat bleiben dabei erhalten (die Kamera-Ausrichtung wird beachtet).
-- **„Sprachnachricht aufnehmen (max. 10 KB)“** nimmt eine Nachricht mit dem Mikrofon auf
+- **„Audio“** nimmt eine Sprachnachricht mit dem Mikrofon auf (max. 10 KB)
   (FreeDV/Codec2 3200 bps). Während der Aufnahme zeigen ein Countdown und ein Balken
   **„Noch X,X s“** und **„X,X KB frei“**; am Limit (ca. 25,6 s bzw. 10 KB inklusive Kopf)
   stoppt die Aufnahme automatisch. Danach kann man sie abspielen, optional beschriften und
@@ -461,14 +457,14 @@ und prüfen, ob oben „Verbunden“ steht und Senden erlaubt ist.
 **Sie brauchen HAMNET nicht** – mit Funkgerät sind die HAMNET-Felder gar nicht sichtbar.
 
 Andersherum geht es auch **nur mit HAMNET**, ganz ohne Funkgerät: Das Handy braucht dafür WLAN
-oder HAMNET-VPN. Im Zahnrad bei „Schnittstelle“ **HAMNET** wählen, Host/Port stehen schon da und
+oder HAMNET-VPN. Unter **Mehr → Einstellungen** bei „Schnittstelle“ **HAMNET** wählen, Host/Port stehen schon da und
 speichern. Danach oben **„Verbinden“**. Ein **Zugangsschlüssel ist in der Regel nicht nötig**;
 nur falls der Server eines Betreibers einen verlangt, trägt man ihn im Feld „HAMNET-Schlüssel“ ein.
 
 **Anleitung:** [HAMNET auf dem Smartphone – Einsteiger-Anleitung (PDF)](HAMNET_auf_dem_Smartphone.pdf)
 mit WireGuard, DARC-Login, Android/iPhone und der Einrichtung von gnos mobile über HAMNET.
 
-**Praktisch:** Per HAMNET können Sie in **Media** mit **„Alle abholen“** alle Bilder holen (auf
+**Praktisch:** Per HAMNET können Sie in **Media** mit **„Abholen“** alle Bilder holen (auf
 Funk nur die letzten 2).
 
 <img src="docs/img/start-04-hamnet.png" width="320">
@@ -498,14 +494,14 @@ Chrome antippen, **Paketinstallation** wählen und **Aktualisieren** bestätigen
 > Installation herunterladen und **über die alte Version** installieren; vorher **nicht**
 > deinstallieren.
 
-**Nicht automatisch nachfragen?** Zahnrad → unten **Programm** → „Beim Öffnen nach neuen Versionen
+**Nicht automatisch nachfragen?** **Mehr → Einstellungen** → unten **Programm** → „Beim Öffnen nach neuen Versionen
 suchen“ ausschalten. Mit **„Nach neuer Version suchen“** prüfen Sie dann selbst.
 
-**App beenden:** In der Kopfzeile ganz rechts das **rote Power-Symbol** neben dem Zahnrad antippen.
-Eine aktive Funkverbindung wird vorher sauber getrennt; anschließend schließt die App vollständig,
-auch im Hintergrund und in der Übersicht der zuletzt verwendeten Apps.
+**App beenden:** Unten **Mehr** öffnen und **App beenden** antippen. Eine aktive Funkverbindung
+wird vorher sauber getrennt; anschließend schließt die App vollständig, auch im Hintergrund und in
+der Übersicht der zuletzt verwendeten Apps.
 
-**Debug-Protokoll:** Zahnrad → unten **Programm** → **„Debug-Protokoll teilen“**. Die App schreibt
+**Debug-Protokoll:** **Mehr → Einstellungen** → unten **Programm** → **„Debug-Protokoll teilen“**. Die App schreibt
 fortlaufend ein kleines Protokoll zu Start, Verbindung und Update-Ablauf (auf dem Gerät, mit
 Größenbegrenzung). Zum Analysieren von Problemen, etwa einem hängenden Update, können Sie es über
 die Android-Teilen-Funktion weitergeben. Schlüssel und Passwörter stehen nicht im Protokoll.
@@ -517,7 +513,7 @@ die Android-Teilen-Funktion weitergeben. Schlüssel und Passwörter stehen nicht
 die Datei vollständig geladen? Hat das Handy Android 8 oder neuer?
 
 **Das Update scheint zu hängen.** „Android installiert …“ kann bis zu zwei Minuten dauern – bitte
-warten und die App nicht schließen. Bleibt es länger hängen, unter Zahnrad → Programm →
+warten und die App nicht schließen. Bleibt es länger hängen, unter **Mehr → Einstellungen → Programm** →
 **„Debug-Protokoll teilen“** das Protokoll zur Analyse weitergeben.
 
 **Es kommt eine Warnung. Ist das gefährlich?** Die Warnung kommt bei allen Apps außerhalb des Play

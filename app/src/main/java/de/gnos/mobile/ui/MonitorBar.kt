@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -34,6 +36,8 @@ fun MonitorBar(
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    compact: Boolean = false,
 ) {
     if (expanded) {
         BackHandler(onBack = onToggleExpand)
@@ -51,7 +55,7 @@ fun MonitorBar(
     }
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.55f),
         color = GnosTheme.colors.monBg,
         tonalElevation = 0.dp,
     ) {
@@ -60,7 +64,8 @@ fun MonitorBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggleExpand)
+                    .heightIn(min = 48.dp)
+                    .clickable(enabled = enabled, onClick = onToggleExpand)
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -78,7 +83,7 @@ fun MonitorBar(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = if (expanded) "EINKLAPPEN \u25B2" else "AUSKLAPPEN \u25B2",
+                    text = if (expanded) "EINKLAPPEN \u25BC" else "AUSKLAPPEN \u25B2",
                     color = HudAccent,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
@@ -87,39 +92,44 @@ fun MonitorBar(
             }
 
             if (!expanded) {
-                val recent = entries.takeLast(COLLAPSED_LINES)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onToggleExpand)
-                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (recent.isEmpty()) {
-                        Text(
-                            text = "Kein Funkverkehr",
-                            color = GnosTheme.colors.monSys,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        repeat(COLLAPSED_LINES - 1) {
+                // Bei sehr geringer Hoehe (Querformat) bleibt nur die Kopfzeile,
+                // damit der Inhalt nicht abgeschnitten wird; der Monitor bleibt
+                // ueber die Kopfzeile bedienbar.
+                if (!compact) {
+                    val recent = entries.takeLast(COLLAPSED_LINES)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = enabled, onClick = onToggleExpand)
+                            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (recent.isEmpty()) {
                             Text(
-                                text = "",
+                                text = "Kein Funkverkehr",
+                                color = GnosTheme.colors.monSys,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                    } else {
-                        recent.forEach { entry ->
-                            MonitorLineRow(entry, singleLine = true)
-                        }
-                        repeat(COLLAPSED_LINES - recent.size) {
-                            Text(
-                                text = "",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                maxLines = 1,
-                            )
+                            repeat(COLLAPSED_LINES - 1) {
+                                Text(
+                                    text = "",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    maxLines = 1,
+                                )
+                            }
+                        } else {
+                            recent.forEach { entry ->
+                                MonitorLineRow(entry, singleLine = true)
+                            }
+                            repeat(COLLAPSED_LINES - recent.size) {
+                                Text(
+                                    text = "",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -149,7 +159,7 @@ fun MonitorBar(
     }
 }
 
-private const val COLLAPSED_LINES = 3
+private const val COLLAPSED_LINES = 1
 
 @Composable
 private fun MonitorLineRow(entry: MonitorEntry, singleLine: Boolean = false) {

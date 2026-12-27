@@ -1,6 +1,7 @@
 package de.gnos.mobile.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ime
@@ -28,8 +29,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
@@ -74,11 +77,27 @@ fun GnosApp(
     var pendingChatPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingMailTo by rememberSaveable { mutableStateOf<String?>(null) }
     var showDisconnectUpdateDialog by rememberSaveable { mutableStateOf(false) }
+    var showMoreSheet by rememberSaveable { mutableStateOf(false) }
+    // Detail-/Compose-Ansicht aktiv: untere Navigation und Monitor einklappen
+    var inDetailView by remember { mutableStateOf(false) }
+    // Laufende Medienaufnahme/-verarbeitung schuetzen vor Tabwechsel
+    var mediaBusy by remember { mutableStateOf(false) }
     // Bitmaske der hervorzuhebenden Tabs: 0 Postfach, 1 Chat, 2 MHeard, 3 Media
     var alertMask by rememberSaveable { mutableIntStateOf(0) }
+    val tabStateHolder = rememberSaveableStateHolder()
 
     fun clearAlert(tab: Int) {
         alertMask = alertMask and (1 shl tab).inv()
+    }
+
+    fun selectTab(tab: Int) {
+        if (mediaBusy) return
+        showMoreSheet = false
+        showSettings = false
+        monitorExpanded = false
+        inDetailView = false
+        clearAlert(tab)
+        mainTab = tab
     }
 
     LaunchedEffect(mainTab) {
@@ -140,6 +159,8 @@ fun GnosApp(
     // Bei offener Tastatur wird der Platz knapp: Umschalter und Monitorzeile ausblenden,
     // sonst werden Verlauf und Eingabefeld zusammengedrueckt.
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // Querformat/kurze Fenster: eingeklappte Monitorleiste nur als Kopfzeile
+    val compactChrome = LocalConfiguration.current.screenHeightDp < 480
 
     GnosHudTheme {
         Surface(
@@ -164,14 +185,6 @@ fun GnosApp(
                         AppLog.info("UI", "Trennen geklickt")
                         core.disconnectLink()
                     },
-                    onOpenSettings = {
-                        monitorExpanded = false
-                        showSettings = true
-                    },
-                    onExit = {
-                        AppLog.info("UI", "Beenden geklickt")
-                        onExit()
-                    },
                 )
 
                 UpdateBanner(
@@ -188,123 +201,144 @@ fun GnosApp(
                         onToggleExpand = { monitorExpanded = false },
                         modifier = Modifier.weight(1f),
                     )
+                } else if (showSettings) {
+                    SettingsScreen(
+                        currentSettings = settings,
+                        rxLevel = rxLevel,
+                        onPreviewRxLevel = { core.previewRxLevel(it) },
+                        onSave = { core.saveSettings(it) },
+                        onClose = { showSettings = false },
+                        modifier = Modifier.weight(1f),
+                    )
                 } else {
-                    if (showSettings) {
-                        SettingsScreen(
-                            currentSettings = settings,
-                            rxLevel = rxLevel,
-                            onPreviewRxLevel = { core.previewRxLevel(it) },
-                            onSave = { core.saveSettings(it) },
-                            onClose = { showSettings = false },
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        if (!keyboardOpen) {
-                            // Design 01: Tab-Leiste direkt unter der Kopfzeile (ohne Lagefeld,
-                            // damit Chat/Rundruf mehr Platz haben)
-                            HudTabs(
-                                labels = listOf("Postfach", "Chat", "MHeard", "Media"),
-                                selected = mainTab,
-                                onSelect = {
-                                    clearAlert(it)
-                                    mainTab = it
-                                },
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                alerts = (0..3).filter { alertMask and (1 shl it) != 0 }.toSet(),
-                            )
-                        }
-
-                        when (mainTab) {
-                            0 -> MailboxScreen(
-                                settings = settings,
-                                mails = mails,
-                                mailStatus = mailStatus,
-                                onFetchMail = { core.fetchMail() },
-                                onMarkRead = {
-                                    core.markMailRead(it)
-                                    clearAlert(0)
-                                },
-                                onDeleteMail = { core.deleteMail(it) },
-                                onSendMail = { to, subject, body -> core.sendMail(to, subject, body) },
-                                onResendMail = { core.resendMail(it) },
-                                pendingMailTo = pendingMailTo,
-                                onPendingMailToHandled = { pendingMailTo = null },
-                                modifier = Modifier.weight(1f),
-                            )
-                            1 -> ChatScreen(
-                                settings = settings,
-                                conversations = conversations,
-                                messages = messages,
-                                typingPeers = typingPeers,
-                                broadcasts = broadcasts,
-                                broadcastStatus = broadcastStatus,
-                                convers = convers,
-                                linkReady = linkState is LinkState.Ready,
-                                onOpenChat = { peer, via -> core.openChat(peer, via) },
-                                onCloseChat = { core.closeChat(it) },
-                                onSendChat = { peer, text -> core.sendChat(peer, text) },
-                                onChatTyping = { peer -> core.notifyChatTyping(peer) },
-                                onSendChatFile = { peer, name, data -> core.sendChatFile(peer, name, data) },
-                                onCancelChatFile = { core.cancelChatFile(it) },
-                                onReadSharedFile = { core.readSharedFile(it) },
-                                onSendBroadcast = { text -> core.sendBroadcast(text) },
-                                onSyncBroadcasts = { core.syncBroadcasts() },
-                                onStartConvers = { peer, channel -> core.startConvers(peer, channel) },
-                                onAcceptConversInvite = { core.acceptConversInvite() },
-                                onDeclineConversInvite = { core.declineConversInvite() },
-                                onCancelConversRequest = { core.cancelConversRequest() },
-                                onSendConvers = { core.sendConvers(it) },
-                                onLeaveConvers = { core.leaveConvers() },
-                                onStartConversRoom = { core.startConversRoom() },
-                                pendingPeer = pendingChatPeer,
-                                onPendingPeerHandled = { pendingChatPeer = null },
-                                modifier = Modifier.weight(1f),
-                            )
-                            2 -> MHeardScreen(
-                                entries = mheard,
-                                onOpenChat = { peer ->
-                                    // Chat aus MHeard sofort verbinden (ohne festen Digipeater-Weg)
-                                    core.openChat(peer, "")
-                                    pendingChatPeer = peer
-                                    clearAlert(2)
-                                    clearAlert(1)
-                                    mainTab = 1
-                                },
-                                onComposeMail = { baseCall ->
-                                    pendingMailTo = baseCall
-                                    clearAlert(2)
-                                    clearAlert(0)
-                                    mainTab = 0
-                                },
-                                onClear = { core.clearMHeard() },
-                                modifier = Modifier.weight(1f),
-                            )
-                            else -> MediaScreen(
-                                media = media,
-                                hasCallsign = settings.callsign.isNotBlank(),
-                                isHamnet = settings.interfaceType == InterfaceType.HAMNET,
-                                ownCallsign = settings.callsign,
-                                onFetch = { core.fetchLastMedia() },
-                                onUpload = { bytes, mime, text, thumbBytes, thumbMime, durationSec ->
-                                    core.uploadMedia(bytes, mime, text, thumbBytes, thumbMime, durationSec)
-                                },
-                                onDelete = { core.deleteMedia(it) },
-                                modifier = Modifier.weight(1f),
-                            )
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        tabStateHolder.SaveableStateProvider(mainTab) {
+                            when (mainTab) {
+                                0 -> MailboxScreen(
+                                    settings = settings,
+                                    mails = mails,
+                                    mailStatus = mailStatus,
+                                    onFetchMail = { core.fetchMail() },
+                                    onMarkRead = {
+                                        core.markMailRead(it)
+                                        clearAlert(0)
+                                    },
+                                    onDeleteMail = { core.deleteMail(it) },
+                                    onSendMail = { to, subject, body -> core.sendMail(to, subject, body) },
+                                    onResendMail = { core.resendMail(it) },
+                                    pendingMailTo = pendingMailTo,
+                                    onPendingMailToHandled = { pendingMailTo = null },
+                                    onDetailViewChange = { inDetailView = it },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                1 -> ChatScreen(
+                                    settings = settings,
+                                    conversations = conversations,
+                                    messages = messages,
+                                    typingPeers = typingPeers,
+                                    broadcasts = broadcasts,
+                                    broadcastStatus = broadcastStatus,
+                                    convers = convers,
+                                    linkReady = linkState is LinkState.Ready,
+                                    onOpenChat = { peer, via -> core.openChat(peer, via) },
+                                    onCloseChat = { core.closeChat(it) },
+                                    onSendChat = { peer, text -> core.sendChat(peer, text) },
+                                    onChatTyping = { peer -> core.notifyChatTyping(peer) },
+                                    onSendChatFile = { peer, name, data -> core.sendChatFile(peer, name, data) },
+                                    onCancelChatFile = { core.cancelChatFile(it) },
+                                    onReadSharedFile = { core.readSharedFile(it) },
+                                    onSendBroadcast = { text -> core.sendBroadcast(text) },
+                                    onSyncBroadcasts = { core.syncBroadcasts() },
+                                    onStartConvers = { peer, channel -> core.startConvers(peer, channel) },
+                                    onAcceptConversInvite = { core.acceptConversInvite() },
+                                    onDeclineConversInvite = { core.declineConversInvite() },
+                                    onCancelConversRequest = { core.cancelConversRequest() },
+                                    onSendConvers = { core.sendConvers(it) },
+                                    onLeaveConvers = { core.leaveConvers() },
+                                    onStartConversRoom = { core.startConversRoom() },
+                                    pendingPeer = pendingChatPeer,
+                                    onPendingPeerHandled = { pendingChatPeer = null },
+                                    onDetailViewChange = { inDetailView = it },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                2 -> MHeardScreen(
+                                    entries = mheard,
+                                    onOpenChat = { peer ->
+                                        // Chat aus MHeard sofort verbinden (ohne festen Digipeater-Weg)
+                                        core.openChat(peer, "")
+                                        pendingChatPeer = peer
+                                        clearAlert(2)
+                                        clearAlert(1)
+                                        inDetailView = false
+                                        mainTab = 1
+                                    },
+                                    onComposeMail = { baseCall ->
+                                        pendingMailTo = baseCall
+                                        clearAlert(2)
+                                        clearAlert(0)
+                                        inDetailView = false
+                                        mainTab = 0
+                                    },
+                                    onClear = { core.clearMHeard() },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                else -> MediaScreen(
+                                    media = media,
+                                    hasCallsign = settings.callsign.isNotBlank(),
+                                    isHamnet = settings.interfaceType == InterfaceType.HAMNET,
+                                    linkReady = linkState is LinkState.Ready,
+                                    ownCallsign = settings.callsign,
+                                    onFetch = { core.fetchLastMedia() },
+                                    onUpload = { bytes, mime, text, thumbBytes, thumbMime, durationSec ->
+                                        core.uploadMedia(bytes, mime, text, thumbBytes, thumbMime, durationSec)
+                                    },
+                                    onDelete = { core.deleteMedia(it) },
+                                    onBusyChange = { mediaBusy = it },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
 
-                    if (!keyboardOpen) {
+                    if (!keyboardOpen && !inDetailView) {
                         MonitorBar(
                             entries = monitor,
                             expanded = false,
+                            enabled = !mediaBusy,
+                            compact = compactChrome,
                             onToggleExpand = { monitorExpanded = true },
                         )
                     }
                 }
+
+                if (!keyboardOpen && !showSettings && !inDetailView) {
+                    HudBottomNavigation(
+                        selectedTab = mainTab,
+                        alertMask = alertMask,
+                        enabled = !mediaBusy,
+                        onSelectTab = { selectTab(it) },
+                        onMore = { showMoreSheet = true },
+                    )
+                }
             }
         }
 
+        if (showMoreSheet) {
+            HudMoreSheet(
+                onDismiss = { showMoreSheet = false },
+                onOpenSettings = {
+                    showMoreSheet = false
+                    monitorExpanded = false
+                    inDetailView = false
+                    showSettings = true
+                },
+                onExit = {
+                    showMoreSheet = false
+                    AppLog.info("UI", "Beenden geklickt")
+                    onExit()
+                },
+            )
+        }
     // Dialoge gehoeren mit ins App-Design
     if (showDisconnectUpdateDialog) {
         AlertDialog(
@@ -323,13 +357,13 @@ fun GnosApp(
                         containerColor = UpdateActionRed,
                         contentColor = Color.White,
                     ),
-                    modifier = Modifier.heightIn(min = 44.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text("Aktualisieren", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDisconnectUpdateDialog = false }) {
+                TextButton(onClick = { showDisconnectUpdateDialog = false }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Abbrechen")
                 }
             },
@@ -403,12 +437,12 @@ private fun UpdateBanner(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     when (phase) {
                         UpdatePhase.NEEDS_PERMISSION -> {
-                            Button(onClick = { Updater.openInstallPermissionSettings(context) }) {
+                            Button(onClick = { Updater.openInstallPermissionSettings(context) }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text("Erlauben")
                             }
                         }
                         UpdatePhase.NEEDS_DELETE_PERMISSION -> {
-                            Button(onClick = { Updater.openAllFilesAccessSettings(context) }) {
+                            Button(onClick = { Updater.openAllFilesAccessSettings(context) }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text("Erlauben")
                             }
                         }
@@ -416,7 +450,7 @@ private fun UpdateBanner(
                         UpdatePhase.DISCONNECTING,
                         UpdatePhase.DOWNLOADING,
                         UpdatePhase.INSTALLING -> {
-                            TextButton(onClick = { Updater.cancelUpdate(context) }) {
+                            TextButton(onClick = { Updater.cancelUpdate(context) }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text("Abbrechen")
                             }
                         }
@@ -429,7 +463,7 @@ private fun UpdateBanner(
                                         containerColor = UpdateActionRed,
                                         contentColor = Color.White,
                                     ),
-                                    modifier = Modifier.heightIn(min = 44.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(
                                         text = when {
@@ -441,12 +475,12 @@ private fun UpdateBanner(
                                     )
                                 }
                                 if (hasError) {
-                                    TextButton(onClick = { onBrowser(info) }) {
+                                    TextButton(onClick = { onBrowser(info) }, modifier = Modifier.heightIn(min = 48.dp)) {
                                         Text("Browser")
                                     }
                                 }
                             }
-                            TextButton(onClick = onDismiss) {
+                            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text("Später")
                             }
                         }
