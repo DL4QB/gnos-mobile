@@ -70,7 +70,6 @@ fun SettingsScreen(
     onSave: (AppSettings) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenMeshRoute: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val hasSavedCallsign = currentSettings.callsign.isNotBlank()
@@ -504,24 +503,6 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-
-        Spacer(Modifier.height(4.dp))
-
-        HorizontalDivider()
-
-        Text(
-            text = "Mesh",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
-        OutlinedButton(onClick = onOpenMeshRoute, modifier = Modifier.fillMaxWidth()) {
-            Text("Mesh-Routing anzeigen  ›")
-        }
-        Text(
-            text = "Dynamische Verbindungsgrafik der bekannten Nachbarn, Routen und gestörten Links.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
 
         Spacer(Modifier.height(4.dp))
 

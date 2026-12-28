@@ -206,28 +206,21 @@ fun GnosApp(
                         onToggleExpand = { monitorExpanded = false },
                         modifier = Modifier.weight(1f),
                     )
+                } else if (showMeshRoute) {
+                    MeshRouteScreen(
+                        graph = meshGraph,
+                        onBack = { showMeshRoute = false },
+                        modifier = Modifier.weight(1f),
+                    )
                 } else if (showSettings) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        // Einstellungen bleiben unter der Grafik komponiert, damit
-                        // Scrollposition und ungespeicherte Eingaben erhalten bleiben.
-                        tabStateHolder.SaveableStateProvider("settings") {
-                            SettingsScreen(
-                                currentSettings = settings,
-                                rxLevel = rxLevel,
-                                onPreviewRxLevel = { core.previewRxLevel(it) },
-                                onSave = { core.saveSettings(it) },
-                                onClose = { showSettings = false; showMeshRoute = false },
-                                onOpenMeshRoute = { showMeshRoute = true },
-                            )
-                        }
-                        if (showMeshRoute) {
-                            MeshRouteScreen(
-                                graph = meshGraph,
-                                onBack = { showMeshRoute = false },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                    }
+                    SettingsScreen(
+                        currentSettings = settings,
+                        rxLevel = rxLevel,
+                        onPreviewRxLevel = { core.previewRxLevel(it) },
+                        onSave = { core.saveSettings(it) },
+                        onClose = { showSettings = false },
+                        modifier = Modifier.weight(1f),
+                    )
                 } else {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         tabStateHolder.SaveableStateProvider(mainTab) {
@@ -332,7 +325,7 @@ fun GnosApp(
                     }
                 }
 
-                if (!keyboardOpen && !showSettings && !inDetailView) {
+                if (!keyboardOpen && !showSettings && !showMeshRoute && !inDetailView) {
                     HudBottomNavigation(
                         selectedTab = mainTab,
                         alertMask = alertMask,
@@ -353,6 +346,13 @@ fun GnosApp(
                     inDetailView = false
                     showMeshRoute = false
                     showSettings = true
+                },
+                onOpenMeshRoute = {
+                    showMoreSheet = false
+                    monitorExpanded = false
+                    inDetailView = false
+                    showSettings = false
+                    showMeshRoute = true
                 },
                 onExit = {
                     showMoreSheet = false

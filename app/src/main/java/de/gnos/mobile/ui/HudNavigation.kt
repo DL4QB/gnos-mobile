@@ -154,6 +154,7 @@ fun HudBottomNavigation(
 fun HudMoreSheet(
     onDismiss: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenMeshRoute: () -> Unit,
     onExit: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -187,6 +188,12 @@ fun HudMoreSheet(
                 label = "Einstellungen",
                 color = HudText,
                 onClick = onOpenSettings,
+            )
+            MoreSheetRow(
+                iconRes = R.drawable.ic_nav_mheard,
+                label = "Mesh-Routing",
+                color = HudText,
+                onClick = onOpenMeshRoute,
             )
             HorizontalDivider(
                 color = HudBorder.copy(alpha = 0.6f),

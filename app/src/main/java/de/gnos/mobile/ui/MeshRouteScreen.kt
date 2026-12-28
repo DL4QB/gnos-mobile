@@ -112,7 +112,7 @@ fun MeshRouteScreen(
             .padding(12.dp),
     ) {
         TextButton(onClick = onBack) {
-            Text("← Einstellungen", color = HudAccent)
+            Text("← Zurück", color = HudAccent)
         }
         Text(
             text = "Mesh-Routing",

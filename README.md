@@ -60,7 +60,7 @@ dann kommen auch die Updates automatisch über den Play Store.
 | **Chat 1:1** | Direkt mit einer Station schreiben, Textdateien (10 kB) und Sprachnachrichten (max. 15 s) austauschen. Die App sucht die Route automatisch per DSR und bevorzugt dabei den Forwarder; ein manueller Digipeater-Weg ist nicht mehr nötig. Standardmaessig nutzt sie dafuer **Relay (Knotenkette)** (abschaltbar in den Einstellungen): der Chat wird ueber mehrere Knoten hop-by-hop aufgebaut; faellt das aus, greift automatisch der bisherige Weg. |
 | **Rundruf** | Eine Nachricht an alle, die zuhören. Verpasste Rundrufe holt die App auf Wunsch von der Server-Mailbox nach. |
 | **MeshCom Live** | Lesend die MeshCom-Nachrichten der Gruppen `*` und `262` von der Server-Mailbox mitlesen – automatisch alle 5 Minuten und per „Nachholen“, ohne Senden und ohne Datenbank. |
-| **Mesh-Routing** | Dynamische Verbindungsgrafik der bekannten Nachbarn, Routen und gestörten Links unter **Mehr → Einstellungen → Mesh-Routing**. |
+| **Mesh-Routing** | Dynamische Verbindungsgrafik der bekannten Nachbarn, Routen und gestörten Links unter **Mehr → Mesh-Routing**. |
 | **Convers** | Der Konferenz-Kanal: ein Tipp, und die App verbindet sich über `DL4QB-2` direkt in Kanal 262. |
 | **Media** | Bilder und Sprachnachrichten anschauen, aufnehmen und senden: auf Funk die letzten 2 Medien, per HAMNET alle – immer nur auf Knopfdruck. |
 | **MHeard & Monitor** | Wer ist zu hören? Und was geht gerade über den Äther? |
@@ -466,12 +466,12 @@ Der **Monitor** unten zeigt das letzte Paket; mit **„Ausklappen“** sehen Sie
 
 ### Mesh-Routing (Grafik)
 
-Unter **Mehr → Einstellungen → Mesh → Mesh-Routing anzeigen** öffnet sich eine dynamische
+Unter **Mehr (drei Punkte unten rechts) → Mesh-Routing** öffnet sich eine dynamische
 Verbindungsgrafik (keine Tabelle): Die eigene Station steht in der Mitte, direkt gehörte Nachbarn
 auf Ring 1, bekannte Routenpfade auf Ring 2 und 3. Kanten sind nach Medium gefärbt (HAMNET cyan,
 UKW grün), gestrichelt = nur gehört, rot = gestörter Direktlink; die Legende erklärt Symbole und
 Ringe (Hops). Die Grafik aktualisiert sich automatisch aus den Mesh-HELLOs, DSR-Antworten und
-Routenänderungen. Beim Zurückkehren bleiben die Einstellungen an ihrer Stelle.
+Routenänderungen; **„← Zurück“** führt in die App zurück.
 
 <img src="docs/img/bedienung-13-mesh-routing.png" width="320">
 

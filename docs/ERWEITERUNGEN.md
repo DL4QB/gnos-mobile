@@ -214,7 +214,8 @@ Relay-Verbindungen an der eigenen `Basis-15` automatisch.
   5 Minuten, manuell per Knopf "Nachholen"; 3-h-Abruf, lokale Datei `meshcom_live.dat`
   (keine Datenbank), 6 h Aufbewahrung, nachgeholte Eintraege mit "↺". Auto-Abgleich wartet
   kurz, wenn der Rundruf-Abgleich dieselbe Mailbox noch belegt.
-- Einstellungen: eigener Abschnitt "Mesh" mit "Mesh-Routing anzeigen". Neue Grafikseite
+- Mehr-Menue (drei Punkte unten rechts): eigener Menuepunkt "Mesh-Routing" parallel zu
+  "Einstellungen" (nicht in den Einstellungen). Neue Grafikseite
   `MeshRouteScreen` (Compose-Canvas, keine Tabelle): eigene Station mittig, Nachbarn auf
   Ring 1, Routenknoten auf Ring 2/3 (Winkel je Ring versetzt), Labels mit dunklem
   Hintergrund, Kanten nach Medium/Farbe, gestrichelt fuer nur gehoert, rot fuer gestoerten

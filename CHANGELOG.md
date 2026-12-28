@@ -4,6 +4,10 @@ Neue Einträge ab 26.12.2026. Ältere Versionen stehen in der Git-Historie.
 
 ## Unveröffentlicht
 
+## 1.3.47 – 28.12.2026
+
+- Mesh-Routing liegt jetzt im **Mehr**-Menü (drei Punkte unten rechts) als eigener Menüpunkt parallel zu **Einstellungen**; der Mesh-Bereich in den Einstellungen wurde entfernt. „← Zurück“ führt in die App zurück.
+
 ## 1.3.46 – 28.12.2026
 
 - Chat: kompakte Reiterleiste mit vier Reitern **Chat / Rundruf / Convers / MeshCom**. Neuer Reiter **MeshCom** (nur lesend, kein Senden) holt MeshCom Live der Gruppen `*` und `262` per `GNOS/1 MESHSYNC` von der Server-Mailbox: automatisch beim Verbinden und alle 5 Minuten, manuell per „Nachholen“, 3-h-Abruf, lokale Datei (keine Datenbank, 6 h Aufbewahrung), nachgeholte Einträge mit ↺.
