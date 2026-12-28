@@ -63,15 +63,19 @@ fun GnosApp(
     val typingPeers by core.typingPeers.collectAsState()
     val broadcasts by core.broadcasts.collectAsState()
     val broadcastStatus by core.broadcastStatus.collectAsState()
+    val meshComEntries by core.meshComEntries.collectAsState()
+    val meshComStatus by core.meshComStatus.collectAsState()
     val convers by core.convers.collectAsState()
     val media by core.media.collectAsState()
     val mails by core.mails.collectAsState()
     val mailStatus by core.mailStatus.collectAsState()
     val mheard by core.mheard.collectAsState()
+    val meshGraph by core.meshRouteGraph.collectAsState()
     val updateState by Updater.state.collectAsState()
     val context = LocalContext.current
 
     var mainTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Postfach, 1 = Chat/Rundruf, 2 = MHeard, 3 = Media
+    var showMeshRoute by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(settings.callsign.isBlank()) }
     var monitorExpanded by rememberSaveable { mutableStateOf(false) }
     var pendingChatPeer by rememberSaveable { mutableStateOf<String?>(null) }
@@ -94,6 +98,7 @@ fun GnosApp(
         if (mediaBusy) return
         showMoreSheet = false
         showSettings = false
+        showMeshRoute = false
         monitorExpanded = false
         inDetailView = false
         clearAlert(tab)
@@ -202,14 +207,27 @@ fun GnosApp(
                         modifier = Modifier.weight(1f),
                     )
                 } else if (showSettings) {
-                    SettingsScreen(
-                        currentSettings = settings,
-                        rxLevel = rxLevel,
-                        onPreviewRxLevel = { core.previewRxLevel(it) },
-                        onSave = { core.saveSettings(it) },
-                        onClose = { showSettings = false },
-                        modifier = Modifier.weight(1f),
-                    )
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        // Einstellungen bleiben unter der Grafik komponiert, damit
+                        // Scrollposition und ungespeicherte Eingaben erhalten bleiben.
+                        tabStateHolder.SaveableStateProvider("settings") {
+                            SettingsScreen(
+                                currentSettings = settings,
+                                rxLevel = rxLevel,
+                                onPreviewRxLevel = { core.previewRxLevel(it) },
+                                onSave = { core.saveSettings(it) },
+                                onClose = { showSettings = false; showMeshRoute = false },
+                                onOpenMeshRoute = { showMeshRoute = true },
+                            )
+                        }
+                        if (showMeshRoute) {
+                            MeshRouteScreen(
+                                graph = meshGraph,
+                                onBack = { showMeshRoute = false },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
                 } else {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         tabStateHolder.SaveableStateProvider(mainTab) {
@@ -259,6 +277,9 @@ fun GnosApp(
                                     pendingPeer = pendingChatPeer,
                                     onPendingPeerHandled = { pendingChatPeer = null },
                                     onDetailViewChange = { inDetailView = it },
+                                    meshComEntries = meshComEntries,
+                                    meshComStatus = meshComStatus,
+                                    onSyncMeshCom = { core.syncMeshCom() },
                                     modifier = Modifier.fillMaxSize(),
                                 )
                                 2 -> MHeardScreen(
@@ -330,6 +351,7 @@ fun GnosApp(
                     showMoreSheet = false
                     monitorExpanded = false
                     inDetailView = false
+                    showMeshRoute = false
                     showSettings = true
                 },
                 onExit = {

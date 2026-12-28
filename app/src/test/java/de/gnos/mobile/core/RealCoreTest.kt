@@ -1376,6 +1376,118 @@ class RealCoreTest {
     }
 
     @Test
+    fun meshComSyncFetchesMissingEntriesAutomatically() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+        val nowSec = nowMs / 1000.0
+        val dir = tempFolder.newFolder("meshsync_auto")
+        val store = Store(dir)
+        store.saveMeshCom(
+            listOf(
+                MeshComEntry(
+                    tsMs = ((nowSec - 1800) * 1000).toLong(),
+                    src = "DL2AAA",
+                    dst = "262",
+                    text = "Schon da",
+                    msgnum = "11",
+                    synced = true,
+                ),
+            ),
+        )
+        val link = FakeRadioLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val params = Ax25Params(t1Ms = 200L, txOverheadMs = 0L, baud = 0)
+        val core = RealCore(
+            store = store,
+            links = { link },
+            keepAlive = NO_KEEP_ALIVE,
+            scope = scope,
+            ax25Params = params,
+            clockMs = { nowMs },
+            broadcastSyncInitialDelayMs = -1L,
+            meshComSyncInitialDelayMs = 60L,
+            meshComSyncIntervalMs = 60_000L,
+        )
+        core.saveSettings(
+            AppSettings(
+                callsign = "DL1ABC-1",
+                forwarder = "DL4QB-2",
+                interfaceType = InterfaceType.HAMNET,
+                beaconEnabled = false,
+            ),
+        )
+        val json = """[{"ts":${nowSec - 1800},"src":"DL2AAA","dst":"262","text":"Schon da","msgnum":"11"},""" +
+            """{"ts":${nowSec - 600},"src":"DL3BBB","dst":"*","text":"Neu Mesh äöü","msgnum":"12"}]"""
+        val b64 = zlibBcsyncPayload(json)
+        val parts = b64.chunked(40)
+        val okLines = CopyOnWriteArrayList<String>()
+        val getLines = CopyOnWriteArrayList<String>()
+        val remoteFeeder = LineFeeder()
+        lateinit var remote: Ax25Station
+        remote = Ax25Station(
+            localAddresses = listOf(parseCall("DL4QB-10")),
+            params = params,
+            transmit = { frames -> frames.forEach { link.injectRx(it) } },
+            listener = object : Ax25Listener {
+                override fun connected(conn: Ax25Connection, incoming: Boolean) {
+                    val hello = "GNOS/1 HELLO DL4QB-10 mailbox caps=zlib,meshsync\n"
+                    remote.send(conn, hello.toByteArray(StandardCharsets.UTF_8))
+                }
+                override fun data(conn: Ax25Connection, bytes: ByteArray) {
+                    remoteFeeder.feed(bytes) { line ->
+                        when {
+                            line.startsWith("GNOS/1 MESHSYNC GET ") -> {
+                                getLines.add(line)
+                                val sb = StringBuilder()
+                                parts.forEachIndexed { idx, p ->
+                                    sb.append("GNOS/1 MESHSYNC PART ${idx + 1} ${parts.size} $p\n")
+                                }
+                                sb.append("GNOS/1 MESHSYNC END ${parts.size} 2\n")
+                                remote.send(conn, sb.toString().toByteArray(StandardCharsets.UTF_8))
+                            }
+                            line.startsWith("GNOS/1 MESHSYNC OK ") -> okLines.add(line)
+                            line.startsWith("GNOS/1 HELLO ") -> {
+                                assertEquals(true, line.contains("caps=zlib,meshsync"))
+                            }
+                        }
+                    }
+                }
+                override fun disconnected(conn: Ax25Connection, reason: String) = Unit
+            },
+        )
+        var handled = 0
+        val pump = scope.launch {
+            while (isActive) {
+                while (handled < link.txFrames.size) {
+                    val frame = link.txFrames[handled++]
+                    if (frame.dst == parseCall("DL4QB-10")) {
+                        remote.onFrame(frame, System.currentTimeMillis())
+                    }
+                }
+                remote.tick(System.currentTimeMillis())
+                delay(20)
+            }
+        }
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        awaitCond(timeoutMs = 10_000, diag = {
+            "status=${core.meshComStatus.value}, entries=${core.meshComEntries.value}, ok=$okLines"
+        }) {
+            core.meshComEntries.value.size == 2 &&
+                core.meshComEntries.value.any { it.src == "DL3BBB" && it.dst == "*" && it.text == "Neu Mesh äöü" && it.synced }
+        }
+        assertTrue(getLines.any { it.contains("groups=*,262") && it.contains("latest=") })
+        assertTrue(core.meshComStatus.value.contains("nachgeholt"))
+        awaitCond { okLines.any { it == "GNOS/1 MESHSYNC OK 1" } }
+        val stored = Store(dir).loadMeshCom()
+        assertEquals(2, stored.size)
+
+        pump.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
     fun conversInviteAcceptMessagesCommandsAndIncomingInvite() = runBlocking {
         val link = FakeRadioLink()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))

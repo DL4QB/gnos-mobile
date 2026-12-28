@@ -16,6 +16,7 @@ import de.gnos.mobile.protocol.gnos.HELLO_CAPS
 import de.gnos.mobile.protocol.gnos.Imgsync
 import de.gnos.mobile.protocol.gnos.Mail
 import de.gnos.mobile.protocol.gnos.MeshRoutes
+import de.gnos.mobile.protocol.gnos.Meshsync
 import de.gnos.mobile.protocol.gnos.RELAY_SSID
 import de.gnos.mobile.protocol.gnos.RelayEndpoint
 import de.gnos.mobile.protocol.gnos.MAIL_RESUME_CAP
@@ -79,6 +80,10 @@ private const val BROADCAST_SYNC_HOURS_SEC = 24 * 3600.0
 private const val BROADCAST_SYNC_HELLO_TIMEOUT_MS = 30_000L
 private const val BROADCAST_SYNC_ANSWER_TIMEOUT_MS = 300_000L
 private const val BROADCAST_SYNC_CLOSE_DELAY_MS = 1_500L
+private const val MESHCOM_SYNC_HOURS_SEC = 3 * 3600.0
+private const val MESHCOM_SYNC_HELLO_TIMEOUT_MS = 30_000L
+private const val MESHCOM_SYNC_ANSWER_TIMEOUT_MS = 300_000L
+private const val MESHCOM_SYNC_CLOSE_DELAY_MS = 1_500L
 private const val CONVERS_INVITE_TIMEOUT_MS = 60_000L
 private const val CONVERS_ROOM_CALL_SUFFIX = "-11"
 private const val CONVERS_ROOM_CHANNEL = "262"
@@ -181,11 +186,18 @@ class RealCore(
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val typingTtlMs: Long = TYPING_TTL_MS,
     private val broadcastSyncInitialDelayMs: Long = 2_000L,
+    private val meshGraphRefreshMs: Long = 5_000L,
     private val bcDelParser: (String) -> Pair<String, String>? = { BcDel.parseRevoke(it) },
+    private val meshComSyncInitialDelayMs: Long = 8_000L,
+    private val meshComSyncIntervalMs: Long = 300_000L,
+    private val meshComRetentionMs: Long = 6L * 3600L * 1000L,
 ) : GnosCore {
 
     private val _settings = MutableStateFlow(store.loadSettings())
     override val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    private val _meshRouteGraph = MutableStateFlow(MeshRouteGraph())
+    override val meshRouteGraph: StateFlow<MeshRouteGraph> = _meshRouteGraph.asStateFlow()
 
     private val _link = MutableStateFlow<LinkState>(LinkState.Closed)
     override val link: StateFlow<LinkState> = _link.asStateFlow()
@@ -214,6 +226,14 @@ class RealCore(
 
     private val _broadcastStatus = MutableStateFlow("")
     override val broadcastStatus: StateFlow<String> = _broadcastStatus.asStateFlow()
+
+    private val _meshComEntries = MutableStateFlow(
+        store.loadMeshCom().filter { it.tsMs >= clockMs() - meshComRetentionMs }
+    )
+    override val meshComEntries: StateFlow<List<MeshComEntry>> = _meshComEntries.asStateFlow()
+
+    private val _meshComStatus = MutableStateFlow("")
+    override val meshComStatus: StateFlow<String> = _meshComStatus.asStateFlow()
 
     private val _convers = MutableStateFlow(ConversUiState(lines = store.loadConversLines()))
     override val convers: StateFlow<ConversUiState> = _convers.asStateFlow()
@@ -281,6 +301,11 @@ class RealCore(
         var bcsync: Bcsync.Session? = null
         var bcsyncStarted = false
         var bcsyncTimeoutJob: Job? = null
+
+        /** Laufender MeshCom-Live-Abgleich auf dieser Verbindung. */
+        var meshsync: Meshsync.Session? = null
+        var meshsyncStarted = false
+        var meshsyncTimeoutJob: Job? = null
 
         /** CONVERS-Zeile, die nach dem Verbindungsaufbau gesendet wird. */
         var pendingConversLine: String? = null
@@ -355,6 +380,13 @@ class RealCore(
     private var broadcastSyncAutoJob: Job? = null
     private var broadcastSyncSession: Session? = null
     private var broadcastSyncActive = false
+    private var meshComSyncAutoJob: Job? = null
+    private var meshComSyncSession: Session? = null
+    private var meshComSyncActive = false
+
+    private var meshGraphJob: Job? = null
+    private var meshComPruneJob: Job? = null
+    private var meshGraphMedium: String? = null
 
     init {
         val stored = store.loadMedia()
@@ -362,6 +394,52 @@ class RealCore(
             _media.value = MediaUiState(items = stored)
         }
         rebuildConversations()
+        meshGraphJob = scope.launch {
+            refreshMeshRouteGraph()
+            while (true) {
+                delay(meshGraphRefreshMs.coerceAtLeast(1L))
+                if (_link.value == LinkState.Ready || _meshRouteGraph.value.neighbors.isNotEmpty() ||
+                    _meshRouteGraph.value.routes.isNotEmpty() || _meshRouteGraph.value.downLinks.isNotEmpty()
+                ) refreshMeshRouteGraph()
+            }
+        }
+        meshComPruneJob = scope.launch {
+            while (true) {
+                delay(60_000L)
+                pruneMeshComEntries()
+            }
+        }
+    }
+
+    private fun pruneMeshComEntries() {
+        val cutoffMs = clockMs() - meshComRetentionMs
+        val current = _meshComEntries.value
+        val kept = current.filter { it.tsMs >= cutoffMs }
+        if (kept.size != current.size) {
+            _meshComEntries.value = kept
+            store.saveMeshCom(kept)
+        }
+    }
+
+    private fun refreshMeshRouteGraph() {
+        val now = clockMs()
+        val medium = if ((openSettings ?: _settings.value).interfaceType == InterfaceType.HAMNET) "HAMNET" else "UKW"
+        if (meshGraphMedium != null && meshGraphMedium != medium) {
+            // Alte Nachbarn/Routen gehoeren zum Medium der vorherigen Schnittstelle.
+            meshRoutes.clear()
+            meshHelloKeys = ""
+        }
+        meshGraphMedium = medium
+        val topology = meshRoutes.topologySnapshot(now)
+        _meshRouteGraph.value = MeshRouteGraph(
+            ownCall = normalize(_settings.value.callsign) ?: "",
+            enabled = _link.value == LinkState.Ready,
+            medium = medium,
+            neighbors = topology.neighbors.map { MeshRouteNeighbor(it.call, it.quality, it.bidir, ((now - it.seenMs).coerceAtLeast(0L) / 1000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) },
+            routes = topology.routes.map { MeshRoutePath(it.dest, it.path, it.hops, it.quality) },
+            downLinks = topology.downLinks.map { MeshRouteDownLink(it.a, it.b) },
+            updatedAtMs = now,
+        )
     }
 
     // ------------------------------------------------------------ Oeffentlich
@@ -374,6 +452,7 @@ class RealCore(
                 "UpdateCheck=${settings.updateCheck}, Senden=${settings.txAllowed}",
         )
         scope.launch {
+            refreshMeshRouteGraph()
             store.saveSettings(settings)
             val rxClamped = settings.rxLevelPercent.coerceIn(1, 200)
             val txClamped = settings.txLevelPercent.coerceIn(1, 100)
@@ -429,6 +508,10 @@ class RealCore(
     }
 
     override suspend fun shutdown() {
+        meshGraphJob?.cancel()
+        meshGraphJob = null
+        meshComPruneJob?.cancel()
+        meshComPruneJob = null
         closeLink()
         // Auch ohne offenen Transport darf kein Vordergrunddienst weiterlaufen.
         keepAlive.stop()
@@ -829,6 +912,182 @@ class RealCore(
         // OK-Zeile erst noch senden lassen, dann trennen
         scope.launch {
             delay(BROADCAST_SYNC_CLOSE_DELAY_MS)
+            if (sessions[session.conn.id] === session) close(session)
+        }
+    }
+
+    // ------------------------------------------------------------ MeshCom Live
+
+    override fun syncMeshCom() {
+        scope.launch { startMeshComSync(manual = true) }
+    }
+
+    private fun startAutoMeshComSync() {
+        if (meshComSyncInitialDelayMs < 0) return
+        meshComSyncAutoJob?.cancel()
+        meshComSyncAutoJob = scope.launch {
+            delay(meshComSyncInitialDelayMs)
+            while (isActive && _link.value == LinkState.Ready && transport?.isReady == true) {
+                pruneMeshComEntries()
+                if (!meshComSyncActive && meshComSyncSession == null) {
+                    val target = broadcastSyncTarget()
+                    if (target != null && sessions.values.any { it.peer == target }) {
+                        // z.B. Rundruf-Abgleich laeuft noch: kurz warten und erneut versuchen
+                        delay(10_000L)
+                        continue
+                    }
+                    if (startMeshComSync(manual = false)) {
+                        if (meshComSyncIntervalMs <= 0) break
+                        delay(meshComSyncIntervalMs)
+                        continue
+                    }
+                }
+                delay(10_000L)
+            }
+        }
+    }
+
+    private fun stopAutoMeshComSync() {
+        meshComSyncAutoJob?.cancel()
+        meshComSyncAutoJob = null
+    }
+
+    private fun startMeshComSync(manual: Boolean): Boolean {
+        if (meshComSyncActive || meshComSyncSession != null) {
+            if (manual) _meshComStatus.value = "Abgleich läuft bereits."
+            return false
+        }
+        if (ownAddress() == null) {
+            if (manual) _meshComStatus.value = "Bitte zuerst ein Rufzeichen eintragen"
+            return false
+        }
+        val target = broadcastSyncTarget() ?: run {
+            if (manual) _meshComStatus.value = "Kein Mail-Forwarder eingetragen"
+            return false
+        }
+        if (target == ownAddress().toString()) {
+            if (manual) _meshComStatus.value = "Kein Abgleichsziel"
+            return false
+        }
+        val current = transport
+        if (current == null || !current.isReady) {
+            if (manual) _meshComStatus.value = "Schnittstelle nicht verbunden"
+            return false
+        }
+        if (!current.mayTransmit) {
+            if (manual) _meshComStatus.value = "Senden gesperrt"
+            return false
+        }
+        if (sessions.values.any { it.peer == target }) {
+            if (manual) _meshComStatus.value = "Verbindung zu $target läuft bereits"
+            return false
+        }
+        val nowSec = clockMs() / 1000.0
+        val (session, problem) = ensureSession(target, mailOnly = true, connectRetry = 2)
+        if (session == null) {
+            if (manual) _meshComStatus.value = "Nachholen nicht möglich: $problem"
+            return false
+        }
+        session.meshsync = Meshsync.Session(nowSec - MESHCOM_SYNC_HOURS_SEC) { clockMs() / 1000.0 }
+        session.meshsyncStarted = false
+        meshComSyncSession = session
+        meshComSyncActive = true
+        _meshComStatus.value = "MeshCom Live wird nachgeholt ($target) …"
+        scheduleMeshsyncTimeout(session, MESHCOM_SYNC_HELLO_TIMEOUT_MS)
+        return true
+    }
+
+    private fun scheduleMeshsyncTimeout(session: Session, delayMs: Long) {
+        session.meshsyncTimeoutJob?.cancel()
+        session.meshsyncTimeoutJob = scope.launch {
+            delay(delayMs)
+            if (session.meshsync != null && sessions[session.conn.id] === session) {
+                failMeshComSync(session, "Zeitüberschreitung beim Nachholen")
+            }
+        }
+    }
+
+    private fun onMeshsyncLine(session: Session, arg: String) {
+        val sync = session.meshsync ?: return
+        scheduleMeshsyncTimeout(session, MESHCOM_SYNC_ANSWER_TIMEOUT_MS)
+        if (!sync.onLine(arg)) return
+        val err = sync.error
+        if (err != null) {
+            failMeshComSync(session, "Nachholen fehlgeschlagen: $err")
+            return
+        }
+        finishMeshComSync(session, sync.entries)
+    }
+
+    private fun failMeshComSync(session: Session, message: String) {
+        session.meshsyncTimeoutJob?.cancel()
+        session.meshsyncTimeoutJob = null
+        val wasActive = meshComSyncSession === session
+        session.meshsync = null
+        session.meshsyncStarted = false
+        if (wasActive) {
+            meshComSyncSession = null
+            meshComSyncActive = false
+        }
+        _meshComStatus.value = message
+        if (sessions[session.conn.id] === session) close(session)
+    }
+
+    private fun finishMeshComSync(session: Session, remote: List<Meshsync.Entry>) {
+        val cutoffMs = clockMs() - meshComRetentionMs
+        val localEntries = _meshComEntries.value.filter { it.tsMs >= cutoffMs }
+        val local = localEntries.map { e ->
+            Meshsync.Entry(
+                ts = e.tsMs / 1000.0,
+                src = e.src,
+                dst = e.dst,
+                text = e.text,
+                msgnum = e.msgnum.ifEmpty { null },
+            )
+        }
+        val ownCall = ownAddress()?.toString() ?: ""
+        val missing = Meshsync.merge(local, remote, ownCall = ownCall)
+        var added = 0
+        if (missing.isNotEmpty()) {
+            added = missing.size
+            val newEntries = missing.map { e ->
+                MeshComEntry(
+                    tsMs = (e.ts * 1000.0).toLong(),
+                    src = e.src,
+                    dst = e.dst,
+                    text = e.text,
+                    msgnum = e.msgnum ?: "",
+                    synced = true,
+                )
+            }
+            val merged = (localEntries + newEntries)
+                .filter { it.tsMs >= cutoffMs }
+                .sortedBy { it.tsMs }
+                .takeLast(Store.MAX_HISTORY)
+            _meshComEntries.value = merged
+            store.saveMeshCom(merged)
+        } else if (localEntries.size != _meshComEntries.value.size) {
+            _meshComEntries.value = localEntries
+            store.saveMeshCom(localEntries)
+        }
+        val target = session.peer
+        session.chat?.sendLine(Meshsync.okLine(added))
+        _meshComStatus.value = when {
+            added == 1 -> "1 MeshCom-Nachricht von $target nachgeholt"
+            added > 1 -> "$added MeshCom-Nachrichten von $target nachgeholt"
+            else -> "Keine neuen MeshCom-Nachrichten ($target)"
+        }
+        session.meshsyncTimeoutJob?.cancel()
+        session.meshsyncTimeoutJob = null
+        session.meshsync = null
+        session.meshsyncStarted = false
+        if (meshComSyncSession === session) {
+            meshComSyncSession = null
+            meshComSyncActive = false
+        }
+        // OK-Zeile erst noch senden lassen, dann trennen
+        scope.launch {
+            delay(MESHCOM_SYNC_CLOSE_DELAY_MS)
             if (sessions[session.conn.id] === session) close(session)
         }
     }
@@ -1436,10 +1695,12 @@ class RealCore(
             val own = ownAddress()
             if (own == null) {
                 _link.value = LinkState.Error("Bitte zuerst ein Rufzeichen eintragen")
+                refreshMeshRouteGraph()
                 return
             }
             if (own.ssid == SMTP_SSID) {
                 _link.value = LinkState.Error("SSID $SMTP_SSID ist für Mail reserviert")
+                refreshMeshRouteGraph()
                 return
             }
             val radio = try {
@@ -1447,6 +1708,7 @@ class RealCore(
             } catch (e: Exception) {
                 Log.e(TAG, "Schnittstelle nicht verfuegbar", e)
                 _link.value = LinkState.Error(e.message ?: "Schnittstelle nicht verfügbar")
+                refreshMeshRouteGraph()
                 return
             }
             val isHamnet = current.interfaceType == InterfaceType.HAMNET
@@ -1486,6 +1748,7 @@ class RealCore(
             stopBeaconLoop()
             stopMailRetryLoop()
             stopAutoBroadcastSync()
+            stopAutoMeshComSync()
             stopMeshHelloLoop()
             meshHelloKeys = ""
             clearInvite()
@@ -1493,8 +1756,10 @@ class RealCore(
             mheardSaveJob = null
             flushMHeard()
             val current = transport ?: run {
+                meshRoutes.clear()
                 keepAlive.stop()
                 _link.value = LinkState.Closed
+                refreshMeshRouteGraph()
                 return
             }
             current.stop()
@@ -1503,7 +1768,10 @@ class RealCore(
             openSettings = null
             resetRxLevelHistory()
             sessions.values.toList().also { sessions.clear() }.forEach { dropped(it, "Schnittstelle getrennt") }
+            meshRoutes.clear()
+            meshHelloKeys = ""
             _link.value = LinkState.Closed
+            refreshMeshRouteGraph()
             keepAlive.stop()
             rebuildConversations()
         }
@@ -1517,7 +1785,13 @@ class RealCore(
         override fun linkState(state: LinkState) {
             if (transport == null) return
             val previous = _link.value
+            if (state == LinkState.Closed || state is LinkState.Error) {
+                // Getrennte/fehlerhafte Schnittstelle: alte Nachbarn/Routen nicht weiter anzeigen.
+                meshRoutes.clear()
+                meshHelloKeys = ""
+            }
             _link.value = state
+            refreshMeshRouteGraph()
             if (previous != state) AppLog.info("Core", "Link-Zustand: $previous -> $state")
             if (state == LinkState.Ready) {
                 if (beaconJob == null) {
@@ -1527,12 +1801,14 @@ class RealCore(
                     startMailRetryLoop()
                 }
                 startAutoBroadcastSync()
+                startAutoMeshComSync()
                 startMeshHelloLoop()
                 sendMeshHello()
             } else {
                 stopBeaconLoop()
                 stopMailRetryLoop()
                 stopAutoBroadcastSync()
+                stopAutoMeshComSync()
                 stopMeshHelloLoop()
             }
             val text = when (state) {
@@ -1750,7 +2026,8 @@ class RealCore(
         if (!current.isReady || !current.mayTransmit) return false
         val next = session.autoRouteRemaining.firstOrNull() ?: return false
         // Die nicht antwortende Route verwerfen, damit sie nicht erneut gewaehlt wird.
-        meshRoutes.removeRoute(session.peer, session.autoRouteCurrent)
+        meshRoutes.removeRoute(session.peer, session.autoRouteCurrent, ownAddress()?.toString())
+        refreshMeshRouteGraph()
         val conn = try {
             current.connect(parseCall(session.peer), own, next)
         } catch (_: IllegalArgumentException) {
@@ -1785,7 +2062,8 @@ class RealCore(
         val own = ownAddress() ?: return false
         val peer = session.peer
         // Auch eine direkte oder zuletzt uebergebene Route kann veraltet sein.
-        meshRoutes.removeRoute(peer, session.autoRouteCurrent)
+        meshRoutes.removeRoute(peer, session.autoRouteCurrent, ownAddress()?.toString())
+        refreshMeshRouteGraph()
         if (!session.mailOnly) {
             addMessage(peer, false, "*** Keine Antwort; suche neue Route (DSR) …")
         }
@@ -2073,6 +2351,7 @@ class RealCore(
             } else {
                 val helloCaps = when {
                     session.bcsync != null -> "caps=zlib,bcsync"
+                    session.meshsync != null -> "caps=zlib,meshsync"
                     session.mediaClient != null -> Imgsync.HELLO_CAPS
                     else -> HELLO_CAPS
                 }
@@ -2103,6 +2382,21 @@ class RealCore(
                             failBroadcastSync(session, "${session.peer} unterstützt kein Nachholen")
                         }
                     }
+                    val meshSync = session.meshsync
+                    if (meshSync != null && !session.meshsyncStarted) {
+                        if ("meshsync" in hello.caps) {
+                            session.meshsyncStarted = true
+                            val sinceSec = meshSync.sinceSec
+                            val latestSec = _meshComEntries.value
+                                .asSequence()
+                                .filter { it.synced && (it.tsMs / 1000.0) >= sinceSec }
+                                .maxOfOrNull { it.tsMs / 1000.0 }
+                            chat.sendLine(Meshsync.getLine(sinceSec.toLong(), groups = "*,262", latestSec = latestSec))
+                            scheduleMeshsyncTimeout(session, MESHCOM_SYNC_ANSWER_TIMEOUT_MS)
+                        } else {
+                            failMeshComSync(session, "${session.peer} unterstützt kein MeshCom-Nachholen")
+                        }
+                    }
                     trySendPendingMail(session)
                 }
                 chat.onTyping = { peer -> markPeerTyping(peer) }
@@ -2122,6 +2416,7 @@ class RealCore(
                 chat.onConvers = { _, arg -> onConversLine(session, arg) }
                 chat.onBcsync = { _, arg -> onBcsyncLine(session, arg) }
                 chat.onImgsync = { _, arg -> onImgsyncLine(session, arg) }
+                chat.onMeshsync = { _, arg -> onMeshsyncLine(session, arg) }
                 val fileReceiver = FileReceiver(
                     send = send,
                     maxSize = MAX_CHAT_FILE_BYTES,
@@ -2321,6 +2616,17 @@ class RealCore(
                 broadcastSyncSession = null
                 broadcastSyncActive = false
                 _broadcastStatus.value = "Nachholen fehlgeschlagen: $reason"
+            }
+        }
+        session.meshsyncTimeoutJob?.cancel()
+        session.meshsyncTimeoutJob = null
+        if (session.meshsync != null) {
+            session.meshsync = null
+            session.meshsyncStarted = false
+            if (meshComSyncSession === session) {
+                meshComSyncSession = null
+                meshComSyncActive = false
+                _meshComStatus.value = "Nachholen fehlgeschlagen: $reason"
             }
         }
         if (conversSession === session) {
@@ -2791,6 +3097,7 @@ class RealCore(
         val own = ownAddress()
         if (text.startsWith(MeshRoutes.PREFIX)) {
             meshRoutes.onMeshText(text, frame.src.toString(), frame.digis.isEmpty(), own?.toString())
+            refreshMeshRouteGraph()
             val active = openSettings ?: _settings.value
             if (active.interfaceType == InterfaceType.HAMNET) {
                 val neighbors = meshRoutes.directNeighbors()

@@ -13,7 +13,7 @@ Mobilfunknetz**, einfach über Ihr Funkgerät. Die App ist der kleine, schlanke 
 
 > ### ℹ️ Hinweis zu MeshCom
 >
-> gnos mobile ist kein weiterer MeshCom-Client, sondern Teil der netzübergreifenden GNOS-Kommunikations- und Experimentierplattform, in der MeshCom ein fester Bestandteil ist. Die reine MeshCom-Nutzung ist möglich, jedoch funktional eingeschränkt. Sein volles Potenzial entfaltet gnos mobile über regionale UKW-Verbindungen und insbesondere über HAMNET (auch via DARC-VPN).
+> gnos mobile ist kein weiterer MeshCom-Client, sondern Teil der netzübergreifenden GNOS-Kommunikations- und Experimentierplattform, in der MeshCom ein fester Bestandteil ist. Die reine MeshCom-Nutzung ist möglich, jedoch funktional eingeschränkt. In der Chat-Ansicht können Sie **MeshCom Live** der Server-Mailbox (Gruppen `*` und `262`) lesend mitlesen; gesendet wird über die GNOS-Station. Sein volles Potenzial entfaltet gnos mobile über regionale UKW-Verbindungen und insbesondere über HAMNET (auch via DARC-VPN).
 
 > **🌐 HAMNET per VPN nutzen:** Du kannst das HAMNET auch ganz simpel per VPN nutzen — ohne eigene HAMNET-Richtfunkanbindung. Die Einrichtung unter **[vpn.hamnet.network/w/](https://vpn.hamnet.network/w/)** funktioniert ganz unkompliziert über deinen **DARC-Login**.
 >
@@ -59,6 +59,8 @@ dann kommen auch die Updates automatisch über den Play Store.
 | **Postfach** | Mails schreiben, senden, abholen – mit Anhängen bis 10 kB; an E-Mail-Adressen wie `name@darc.de` auch über das Internet-Gateway. Gesendete Mails im eigenen Ordner. |
 | **Chat 1:1** | Direkt mit einer Station schreiben, Textdateien (10 kB) und Sprachnachrichten (max. 15 s) austauschen. Die App sucht die Route automatisch per DSR und bevorzugt dabei den Forwarder; ein manueller Digipeater-Weg ist nicht mehr nötig. Standardmaessig nutzt sie dafuer **Relay (Knotenkette)** (abschaltbar in den Einstellungen): der Chat wird ueber mehrere Knoten hop-by-hop aufgebaut; faellt das aus, greift automatisch der bisherige Weg. |
 | **Rundruf** | Eine Nachricht an alle, die zuhören. Verpasste Rundrufe holt die App auf Wunsch von der Server-Mailbox nach. |
+| **MeshCom Live** | Lesend die MeshCom-Nachrichten der Gruppen `*` und `262` von der Server-Mailbox mitlesen – automatisch alle 5 Minuten und per „Nachholen“, ohne Senden und ohne Datenbank. |
+| **Mesh-Routing** | Dynamische Verbindungsgrafik der bekannten Nachbarn, Routen und gestörten Links unter **Mehr → Einstellungen → Mesh-Routing**. |
 | **Convers** | Der Konferenz-Kanal: ein Tipp, und die App verbindet sich über `DL4QB-2` direkt in Kanal 262. |
 | **Media** | Bilder und Sprachnachrichten anschauen, aufnehmen und senden: auf Funk die letzten 2 Medien, per HAMNET alle – immer nur auf Knopfdruck. |
 | **MHeard & Monitor** | Wer ist zu hören? Und was geht gerade über den Äther? |
@@ -368,6 +370,17 @@ kann die Gegenstation einen Rundruf auch auf Funk aussenden.
 (`Grundruf des Forwarders` + `-10`, bei `DL4QB-2` also `DL4QB-10`). Vorhandene Einträge bleiben
 unverändert, nachgeholte tragen ein **↺**. Alles liegt in einer einfachen Datei – keine Datenbank.
 
+### MeshCom Live (nur lesen)
+
+Im Bereich **Chat** stehen oben vier kompakte Reiter: **Chat**, **Rundruf**, **Convers** und **MeshCom**.
+Der Reiter **MeshCom** zeigt die Nachrichten aus dem MeshCom-Live-Fenster der Server-Mailbox
+(Gruppen `*` und `262`) – **nur lesend**, ohne Eingabefeld und ohne Senden-Knopf. Beim Verbinden
+und danach automatisch **alle 5 Minuten** holt die App die letzten 3 Stunden von `DL4QB-10`
+(`GNOS/1 MESHSYNC`, wie am PC); der Knopf **„Nachholen“** startet den Abgleich sofort. Nachgeholte
+Zeilen tragen ein **↺**. Lokal bleiben die Einträge 6 Stunden in einer Datei – keine Datenbank.
+
+<img src="docs/img/bedienung-12-meshcom.png" width="320">
+
 ### Convers (Kanal 262)
 
 Der Reiter **„Convers“** verbindet sich – wie die Weboberfläche am PC – **direkt über `DL4QB-2`**
@@ -450,6 +463,17 @@ Der **Monitor** unten zeigt das letzte Paket; mit **„Ausklappen“** sehen Sie
 (RX = empfangen, TX = gesendet).
 
 <img src="docs/img/bedienung-09-monitor.png" width="320">
+
+### Mesh-Routing (Grafik)
+
+Unter **Mehr → Einstellungen → Mesh → Mesh-Routing anzeigen** öffnet sich eine dynamische
+Verbindungsgrafik (keine Tabelle): Die eigene Station steht in der Mitte, direkt gehörte Nachbarn
+auf Ring 1, bekannte Routenpfade auf Ring 2 und 3. Kanten sind nach Medium gefärbt (HAMNET cyan,
+UKW grün), gestrichelt = nur gehört, rot = gestörter Direktlink; die Legende erklärt Symbole und
+Ringe (Hops). Die Grafik aktualisiert sich automatisch aus den Mesh-HELLOs, DSR-Antworten und
+Routenänderungen. Beim Zurückkehren bleiben die Einstellungen an ihrer Stelle.
+
+<img src="docs/img/bedienung-13-mesh-routing.png" width="320">
 
 ## Meine erste Nachricht
 

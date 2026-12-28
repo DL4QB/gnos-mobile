@@ -15,6 +15,11 @@ data class MeshRoute(
 /** Ein direkt gehoertes Gateway fuer die eigene HELLO-Nachbarliste. */
 data class MeshNeighbor(val call: String, val quality: Int)
 
+data class MeshTopologyNeighbor(val call: String, val quality: Int, val bidir: Boolean, val seenMs: Long, val ttlMs: Long)
+data class MeshTopologyPath(val dest: String, val path: List<String>, val hops: Int, val quality: Int, val seenMs: Long)
+data class MeshTopologyDownLink(val a: String, val b: String, val expiresMs: Long)
+data class MeshTopologyView(val neighbors: List<MeshTopologyNeighbor>, val routes: List<MeshTopologyPath>, val downLinks: List<MeshTopologyDownLink>)
+
 /**
  * Passiver RIP-Client und schlanker DSR-Client der GNOS-Mesh-HELLOs
  * (`GNOS/1 MESH H1`) bzw. der Routensuche (`Q1`/`P1`/`E1`).
@@ -48,10 +53,13 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
     )
 
     private val routes = HashMap<String, MutableList<Entry>>()
+    private val neighborInfo = HashMap<String, MeshTopologyNeighbor>()
+    private val downLinks = HashMap<Pair<String, String>, MeshTopologyDownLink>()
 
     companion object {
         const val PREFIX = "GNOS/1 MESH "
         const val DEFAULT_TTL_MS = 700_000L
+        const val DOWN_LINK_TTL_MS = 900_000L
         const val DSR_TTL_MS = 900_000L
         const val DSR_SEARCH_TTL_MS = 30_000L
         const val MAX_ALTERNATIVES = 5
@@ -92,9 +100,13 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
     fun clear() {
         routes.clear()
         pending.clear()
+        neighborInfo.clear()
+        downLinks.clear()
     }
 
     fun prune(now: Long = clockMs()) {
+        neighborInfo.entries.removeAll { now - it.value.seenMs > it.value.ttlMs }
+        downLinks.entries.removeAll { now >= it.value.expiresMs }
         val it = routes.entries.iterator()
         while (it.hasNext()) {
             val list = it.next().value
@@ -144,7 +156,7 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
      * Entfernt Routen zu [peer], die ueber genau den Weg [via] laufen
      * (leere Liste = direkte Route). Liefert die Zahl der entfernten Eintraege.
      */
-    fun removeRoute(peer: String, via: List<Address>): Int {
+    fun removeRoute(peer: String, via: List<Address>, ownCall: String? = null): Int {
         val norm = normalize(peer) ?: return 0
         val base = norm.substringBefore('-')
         val allowBase = '-' !in peer.trim() || norm == base
@@ -155,7 +167,17 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
             val (dest, list) = it.next()
             if (dest != norm && !(allowBase && dest.substringBefore('-') == base)) continue
             val before = list.size
-            list.removeAll { it.relayHops == targetVia }
+            list.removeAll { entry ->
+                if (entry.relayHops != targetVia) false else {
+                    // Nur ein direkter Link (1 Hop) belegt eindeutig, welche Strecke ausgefallen ist.
+                    val own = normalize(ownCall)
+                    if (own != null && entry.hops <= 1 && entry.relayHops.isEmpty()) {
+                        val key = if (own <= entry.dest) own to entry.dest else entry.dest to own
+                        downLinks[key] = MeshTopologyDownLink(key.first, key.second, clockMs() + DOWN_LINK_TTL_MS)
+                    }
+                    true
+                }
+            }
             removed += before - list.size
             if (list.isEmpty()) it.remove()
         }
@@ -269,6 +291,9 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
         put(Entry(src, emptyList(), emptyList(), 1, 9, now, ttlMs))
 
         val itemsText = parts[3]
+        val ownItem = itemsText.split(',').take(32).mapNotNull { parseItem(it) }
+            .firstOrNull { it.call == own && it.bidir }
+        neighborInfo[src] = MeshTopologyNeighbor(src, ownItem?.quality ?: 0, ownItem != null, now, ttlMs)
         if (itemsText == "-") return true
         var count = 0
         for (token in itemsText.split(',')) {
@@ -413,6 +438,14 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
             best[dest] = MeshNeighbor(dest, direct.quality.coerceIn(0, 9))
         }
         return best.values.sortedBy { it.call }
+    }
+
+    fun topologySnapshot(now: Long = clockMs()): MeshTopologyView {
+        prune(now)
+        val paths = routes.values.flatten().map { e ->
+            MeshTopologyPath(e.dest, e.relayHops.map { it.toString() } + e.dest, e.hops, e.quality, e.seenMs)
+        }.sortedWith(compareBy<MeshTopologyPath> { it.hops }.thenBy { it.dest })
+        return MeshTopologyView(neighborInfo.values.sortedBy { it.call }, paths, downLinks.values.sortedWith(compareBy({ it.a }, { it.b })))
     }
 
     /** Momentaufnahme fuer Anzeige/Tests. */

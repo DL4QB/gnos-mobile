@@ -94,6 +94,7 @@ import de.gnos.mobile.core.ConversUiState
 import de.gnos.mobile.core.Conversation
 import de.gnos.mobile.core.FileTransferState
 import de.gnos.mobile.core.MAX_CHAT_FILE_BYTES
+import de.gnos.mobile.core.MeshComEntry
 import de.gnos.mobile.core.PeerState
 import de.gnos.mobile.core.isRadio
 import de.gnos.mobile.protocol.gnos.Codec2Audio
@@ -132,9 +133,12 @@ fun ChatScreen(
     pendingPeer: String? = null,
     onPendingPeerHandled: () -> Unit = {},
     onDetailViewChange: (Boolean) -> Unit = {},
+    meshComEntries: List<MeshComEntry> = emptyList(),
+    meshComStatus: String = "",
+    onSyncMeshCom: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Chat, 1 = Rundruf, 2 = Convers
+    var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Chat, 1 = Rundruf, 2 = Convers, 3 = MeshCom
     var selectedPeer by rememberSaveable { mutableStateOf<String?>(null) }
     var newPeerInput by rememberSaveable { mutableStateOf("") }
     var newPeerError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -243,29 +247,14 @@ fun ChatScreen(
             .padding(12.dp),
     ) {
         if (!keyboardOpen) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = subTab == 0,
-                    onClick = { subTab = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                ) {
-                    Text("Chat")
-                }
-                SegmentedButton(
-                    selected = subTab == 1,
-                    onClick = { subTab = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                ) {
-                    Text("Rundruf")
-                }
-                SegmentedButton(
-                    selected = subTab == 2,
-                    onClick = { subTab = 2 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                ) {
-                    Text(if (convers.pendingInvite != null || convers.active) "Convers●" else "Convers")
-                }
-            }
+            val conversLabel = if (convers.pendingInvite != null || convers.active) "Convers●" else "Convers"
+            val conversAlerts = if (convers.pendingInvite != null || convers.active) setOf(2) else emptySet()
+            HudTabs(
+                labels = listOf("Chat", "Rundruf", conversLabel, "MeshCom"),
+                selected = subTab,
+                onSelect = { subTab = it },
+                alerts = conversAlerts,
+            )
 
             Spacer(Modifier.height(10.dp))
         }
@@ -360,7 +349,7 @@ fun ChatScreen(
                 onSync = onSyncBroadcasts,
                 modifier = Modifier.weight(1f),
             )
-        } else {
+        } else if (subTab == 2) {
             ConversView(
                 state = convers,
                 hasCallsign = hasCallsign,
@@ -370,6 +359,14 @@ fun ChatScreen(
                 onCancelRequest = onCancelConversRequest,
                 onSend = onSendConvers,
                 onLeave = onLeaveConvers,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            MeshComLiveView(
+                entries = meshComEntries,
+                status = meshComStatus,
+                hasCallsign = hasCallsign,
+                onSync = onSyncMeshCom,
                 modifier = Modifier.weight(1f),
             )
         }

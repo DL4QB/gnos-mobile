@@ -174,4 +174,42 @@ class MeshRoutesTest {
         assertTrue(forced != null)
         assertTrue(Regex("^GNOS/1 MESH Q1 DF4QB-6 \\d+ DL4QB-5 6 -$").matches(forced!!))
     }
+    @Test
+    fun topologyContainsNeighborsAndFullPathsAndExpires() {
+        var now = 1000L
+        val routes = MeshRoutes { now }
+        routes.onHello(hello("DL4QB-2", "+DF4QB-5/7,+DL3QB-3/8"), "DL4QB-2", true, "DF4QB-5")
+        val first = routes.topologySnapshot()
+        assertEquals(1, first.neighbors.size)
+        assertTrue(first.neighbors.single().bidir)
+        assertEquals(7, first.neighbors.single().quality)
+        assertEquals(listOf("DL4QB-2", "DL3QB-3"), first.routes.first { it.dest == "DL3QB-3" }.path)
+        val req = routes.startSearch("DL9XYZ", "DF4QB-5")!!
+        val rid = Regex("\\s(\\d+)\\s").find(req)!!.groupValues[1]
+        routes.onMeshText("GNOS/1 MESH P1 DF4QB-5 DF4QB-5 $rid - DL4QB-2,DL2ABC,DL3ABC,DL9XYZ", "DL4QB-2", true, "DF4QB-5")
+        assertEquals(listOf("DL4QB-2", "DL2ABC", "DL3ABC", "DL9XYZ"), routes.topologySnapshot().routes.first { it.dest == "DL9XYZ" }.path)
+        now += MeshRoutes.DSR_TTL_MS + 1
+        assertTrue(routes.topologySnapshot().neighbors.isEmpty())
+        assertTrue(routes.topologySnapshot().routes.isEmpty())
+    }
+
+    @Test
+    fun removedPathRecordsOnlyDirectDownLinksAndExpires() {
+        var now = 1000L
+        val routes = MeshRoutes { now }
+        routes.onHello(hello("DL4QB-2", "+DL3QB-3/8"), "DL4QB-2", true, "DF4QB-5")
+        // Ein mehrstuftiger Ausfall belegt keine einzelne gesperrte Kante.
+        assertEquals(1, routes.removeRoute("DL3QB-3", listOf(parseCall("DL4QB-2")), "DF4QB-5"))
+        var view = routes.topologySnapshot()
+        assertTrue(view.routes.none { it.dest == "DL3QB-3" })
+        assertTrue(view.downLinks.isEmpty())
+        // Ein direkter Link ist dagegen eindeutig als ausgefallen bekannt.
+        assertEquals(1, routes.removeRoute("DL4QB-2", emptyList(), "DF4QB-5"))
+        view = routes.topologySnapshot()
+        assertEquals(setOf("DF4QB-5", "DL4QB-2"), view.downLinks.single().let { setOf(it.a, it.b) })
+        now += MeshRoutes.DOWN_LINK_TTL_MS
+        routes.prune()
+        assertTrue(routes.topologySnapshot().downLinks.isEmpty())
+    }
+
 }

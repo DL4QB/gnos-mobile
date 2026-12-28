@@ -204,3 +204,24 @@ Zwischenknoten); bei Fehler oder alten Gegenstellen greift automatisch der
 Via-Fallback ueber den bisherigen Digipeater-Weg. Die Einstellung `chatRelay`
 ist standardmaessig aktiv; als Ziel akzeptiert die App eingehende
 Relay-Verbindungen an der eigenen `Basis-15` automatisch.
+
+## 19. MeshCom Live (nur lesend) und Mesh-Routing-Grafik - umgesetzt 28.12.2026
+- Chat-Reiter kompakt auf vier Buttons umgestellt (Chat, Rundruf, Convers, MeshCom) mit
+  ausreichender Touchflaeche; neuer Reiter MeshCom ist reine Lese-Ansicht (kein Senden).
+- Protokoll `GNOS/1 MESHSYNC` (Client wie `gnos_ng/meshsync.py`): HELLO `caps=zlib,meshsync`,
+  `GET since=... groups=*,262 [latest=...]`, PART/END/NOOP, zlib+JSON, Merge ueber msgnum
+  bzw. Absender+Ziel+Text mit 600-s-Toleranz. Abgleich automatisch beim Verbinden und alle
+  5 Minuten, manuell per Knopf "Nachholen"; 3-h-Abruf, lokale Datei `meshcom_live.dat`
+  (keine Datenbank), 6 h Aufbewahrung, nachgeholte Eintraege mit "↺". Auto-Abgleich wartet
+  kurz, wenn der Rundruf-Abgleich dieselbe Mailbox noch belegt.
+- Einstellungen: eigener Abschnitt "Mesh" mit "Mesh-Routing anzeigen". Neue Grafikseite
+  `MeshRouteScreen` (Compose-Canvas, keine Tabelle): eigene Station mittig, Nachbarn auf
+  Ring 1, Routenknoten auf Ring 2/3 (Winkel je Ring versetzt), Labels mit dunklem
+  Hintergrund, Kanten nach Medium/Farbe, gestrichelt fuer nur gehoert, rot fuer gestoerten
+  Direktlink, Legende inkl. "Ringe = Hops", dezente Puls-/Einblendanimation. Einstellungen
+  bleiben unter der Grafik komponiert (Scrollposition/Eingaben bleiben erhalten).
+- `MeshRoutes`: Topologie-Snapshot mit bidirektionaler Nachbar-Erkennung (eigenes
+  Rufzeichen in HELLO-items), vollstaendigen Routenpfaden (auch DSR >2 Zwischenknoten) und
+  gestoerten Direktlinks (nur 1-Hop-Ausfall wird eindeutig markiert, 15 min TTL);
+  `RealCore` aktualisiert `MeshRouteGraph` nach Mesh-Frames, Routenentfernung,
+  Linkwechsel, Einstellungen und alle 5 s und leert die Topologie bei Trennung/Medienwechsel.

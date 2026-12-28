@@ -17,6 +17,7 @@ class Store(private val dir: File) {
     private val mailsFile = File(dir, "mails.dat")
     private val chatsFile = File(dir, "chats.dat")
     private val broadcastsFile = File(dir, "broadcasts.dat")
+    private val meshComFile = File(dir, "meshcom_live.dat")
     private val bcRevokedFile = File(dir, "bc_revoked.dat")
     private val conversFile = File(dir, "convers.dat")
     private val mediaDir = File(dir, "media")
@@ -264,6 +265,49 @@ class Store(private val dir: File) {
             }
         }
         writeAtomic(broadcastsFile, content)
+    }
+
+    fun loadMeshCom(): List<MeshComEntry> {
+        val lines = readLinesSafe(meshComFile) ?: return emptyList()
+        val result = ArrayList<MeshComEntry>(lines.size)
+        for (line in lines) {
+            if (line.isEmpty()) continue
+            val parts = line.split('\t')
+            if (parts.size != 6) continue
+            val tsMs = parts[0].toLongOrNull() ?: continue
+            val src = unescape(parts[1])
+            val dst = unescape(parts[2])
+            val text = unescape(parts[3])
+            val msgnum = unescape(parts[4])
+            val synced = parts[5].toBooleanStrictOrNull() ?: continue
+            if (src.isEmpty() || dst.isEmpty() || text.isEmpty()) continue
+            result.add(
+                MeshComEntry(
+                    tsMs = tsMs,
+                    src = src,
+                    dst = dst,
+                    text = text,
+                    msgnum = msgnum,
+                    synced = synced,
+                )
+            )
+        }
+        return result.sortedBy { it.tsMs }.takeLast(MAX_HISTORY)
+    }
+
+    fun saveMeshCom(entries: List<MeshComEntry>) {
+        val bounded = entries.sortedBy { it.tsMs }.takeLast(MAX_HISTORY)
+        val content = buildString {
+            for (e in bounded) {
+                append(e.tsMs).append('\t')
+                append(escape(e.src)).append('\t')
+                append(escape(e.dst)).append('\t')
+                append(escape(e.text)).append('\t')
+                append(escape(e.msgnum)).append('\t')
+                append(e.synced).append('\n')
+            }
+        }
+        writeAtomic(meshComFile, content)
     }
 
     /** Widerrufene Rundruf-Kennungen (mid -> Ablauf in ms), abgelaufene werden verworfen. */

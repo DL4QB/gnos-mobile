@@ -4,6 +4,12 @@ Neue Einträge ab 26.12.2026. Ältere Versionen stehen in der Git-Historie.
 
 ## Unveröffentlicht
 
+## 1.3.46 – 28.12.2026
+
+- Chat: kompakte Reiterleiste mit vier Reitern **Chat / Rundruf / Convers / MeshCom**. Neuer Reiter **MeshCom** (nur lesend, kein Senden) holt MeshCom Live der Gruppen `*` und `262` per `GNOS/1 MESHSYNC` von der Server-Mailbox: automatisch beim Verbinden und alle 5 Minuten, manuell per „Nachholen“, 3-h-Abruf, lokale Datei (keine Datenbank, 6 h Aufbewahrung), nachgeholte Einträge mit ↺.
+- Einstellungen: eigener Abschnitt **Mesh** mit „Mesh-Routing anzeigen“; dynamische Verbindungsgrafik (eigene Station, Nachbarn auf Ring 1, Routenpfade auf Ring 2/3, Medium-Farben, gestrichelt = nur gehört, rot = gestörter Direktlink, Legende) statt Tabelle. Scrollposition und Eingaben der Einstellungen bleiben beim Zurückkehren erhalten.
+- Mesh-Routing: Topologie-Snapshot liefert bidirektionale Nachbarn, vollständige Routenpfade und gestörte Direktlinks; Grafik aktualisiert nach Mesh-Frames, Routenänderungen, Linkwechseln und periodisch; Topologie wird beim Trennen/Medienwechsel zurückgesetzt.
+
 ## 1.3.45 – 27.12.2026
 
 - Postfach: Nur ungelesene Mails sind dezent farbig hinterlegt (passend zur HUD-Palette in Cyan/Teal statt Lila); gelesene und gesendete Mails bleiben neutral dunkel.

@@ -409,4 +409,27 @@ class StoreTest {
         assertTrue(loaded.notifyBroadcasts)
         assertTrue(loaded.notifySounds)
     }
+
+    @Test
+    fun roundtripMeshComWithSpecialCharactersAndLimit() {
+        val dir = tempFolder.newFolder("meshcom")
+        val store = Store(dir)
+        val entries = (1..520).map { idx ->
+            MeshComEntry(
+                tsMs = 1_700_000_000_000L + idx * 1000L,
+                src = "DL${idx}ABC",
+                dst = if (idx % 2 == 0) "262" else "*",
+                text = "Mesh $idx: äöüß\tTab\nZeile\\Ende",
+                msgnum = if (idx % 3 == 0) "m-$idx" else "",
+                synced = idx % 2 == 0,
+            )
+        }
+        store.saveMeshCom(entries)
+        // Ungueltige Zeile anhaengen; darf beim Laden nicht stoeren
+        File(dir, "meshcom_live.dat").appendText("kaputt\t123\n", Charsets.UTF_8)
+
+        val loaded = Store(dir).loadMeshCom()
+        assertEquals(Store.MAX_HISTORY, loaded.size)
+        assertEquals(entries.takeLast(Store.MAX_HISTORY), loaded)
+    }
 }

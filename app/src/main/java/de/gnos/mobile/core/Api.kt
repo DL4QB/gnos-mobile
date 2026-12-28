@@ -133,6 +133,16 @@ data class BroadcastMessage(
     val synced: Boolean = false,
 )
 
+/** Ein Eintrag in MeshCom Live (nur lesend von der Server-Mailbox nachgeholt). */
+data class MeshComEntry(
+    val tsMs: Long,
+    val src: String,
+    val dst: String,
+    val text: String,
+    val msgnum: String = "",
+    val synced: Boolean = false,
+)
+
 enum class ConversLineKind { MSG, ACTION, PRIV, INFO }
 
 /** Eine Zeile im Convers-Modus (Kanal-Chat). */
@@ -280,7 +290,13 @@ fun computeRxLevelInfo(
     )
 }
 
+data class MeshRouteNeighbor(val call: String, val quality: Int, val bidir: Boolean = false, val ageSec: Int = 0)
+data class MeshRoutePath(val dest: String, val path: List<String>, val hops: Int, val quality: Int, val blocked: Boolean = false)
+data class MeshRouteDownLink(val a: String, val b: String)
+data class MeshRouteGraph(val ownCall: String = "", val enabled: Boolean = false, val medium: String = "", val neighbors: List<MeshRouteNeighbor> = emptyList(), val routes: List<MeshRoutePath> = emptyList(), val downLinks: List<MeshRouteDownLink> = emptyList(), val updatedAtMs: Long = 0L)
+
 interface GnosCore {
+    val meshRouteGraph: StateFlow<MeshRouteGraph>
     val settings: StateFlow<AppSettings>
     val link: StateFlow<LinkState>
 
@@ -303,6 +319,12 @@ interface GnosCore {
 
     /** Kurzer Statustext zum Rundruf-Nachholen, leer = nichts. */
     val broadcastStatus: StateFlow<String>
+
+    /** Nachgeholte MeshCom-Live-Eintraege, aelteste zuerst. */
+    val meshComEntries: StateFlow<List<MeshComEntry>>
+
+    /** Kurzer Statustext zum MeshCom-Abgleich, leer = nichts. */
+    val meshComStatus: StateFlow<String>
 
     /** Zustand und Verlauf des Convers-Modus. */
     val convers: StateFlow<ConversUiState>
@@ -344,6 +366,9 @@ interface GnosCore {
 
     /** Rundrufe der letzten 24 h von der Server-Mailbox nachholen. */
     fun syncBroadcasts()
+
+    /** MeshCom-Live-Eintraege der letzten 3 h von der Server-Mailbox nachholen. */
+    fun syncMeshCom()
 
     /** Convers-Modus auf einer offenen 1:1-Verbindung starten. */
     fun startConvers(peer: String, channel: String = "#gnos")
