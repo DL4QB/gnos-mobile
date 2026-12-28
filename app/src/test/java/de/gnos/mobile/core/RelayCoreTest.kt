@@ -64,7 +64,7 @@ private class RemotePeer(
     private val link: RelayLink,
 ) : Ax25Listener {
     var conn: Ax25Connection? = null
-    val heard = mutableListOf<String>()
+    val heard = CopyOnWriteArrayList<String>()
     var onLine: ((String) -> Unit)? = null
     private val buf = StringBuilder()
     val station = Ax25Station(
@@ -206,6 +206,198 @@ class RelayCoreTest {
         awaitCond(diag = { "heard=${remote.heard}" }) { remote.heard.any { parseRelayLine(it)?.kind == "CLOSE" } }
 
         job.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun closeChatDuringRelaySetupDoesNotStartNewAttempt() = runBlocking {
+        val link = RelayLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = makeCore("relay_close", link, scope, "DL1AAA-5", relay = true)
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        val remote = RemotePeer(listOf("DL4QB-15"), params(), link)
+        val job = pump(link, "DL1AAA", remote.station, scope)
+        link.inject(ui(parseCall("DL4QB-2"), Address("MESH"), "GNOS/1 MESH H1 1 m +DL2XYZ-1/9".toByteArray()))
+        core.openChat("DL2XYZ-1", "")
+        awaitCond(diag = { "tx=${link.tx.map { "${it.type} ${it.src}>${it.dst}" }}" }) {
+            link.tx.any { it.type == "SABM" && it.dst == parseCall("DL4QB-15") }
+        }
+        // Relay-Dienst verbunden, OPEN gesendet, aber noch kein OK: "Chat trennen"
+        awaitCond(diag = { "heard=${remote.heard}" }) {
+            remote.heard.any { parseRelayLine(it)?.kind == "OPEN" }
+        }
+        val txBefore = link.tx.size
+        core.closeChat("DL2XYZ-1")
+        delay(800)
+        val after = link.tx.drop(txBefore)
+        assertTrue("Kein neuer SABM nach Chat trennen: $after", after.none { it.type == "SABM" })
+        assertTrue(core.messages.value.none {
+            it.peer == "DL2XYZ-1" &&
+                (it.text.contains("Relay fehlgeschlagen") || it.text.contains("versuche Via"))
+        })
+
+        job.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun closeChatDuringActiveRelayDoesNotReconnect() = runBlocking {
+        val link = RelayLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = makeCore("relay_close_ready", link, scope, "DL1AAA-5", relay = true)
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        val remote = RemotePeer(listOf("DL4QB-15"), params(), link)
+        val job = pump(link, "DL1AAA", remote.station, scope)
+        remote.onLine = { line ->
+            val msg = parseRelayLine(line)
+            if (msg?.kind == "OPEN" && remote.conn != null) {
+                remote.station.send(remote.conn!!, (encodeOk(msg.sid, "DL2XYZ-1") + "\n").toByteArray())
+            }
+        }
+        link.inject(ui(parseCall("DL4QB-2"), Address("MESH"), "GNOS/1 MESH H1 1 m +DL2XYZ-1/9".toByteArray()))
+        core.openChat("DL2XYZ-1", "")
+        awaitCond(diag = { "msgs=${core.messages.value.map { it.text }}" }) {
+            core.messages.value.any { it.peer == "DL2XYZ-1" && it.text.contains("Relay verbunden") }
+        }
+        val txBefore = link.tx.size
+        core.closeChat("DL2XYZ-1")
+        delay(900)
+        val after = link.tx.drop(txBefore)
+        assertTrue("Kein neuer SABM nach Chat trennen: $after", after.none { it.type == "SABM" })
+        assertTrue(core.messages.value.none {
+            it.peer == "DL2XYZ-1" &&
+                (it.text.contains("Relay fehlgeschlagen") || it.text.contains("versuche Via"))
+        })
+
+        job.cancel()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun callerCollectsMultipleRrepsAndPrefersForwarder() = runBlocking {
+        val link = RelayLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = makeCore("relay_multi_rrep", link, scope, "DL1AAA-5", relay = true)
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+
+        val openJob = scope.launch { core.openChat("DL2XYZ-1", "") }
+        var rid = ""
+        awaitCond(diag = { "tx=${link.tx.map { it.info.toString(Charsets.UTF_8) }}" }) {
+            val q = link.tx.firstOrNull { it.dst == Address("MESH") &&
+                it.info.toString(Charsets.UTF_8).startsWith("GNOS/1 MESH Q1 DL1AAA-5 ") }
+            if (q != null) {
+                rid = q.info.toString(Charsets.UTF_8).trim().split(' ')[4]
+                true
+            } else false
+        }
+        // Zuerst ein Umweg ueber DL1UDO-2, kurz danach der kuerzere Weg ueber den Forwarder.
+        link.inject(ui(parseCall("DL1UDO-2"), Address("MESH"),
+            "GNOS/1 MESH P1 DL1AAA-5 DL1AAA-5 $rid c DL1UDO-2,DL4QB-2,DL2XYZ-1".toByteArray()))
+        delay(120)
+        link.inject(ui(parseCall("DL4QB-2"), Address("MESH"),
+            "GNOS/1 MESH P1 DL1AAA-5 DL1AAA-5 $rid c DL4QB-2,DL2XYZ-1".toByteArray()))
+        openJob.join()
+        awaitCond(diag = { "tx=${link.tx.map { "${it.type} ${it.dst}" }} msgs=${core.messages.value.map { it.text }}" }) {
+            link.tx.any { it.type == "SABM" && it.dst == parseCall("DL4QB-15") }
+        }
+        assertTrue(link.tx.none { it.type == "SABM" && it.dst == parseCall("DL1UDO-15") })
+        core.closeChat("DL2XYZ-1")
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun closeChatDuringDsrSearchDoesNotConnectLater() = runBlocking {
+        val link = RelayLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = makeCore("relay_close_dsr", link, scope, "DL1AAA-5", relay = true)
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        val openJob = scope.launch { core.openChat("DL2XYZ-1", "") }
+        var rid = ""
+        awaitCond(diag = { "tx=${link.tx.map { it.info.toString(Charsets.UTF_8) }}" }) {
+            val q = link.tx.firstOrNull { it.dst == Address("MESH") &&
+                it.info.toString(Charsets.UTF_8).startsWith("GNOS/1 MESH Q1 DL1AAA-5 ") }
+            if (q != null) {
+                rid = q.info.toString(Charsets.UTF_8).trim().split(' ')[4]
+                true
+            } else false
+        }
+        core.closeChat("DL2XYZ-1")
+        // Verspaetete RREP nach "Chat trennen": darf keine Verbindung mehr starten.
+        link.inject(ui(parseCall("DL4QB-2"), Address("MESH"),
+            "GNOS/1 MESH P1 DL1AAA-5 DL1AAA-5 $rid c DL4QB-2,DL2XYZ-1".toByteArray()))
+        delay(700)
+        assertTrue("Kein SABM nach Chat trennen: ${link.tx}", link.tx.none { it.type == "SABM" })
+        openJob.join()
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun closeChatDuringDsrFailoverDoesNotConnectLater() = runBlocking {
+        val link = RelayLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = makeCore("relay_close_failover", link, scope, "DL1AAA-5", relay = false)
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        link.inject(ui(parseCall("DL4QB-2"), Address("MESH"), "GNOS/1 MESH H1 1 m +DL2XYZ-1/9".toByteArray()))
+        core.openChat("DL2XYZ-1", "")
+        // Erster Via-Versuch (Digi DL4QB-2) laeuft ohne Antwort in den DSR-Failover.
+        var rid = ""
+        awaitCond(timeoutMs = 5_000, diag = { "tx=${link.tx.map { "${it.type} ${it.dst} ${it.digis}" }}" }) {
+            val q = link.tx.firstOrNull { it.dst == Address("MESH") &&
+                it.info.toString(Charsets.UTF_8).startsWith("GNOS/1 MESH Q1 DL1AAA-5 ") }
+            if (q != null) {
+                rid = q.info.toString(Charsets.UTF_8).trim().split(' ')[4]
+                true
+            } else false
+        }
+        val txBefore = link.tx.size
+        core.closeChat("DL2XYZ-1")
+        link.inject(ui(parseCall("DL4QB-2"), Address("MESH"),
+            "GNOS/1 MESH P1 DL1AAA-5 DL1AAA-5 $rid c DL4QB-2,DL2XYZ-1".toByteArray()))
+        delay(900)
+        val after = link.tx.drop(txBefore)
+        assertTrue("Kein neuer SABM nach Chat trennen im Failover: $after", after.none { it.type == "SABM" })
+        core.disconnectLink()
+        awaitCond { core.link.value == LinkState.Closed }
+        scope.cancel()
+    }
+
+    @Test
+    fun closeChatDuringViaFallbackDoesNotRetry() = runBlocking {
+        val link = RelayLink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        val core = makeCore("relay_close_via", link, scope, "DL1AAA-5", relay = true)
+        core.connectLink()
+        awaitCond { core.link.value == LinkState.Ready }
+        link.inject(ui(parseCall("DL4QB-2"), Address("MESH"), "GNOS/1 MESH H1 1 m +DL2XYZ-1/9".toByteArray()))
+        core.openChat("DL2XYZ-1", "")
+        awaitCond(timeoutMs = 4_000, diag = { "tx=${link.tx.map { "${it.type} ${it.dst} ${it.digis}" }}" }) {
+            link.tx.any {
+                it.type == "SABM" && it.dst == parseCall("DL2XYZ-1") &&
+                    it.digis.map { d -> d.toString() } == listOf("DL4QB-2")
+            }
+        }
+        val txBefore = link.tx.size
+        core.closeChat("DL2XYZ-1")
+        delay(800)
+        val after = link.tx.drop(txBefore)
+        assertTrue("Kein neuer SABM nach Chat trennen: $after", after.none { it.type == "SABM" })
         core.disconnectLink()
         awaitCond { core.link.value == LinkState.Closed }
         scope.cancel()

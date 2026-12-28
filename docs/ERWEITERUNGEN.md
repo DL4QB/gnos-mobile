@@ -236,3 +236,14 @@ Relay-Verbindungen an der eigenen `Basis-15` automatisch.
   sofern nicht schon der Forwarder erster Hop ist; Relay-Fallback nutzt diese Kandidaten.
 - `MeshRouteScreen`: Zwei-Finger-Zoom (1x-6x) mit Verschieben und "Ansicht zuruecksetzen",
   Hinweis in der Legende; Zoom um den Gestenmittelpunkt, Pan begrenzt.
+
+## 21. Nachtrag 1.3.49
+- Forwarder gilt auch ohne direktes HELLO als verfuegbar, sobald eine Zielroute mit ihm als
+  erstem Hop existiert; Umwege, die erst spaeter ueber ihn fuehren, werden auch nach einem
+  frischen App-Start verworfen. Bleibt nur ein solcher Umweg und der Forwarder ist direkt
+  bekannt, wird der Forwarder direkt als erster Hop genutzt.
+- "Chat trennen" (session.closing) loest bei Relay-Verbindungen keinen neuen Aufbau mehr aus:
+  events.disconnected und handleRelayFailure brechen bei absichtlicher Trennung ab;
+  closeChat erhöht peerEpoch und bricht so auch laufende DSR-Suchen/Failover-Warteschleifen ab.
+- Umwege mit dem Forwarder an spaeterer Stelle werden auf den Pfad ab dem Forwarder gekuerzt
+  (Hops dahinter bleiben erhalten); Hop-Limit und chatRelay werden beachtet.

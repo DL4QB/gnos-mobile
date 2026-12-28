@@ -363,6 +363,11 @@ class RealCore(
     private val rxRecentLevels = ArrayDeque<Int>()
     private var rxTotalLevelCount: Int = 0
     private val sessions = LinkedHashMap<Long, Session>()
+    private val peerEpochs = HashMap<String, Int>()
+    private fun peerEpoch(name: String): Int = peerEpochs[name] ?: 0
+    private fun bumpPeerEpoch(name: String) {
+        peerEpochs[name] = peerEpoch(name) + 1
+    }
     private val openedPeers = LinkedHashMap<String, Long>()
     private val peerPaths = LinkedHashMap<String, List<Address>>()
     private val outbox = ArrayDeque<String>()
@@ -523,6 +528,8 @@ class RealCore(
     override fun openChat(peer: String, via: String) {
         scope.launch {
             val name = normalize(peer) ?: return@launch
+            val epoch = peerEpoch(name)
+            fun cancelled(): Boolean = peerEpoch(name) != epoch
             val parsedVia = if (via.isBlank()) {
                 // Kein fest vorbelegter Weg: nur ein vom Nutzer gesetzter Weg wird verwendet.
                 peerPaths.remove(name)
@@ -538,8 +545,13 @@ class RealCore(
             }
             openedPeers[name] = System.currentTimeMillis()
             val (session, problem) = ensureSessionAuto(
-                name, mailOnly = false, viaOverride = parsedVia,
+                name, mailOnly = false, viaOverride = parsedVia, cancelled = ::cancelled,
             )
+            if (cancelled()) {
+                // Waehrend der Suche/Warteschleife wurde "Chat trennen" gedrueckt.
+                if (session != null) close(session)
+                return@launch
+            }
             if (session == null) addMessage(name, false, "*** Keine Verbindung: $problem")
             rebuildConversations()
         }
@@ -548,6 +560,9 @@ class RealCore(
     override fun closeChat(peer: String) {
         scope.launch {
             val name = normalize(peer) ?: return@launch
+            // Laufende Suche/Warteschleife fuer dieses Ziel abbrechen, auch
+            // wenn noch keine Session in sessions steht.
+            bumpPeerEpoch(name)
             sessions.values.filter { it.peer == name && it.receiver == null }.toList().forEach { close(it) }
             rebuildConversations()
         }
@@ -556,10 +571,18 @@ class RealCore(
     override fun sendChat(peer: String, text: String) {
         scope.launch {
             val name = normalize(peer) ?: return@launch
+            val epoch = peerEpoch(name)
+            fun cancelled(): Boolean = peerEpoch(name) != epoch
             val line = text.replace("\r", " ").replace("\n", " ").trim()
             if (line.isEmpty()) return@launch
             if (name !in openedPeers) openedPeers[name] = System.currentTimeMillis()
-            val (session, problem) = ensureSessionAuto(name, mailOnly = false)
+            val (session, problem) = ensureSessionAuto(
+                name, mailOnly = false, cancelled = ::cancelled,
+            )
+            if (cancelled()) {
+                if (session != null) close(session)
+                return@launch
+            }
             val ready = if (session != null && session.relayRole.isNotEmpty()) {
                 session.relayReady
             } else {
@@ -602,6 +625,8 @@ class RealCore(
     override fun sendChatFile(peer: String, filename: String, data: ByteArray) {
         scope.launch {
             val name = normalize(peer) ?: return@launch
+            val epoch = peerEpoch(name)
+            fun cancelled(): Boolean = peerEpoch(name) != epoch
             val safeName = safeFilename(filename)
             if (name !in openedPeers) openedPeers[name] = System.currentTimeMillis()
             val reject = chatFileRejectReason(safeName, data)
@@ -615,7 +640,13 @@ class RealCore(
                 return@launch
             }
             val sender = FileSender(data, safeName, maxSize = MAX_CHAT_FILE_BYTES)
-            val (session, problem) = ensureSessionAuto(name, mailOnly = false)
+            val (session, problem) = ensureSessionAuto(
+                name, mailOnly = false, cancelled = ::cancelled,
+            )
+            if (cancelled()) {
+                if (session != null) close(session)
+                return@launch
+            }
             if (session == null) {
                 addFileMessage(
                     name,
@@ -1838,7 +1869,9 @@ class RealCore(
                 session.relayReady = false
                 session.relay = null
                 session.relayPendingIncoming = false
-                if (!wasReady && session.relayRole == "caller") {
+                // Nur bei unbeabsichtigtem Abbruch neu aufbauen; "Chat trennen"
+                // setzt closing und darf keinen neuen Relay-/Via-Versuch starten.
+                if (!wasReady && session.relayRole == "caller" && !session.closing) {
                     handleRelayFailure(session, reason)
                     return
                 }
@@ -1863,10 +1896,18 @@ class RealCore(
     // ------------------------------------------------------------ Verbindungen
 
     /** Erster Kandidaten-Hop ist der bevorzugte Forwarder (sofern eingetragen). */
-    private fun hasPreferredRoute(peer: String, forwarder: String?): Boolean {
+    private fun hasPreferredRoute(
+        peer: String,
+        forwarder: String?,
+        allowRelay: Boolean = true,
+    ): Boolean {
         if (forwarder.isNullOrEmpty()) return false
-        val relayFirst = meshRoutes.relayCandidates(peer, preferVia = forwarder)
-            .firstOrNull()?.firstOrNull()?.toString()
+        val relayFirst = if (allowRelay) {
+            meshRoutes.relayCandidates(peer, preferVia = forwarder)
+                .firstOrNull()?.firstOrNull()?.toString()
+        } else {
+            null
+        }
         val viaFirst = meshRoutes.viaCandidates(peer, preferVia = forwarder)
             .firstOrNull()?.firstOrNull()?.toString()
         return relayFirst == forwarder || viaFirst == forwarder
@@ -1912,7 +1953,9 @@ class RealCore(
         mailOnly: Boolean,
         viaOverride: List<Address>? = null,
         connectRetry: Int? = null,
+        cancelled: (() -> Boolean)? = null,
     ): Pair<Session?, String> {
+        if (cancelled?.invoke() == true) return null to "abgebrochen"
         val existing = sessions.values.firstOrNull {
             it.peer == peer && it.receiver == null && !it.relayPendingIncoming
         }
@@ -1948,7 +1991,8 @@ class RealCore(
                     var waited = 0L
                     var anyReadyAt = -1L
                     while (waited < DSR_WAIT_MS) {
-                        if (meshRoutes.isDirect(peer) || hasPreferredRoute(peer, forwarder)) {
+                        if (cancelled?.invoke() == true) return null to "abgebrochen"
+                        if (meshRoutes.isDirect(peer) || hasPreferredRoute(peer, forwarder, relayAllowed)) {
                             break
                         }
                         val anyReady = meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty() ||
@@ -1965,6 +2009,7 @@ class RealCore(
                 }
             }
         }
+        if (cancelled?.invoke() == true) return null to "abgebrochen"
         if (relayAllowed) {
             val candidates = relayCandidates()
             if (candidates.isNotEmpty()) {
@@ -1973,6 +2018,7 @@ class RealCore(
                 addMessage(peer, false, "*** Relay nicht gestartet ($problem)")
             }
         }
+        if (cancelled?.invoke() == true) return null to "abgebrochen"
         return ensureSession(peer, mailOnly, viaOverride, connectRetry, autoRoute = true)
     }
 
@@ -2072,12 +2118,15 @@ class RealCore(
      * eine neue DSR-Suche starten (auch ohne erreichbaren Forwarder).
      */
     private fun startDsrFailover(session: Session, reason: String): Boolean {
+        if (session.connected || session.closing) return false
         if (!session.autoRouted || session.dsrFailovers >= 1) return false
         if (!(reason.startsWith("no answer") || reason == "peer refuses")) return false
         val current = transport ?: return false
         if (!current.isReady || !current.mayTransmit) return false
         val own = ownAddress() ?: return false
         val peer = session.peer
+        val epoch = peerEpoch(peer)
+        fun cancelled(): Boolean = peerEpoch(peer) != epoch
         // Auch eine direkte oder zuletzt uebergebene Route kann veraltet sein.
         meshRoutes.removeRoute(peer, session.autoRouteCurrent, ownAddress()?.toString())
         refreshMeshRouteGraph()
@@ -2100,12 +2149,14 @@ class RealCore(
             var waited = 0L
             var anyReadyAt = -1L
             while (waited < DSR_FAILOVER_WAIT_MS) {
+                if (cancelled()) return@launch
                 val forwarder = normalize(_settings.value.forwarder)
-                if (meshRoutes.isDirect(peer) || hasPreferredRoute(peer, forwarder)) {
+                // Failover baut ueber ensureSession nur Via-Kandidaten auf,
+                // daher zaehlt hier keine reine Relay-Route als verfuegbar.
+                if (meshRoutes.isDirect(peer) || hasPreferredRoute(peer, forwarder, allowRelay = false)) {
                     break
                 }
-                val anyReady = meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty() ||
-                    meshRoutes.relayCandidates(peer, preferVia = forwarder).isNotEmpty()
+                val anyReady = meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty()
                 if (anyReady) {
                     if (anyReadyAt < 0L) anyReadyAt = waited
                     if (waited - anyReadyAt >= DSR_REPLY_GRACE_MS) break
@@ -2115,6 +2166,7 @@ class RealCore(
                 delay(DSR_POLL_MS)
                 waited += DSR_POLL_MS
             }
+            if (cancelled()) return@launch
             val (replacement, problem) = ensureSession(
                 peer = peer,
                 mailOnly = session.mailOnly,
@@ -2122,6 +2174,10 @@ class RealCore(
                 connectRetry = null,
                 autoRoute = true,
             )
+            if (cancelled()) {
+                if (replacement != null) close(replacement)
+                return@launch
+            }
             if (replacement == null) {
                 dropped(session, "keine Route ($problem)")
                 rebuildConversations()
@@ -2291,6 +2347,7 @@ class RealCore(
 
     /** Relay vor "connected" gescheitert: alternative Relay-Route oder Via-Fallback. */
     private fun handleRelayFailure(session: Session, reason: String) {
+        if (session.closing) return
         val peer = session.peer
         session.relaySetupJob?.cancel()
         session.relaySetupJob = null
@@ -2710,6 +2767,7 @@ class RealCore(
     }
 
     private fun close(session: Session) {
+        session.closing = true
         clearPeerTyping(session.peer)
         flushSendBatch(session)
         session.relaySetupJob?.cancel()
@@ -2719,7 +2777,6 @@ class RealCore(
         session.relay = null
         session.relayPendingIncoming = false
         if (endpoint != null && !endpoint.isClosed) endpoint.close()
-        session.closing = true
         transport?.disconnect(session.conn)
     }
 

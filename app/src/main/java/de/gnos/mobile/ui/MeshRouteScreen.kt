@@ -154,20 +154,21 @@ fun MeshRouteScreen(
                     .clipToBounds()
                     .pointerInput(Unit) {
                         detectTransformGestures { centroid, pan, gestureZoom, _ ->
-                            val oldZoom = zoom
-                            val newZoom = (oldZoom * gestureZoom).coerceIn(1f, 6f)
-                            val canvasCenter = Offset(size.width / 2f, size.height / 2f)
-                            val delta = centroid - canvasCenter
-                            val ratio = newZoom / oldZoom
-                            var nextX = panX * ratio + pan.x + delta.x * (1f - ratio)
-                            var nextY = panY * ratio + pan.y + delta.y * (1f - ratio)
-                            val maxX = (newZoom - 1f) * size.width / 2f
-                            val maxY = (newZoom - 1f) * size.height / 2f
-                            nextX = nextX.coerceIn(-maxX, maxX)
-                            nextY = nextY.coerceIn(-maxY, maxY)
-                            zoom = newZoom
-                            panX = nextX
-                            panY = nextY
+                            val result = applyZoomPan(
+                                zoom = zoom,
+                                panX = panX,
+                                panY = panY,
+                                centroidX = centroid.x,
+                                centroidY = centroid.y,
+                                panDeltaX = pan.x,
+                                panDeltaY = pan.y,
+                                gestureZoom = gestureZoom,
+                                width = size.width.toFloat(),
+                                height = size.height.toFloat(),
+                            )
+                            zoom = result.zoom
+                            panX = result.panX
+                            panY = result.panY
                         }
                     },
             ) {
@@ -334,4 +335,38 @@ fun MeshRouteScreen(
             }
         }
     }
+}
+
+/** Ergebnis einer Zoom-/Verschiebe-Geste (reine Rechnung, testbar). */
+internal data class ZoomPanResult(val zoom: Float, val panX: Float, val panY: Float)
+
+/**
+ * Wendet eine Zwei-Finger-Geste auf den Canvas-Zustand an.
+ * Der vorhandene Pan wird beim Zoomen mit dem Faktor skaliert, der Punkt unter
+ * dem Gestenmittelpunkt bleibt stehen; Zoom 1..6, Pan innerhalb des Inhalts.
+ */
+internal fun applyZoomPan(
+    zoom: Float,
+    panX: Float,
+    panY: Float,
+    centroidX: Float,
+    centroidY: Float,
+    panDeltaX: Float,
+    panDeltaY: Float,
+    gestureZoom: Float,
+    width: Float,
+    height: Float,
+): ZoomPanResult {
+    val oldZoom = zoom.coerceAtLeast(1f)
+    val newZoom = (oldZoom * gestureZoom).coerceIn(1f, 6f)
+    val ratio = newZoom / oldZoom
+    val deltaX = centroidX - width / 2f
+    val deltaY = centroidY - height / 2f
+    var nextX = panX * ratio + panDeltaX + deltaX * (1f - ratio)
+    var nextY = panY * ratio + panDeltaY + deltaY * (1f - ratio)
+    val maxX = (newZoom - 1f) * width / 2f
+    val maxY = (newZoom - 1f) * height / 2f
+    nextX = nextX.coerceIn(-maxX, maxX)
+    nextY = nextY.coerceIn(-maxY, maxY)
+    return ZoomPanResult(newZoom, nextX, nextY)
 }

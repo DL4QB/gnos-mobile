@@ -4,6 +4,12 @@ Neue Einträge ab 26.12.2026. Ältere Versionen stehen in der Git-Historie.
 
 ## Unveröffentlicht
 
+## 1.3.49 – 28.12.2026
+
+- Mesh-Routing: Der Forwarder gilt auch dann als bevorzugt verfügbar, wenn zwar noch kein direktes HELLO von ihm vorliegt, aber bereits eine Zielroute mit ihm als erstem Hop existiert (z. B. direkt nach einem App-Neustart). Umwege wie `DD9QP-1,DL4QB-2` bzw. `DL1UDO-2,DL4QB-2` werden dann verworfen; fehlt jede Alternative, wird der Forwarder direkt als erster Hop genutzt.
+- „Chat trennen“ baut keine neue Verbindung mehr auf: Ein absichtlich getrenntes Relay (auch während des Aufbaus oder im Fallback) löst keinen neuen Relay-/Via-Versuch mehr aus; auch eine laufende DSR-Suche bzw. ein DSR-Failover wird dabei abgebrochen.
+- Umwege über den Forwarder werden auf den Pfad ab dem Forwarder gekürzt (Hops dahinter bleiben erhalten, z. B. `DL4QB-2,DL3QB-3`); das Hop-Limit der jeweiligen Kandidatenliste und deaktiviertes Chat-Relay werden berücksichtigt.
+
 ## 1.3.48 – 28.12.2026
 
 - Mesh-Routing: Der eingetragene Forwarder (z. B. `DL4QB-2`) wird bei der Wegewahl immer bevorzugt, wenn er direkt bekannt ist. Routen, die den Forwarder erst später im Pfad enthalten (z. B. `DL1UDO-2 → DL4QB-2`), werden als Umweg verworfen.
