@@ -127,6 +127,78 @@ class MeshRoutesTest {
     }
 
     @Test
+    fun multipleRrepsPreferForwarderAndDropDetour() {
+        val now = 1_000L
+        val routes = MeshRoutes { now }
+        // Forwarder ist direkt gehoert -> Umwege zurueck ueber ihn sind unnoetig.
+        routes.onHello(hello("DL4QB-2", "-"), "DL4QB-2", true, "DF4QB-5")
+        val req = routes.startSearch("DL3QB", "DF4QB-5", ttl = 6, now = now)!!
+        val rid = Regex("\\s(\\d+)\\s").find(req)!!.groupValues[1]
+        // DL1UDO-2 antwortet zuerst mit einem Umweg ueber DL4QB-2
+        routes.onMeshText(
+            "GNOS/1 MESH P1 DF4QB-5 DF4QB-5 $rid c DL1UDO-2,DL4QB-2,DL3QB",
+            "DL1UDO-2", true, "DF4QB-5", now,
+        )
+        // Danach kommt die kuerzere Antwort direkt vom Forwarder
+        routes.onMeshText(
+            "GNOS/1 MESH P1 DF4QB-5 DF4QB-5 $rid c DL4QB-2,DL3QB",
+            "DL4QB-2", true, "DF4QB-5", now,
+        )
+        assertEquals(
+            listOf(listOf(parseCall("DL4QB-2"))),
+            routes.relayCandidates("DL3QB", preferVia = "DL4QB-2"),
+        )
+    }
+
+    @Test
+    fun onlyDetourRouteUsesDirectForwarderInsteadOfDetour() {
+        val now = 1_000L
+        val routes = MeshRoutes { now }
+        routes.onHello(hello("DL4QB-2", "-"), "DL4QB-2", true, "DF4QB-5")
+        val req = routes.startSearch("DL3QB", "DF4QB-5", ttl = 6, now = now)!!
+        val rid = Regex("\\s(\\d+)\\s").find(req)!!.groupValues[1]
+        routes.onMeshText(
+            "GNOS/1 MESH P1 DF4QB-5 DF4QB-5 $rid c DL1UDO-2,DL4QB-2,DL3QB",
+            "DL1UDO-2", true, "DF4QB-5", now,
+        )
+        assertEquals(
+            listOf(listOf(parseCall("DL4QB-2"))),
+            routes.relayCandidates("DL3QB", preferVia = "DL4QB-2"),
+        )
+    }
+
+    @Test
+    fun detourRouteKeptWhenForwarderNotDirectlyHeard() {
+        val now = 1_000L
+        val routes = MeshRoutes { now }
+        val req = routes.startSearch("DL3QB", "DF4QB-5", ttl = 6, now = now)!!
+        val rid = Regex("\\s(\\d+)\\s").find(req)!!.groupValues[1]
+        routes.onMeshText(
+            "GNOS/1 MESH P1 DF4QB-5 DF4QB-5 $rid c DL1UDO-2,DL4QB-2,DL3QB",
+            "DL1UDO-2", true, "DF4QB-5", now,
+        )
+        assertEquals(
+            listOf(listOf(parseCall("DL1UDO-2"), parseCall("DL4QB-2"))),
+            routes.relayCandidates("DL3QB", preferVia = "DL4QB-2"),
+        )
+    }
+
+    @Test
+    fun forwarderRoutePreferredWithoutTargetRouteOnlyWhenKnown() {
+        // Direkter Forwarder allein erfindet keine Route zum Ziel;
+        // sobald eine Route vorliegt, wird sie bei Forwarder-Hop bevorzugt.
+        val routes = MeshRoutes { 1_000L }
+        routes.onHello(hello("DL4QB-2", "-"), "DL4QB-2", true, "DF4QB-5")
+        assertTrue(routes.relayCandidates("DL3QB", preferVia = "DL4QB-2").isEmpty())
+        routes.onHello(hello("DL8SRV-3", "+DL3QB/9"), "DL8SRV-3", true, "DF4QB-5")
+        routes.onHello(hello("DL4QB-2", "+DL3QB/9"), "DL4QB-2", true, "DF4QB-5")
+        assertEquals(
+            listOf(listOf(parseCall("DL4QB-2")), listOf(parseCall("DL8SRV-3"))),
+            routes.relayCandidates("DL3QB", preferVia = "DL4QB-2"),
+        )
+    }
+
+    @Test
     fun dsrIgnoresRrepForOtherStation() {
         val now = 1_000L
         val routes = MeshRoutes { now }

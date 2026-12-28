@@ -131,6 +131,9 @@ private val RELAY_CHAT_COMMANDS = setOf("HELLO", "CHAT", "TYPING", "NOTICE")
 
 /** Wartezeit auf eine DSR-Antwort (RREP) vor dem Verbindungsaufbau. */
 private const val DSR_WAIT_MS = 4_000L
+
+/** Nach der ersten RREP kurz auf die kuerzere/Forwarder-Antwort warten. */
+private const val DSR_REPLY_GRACE_MS = 1_500L
 private const val DSR_POLL_MS = 100L
 private const val DSR_TTL_HOPS = 3
 private const val DSR_RELAY_TTL_HOPS = 6
@@ -1859,6 +1862,16 @@ class RealCore(
 
     // ------------------------------------------------------------ Verbindungen
 
+    /** Erster Kandidaten-Hop ist der bevorzugte Forwarder (sofern eingetragen). */
+    private fun hasPreferredRoute(peer: String, forwarder: String?): Boolean {
+        if (forwarder.isNullOrEmpty()) return false
+        val relayFirst = meshRoutes.relayCandidates(peer, preferVia = forwarder)
+            .firstOrNull()?.firstOrNull()?.toString()
+        val viaFirst = meshRoutes.viaCandidates(peer, preferVia = forwarder)
+            .firstOrNull()?.firstOrNull()?.toString()
+        return relayFirst == forwarder || viaFirst == forwarder
+    }
+
     /**
      * Verbindungsaufbau mit vorheriger DSR-Routensuche, wenn das Ziel nicht
      * direkt erreichbar ist und noch keine Route im Cache liegt. Der Forwarder
@@ -1933,12 +1946,16 @@ class RealCore(
                         req.toByteArray(Charsets.US_ASCII),
                     )
                     var waited = 0L
+                    var anyReadyAt = -1L
                     while (waited < DSR_WAIT_MS) {
-                        if (meshRoutes.isDirect(peer) ||
-                            meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty() ||
-                            relayCandidates().isNotEmpty()
-                        ) {
+                        if (meshRoutes.isDirect(peer) || hasPreferredRoute(peer, forwarder)) {
                             break
+                        }
+                        val anyReady = meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty() ||
+                            relayCandidates().isNotEmpty()
+                        if (anyReady) {
+                            if (anyReadyAt < 0L) anyReadyAt = waited
+                            if (waited - anyReadyAt >= DSR_REPLY_GRACE_MS) break
                         }
                         val cur = transport
                         if (cur == null || !cur.isReady) break
@@ -2081,12 +2098,17 @@ class RealCore(
                 }
             }
             var waited = 0L
+            var anyReadyAt = -1L
             while (waited < DSR_FAILOVER_WAIT_MS) {
                 val forwarder = normalize(_settings.value.forwarder)
-                if (meshRoutes.isDirect(peer) ||
-                    meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty()
-                ) {
+                if (meshRoutes.isDirect(peer) || hasPreferredRoute(peer, forwarder)) {
                     break
+                }
+                val anyReady = meshRoutes.viaCandidates(peer, preferVia = forwarder).isNotEmpty() ||
+                    meshRoutes.relayCandidates(peer, preferVia = forwarder).isNotEmpty()
+                if (anyReady) {
+                    if (anyReadyAt < 0L) anyReadyAt = waited
+                    if (waited - anyReadyAt >= DSR_REPLY_GRACE_MS) break
                 }
                 val cur = transport
                 if (cur == null || !cur.isReady) break

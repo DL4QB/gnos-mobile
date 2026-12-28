@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +26,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -35,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +77,10 @@ fun MeshRouteScreen(
         alpha.snapTo(0.55f)
         alpha.animateTo(1f, tween(450))
     }
+    // Zwei-Finger-Zoom und Verschieben fuer dicht ueberlappende Routen.
+    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
+    var panX by rememberSaveable { mutableFloatStateOf(0f) }
+    var panY by rememberSaveable { mutableFloatStateOf(0f) }
 
     val own = graph.ownCall.ifBlank { "Eigene Station" }
     val mediumColor = if (graph.medium == "UKW") HudOk else HudAccent
@@ -101,18 +111,27 @@ fun MeshRouteScreen(
         modifier = modifier
             .fillMaxSize()
             .background(HudBg)
-            // Darueberliegende Flaeche: Touch-Ereignisse nicht an die Einstellungen durchreichen.
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent().changes.forEach { it.consume() }
-                    }
-                }
-            }
             .padding(12.dp),
     ) {
-        TextButton(onClick = onBack) {
-            Text("← Zurück", color = HudAccent)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onBack) {
+                Text("← Zurück", color = HudAccent)
+            }
+            if (zoom > 1.01f || panX != 0f || panY != 0f) {
+                TextButton(
+                    onClick = {
+                        zoom = 1f
+                        panX = 0f
+                        panY = 0f
+                    },
+                ) {
+                    Text("Ansicht zurücksetzen", color = HudAccent)
+                }
+            }
         }
         Text(
             text = "Mesh-Routing",
@@ -128,8 +147,35 @@ fun MeshRouteScreen(
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clipToBounds()
+                    .pointerInput(Unit) {
+                        detectTransformGestures { centroid, pan, gestureZoom, _ ->
+                            val oldZoom = zoom
+                            val newZoom = (oldZoom * gestureZoom).coerceIn(1f, 6f)
+                            val canvasCenter = Offset(size.width / 2f, size.height / 2f)
+                            val delta = centroid - canvasCenter
+                            val ratio = newZoom / oldZoom
+                            var nextX = panX * ratio + pan.x + delta.x * (1f - ratio)
+                            var nextY = panY * ratio + pan.y + delta.y * (1f - ratio)
+                            val maxX = (newZoom - 1f) * size.width / 2f
+                            val maxY = (newZoom - 1f) * size.height / 2f
+                            nextX = nextX.coerceIn(-maxX, maxX)
+                            nextY = nextY.coerceIn(-maxY, maxY)
+                            zoom = newZoom
+                            panX = nextX
+                            panY = nextY
+                        }
+                    },
+            ) {
                 val center = Offset(size.width / 2f, size.height / 2f)
+                withTransform({
+                    translate(panX, panY)
+                    scale(zoom, zoom, pivot = center)
+                }) {
                 val maxRadius = min(size.width, size.height) * 0.42f
                 fun ringRadius(level: Int): Float = maxRadius * when (level) {
                     1 -> 0.46f
@@ -257,6 +303,7 @@ fun MeshRouteScreen(
                         )
                     }
                 }
+                }
             }
         }
 
@@ -279,6 +326,11 @@ fun MeshRouteScreen(
                     Text("┄┄ nur gehört", color = HudMuted, style = MaterialTheme.typography.bodySmall)
                     Text("━━ gesperrt", color = HudErr, style = MaterialTheme.typography.bodySmall)
                 }
+                Text(
+                    "Zwei Finger: zoomen und verschieben",
+                    color = HudMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }

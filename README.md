@@ -471,7 +471,8 @@ Verbindungsgrafik (keine Tabelle): Die eigene Station steht in der Mitte, direkt
 auf Ring 1, bekannte Routenpfade auf Ring 2 und 3. Kanten sind nach Medium gefärbt (HAMNET cyan,
 UKW grün), gestrichelt = nur gehört, rot = gestörter Direktlink; die Legende erklärt Symbole und
 Ringe (Hops). Die Grafik aktualisiert sich automatisch aus den Mesh-HELLOs, DSR-Antworten und
-Routenänderungen; **„← Zurück“** führt in die App zurück.
+Routenänderungen; mit **zwei Fingern** lässt sich die Grafik zoomen (1×–6×) und verschieben,
+**„Ansicht zurücksetzen“** stellt die Gesamtansicht wieder her; **„← Zurück“** führt in die App zurück.
 
 <img src="docs/img/bedienung-13-mesh-routing.png" width="320">
 

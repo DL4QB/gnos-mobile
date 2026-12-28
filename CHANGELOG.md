@@ -4,6 +4,12 @@ Neue Einträge ab 26.12.2026. Ältere Versionen stehen in der Git-Historie.
 
 ## Unveröffentlicht
 
+## 1.3.48 – 28.12.2026
+
+- Mesh-Routing: Der eingetragene Forwarder (z. B. `DL4QB-2`) wird bei der Wegewahl immer bevorzugt, wenn er direkt bekannt ist. Routen, die den Forwarder erst später im Pfad enthalten (z. B. `DL1UDO-2 → DL4QB-2`), werden als Umweg verworfen.
+- DSR-Routensuche sammelt kurz mehrere RREPs und wählt die kürzeste bzw. die Route über den Forwarder, statt die erste (eventuell längere) Antwort sofort zu übernehmen; Relay-Fallback versucht nicht mehr den Umweg über DL1UDO-2.
+- Mesh-Routing-Grafik: Zwei-Finger-Zoom (1×–6×) und Verschieben für überlappende Routen/Kanten; „Ansicht zurücksetzen“ und Hinweis in der Legende.
+
 ## 1.3.47 – 28.12.2026
 
 - Mesh-Routing liegt jetzt im **Mehr**-Menü (drei Punkte unten rechts) als eigener Menüpunkt parallel zu **Einstellungen**; der Mesh-Bereich in den Einstellungen wurde entfernt. „← Zurück“ führt in die App zurück.

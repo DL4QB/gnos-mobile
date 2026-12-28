@@ -238,7 +238,11 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
         if (own in path) return true
         val src = normalize(source) ?: return true
         if (src != path.first()) return true
-        val search = pending.remove(rid) ?: return true
+        // Suche nicht beim ersten RREP beenden: DL1UDO-2 kann schneller mit
+        // einem laengeren Umweg antworten als der Forwarder mit der kuerzeren
+        // Route.  Weitere RREPs zur selben Suche werden uebernommen und die
+        // beste Route wird beim Sortieren der Kandidaten gewaehlt.
+        val search = pending[rid] ?: return true
         val dest = path.last()
         if (dest != search.target) {
             val targetBase = search.target.substringBefore('-')
@@ -397,23 +401,48 @@ class MeshRoutes(private val clockMs: () -> Long = { System.currentTimeMillis() 
     private fun candidates(peer: String, preferVia: String?, now: Long, limit: Int): List<List<Address>> {
         val all = matching(peer, now)
         if (all.any { it.hops <= 1 }) return emptyList()
-        val preferredBase = preferVia?.trim()?.uppercase()?.substringBefore('-')
+        val preferredExact = preferVia?.trim()?.uppercase()
+            ?.let { normalize(it) }
             ?.takeIf { it.isNotEmpty() }
-        val sorted = all.filter { it.relayHops.size in 1..limit }
-            .sortedWith(
-                compareBy<Entry> {
-                    val first = it.relayHops.firstOrNull()?.call
-                    if (preferredBase != null && first == preferredBase) 0 else 1
-                }
-                    .thenBy { it.hops }
-                    .thenByDescending { it.quality }
-                    .thenByDescending { it.seenMs },
-            )
+        // Ist der Forwarder selbst direkt bekannt, sind Routen, bei denen er
+        // erst spaeter im Pfad auftaucht (z. B. DL1UDO-2 -> DL4QB-2), ein
+        // Umweg zurueck.  Ohne direkten Kontakt bleibt die Route nutzbar.
+        val forwarderDirect = preferredExact != null && routes.entries.any { (dest, list) ->
+            dest == preferredExact &&
+                list.any { it.hops <= 1 && it.relayHops.isEmpty() && now - it.seenMs <= it.ttlMs }
+        }
+        fun isDetour(entry: Entry): Boolean =
+            preferredExact != null && entry.relayHops.drop(1).any { it.toString() == preferredExact }
+        fun sortEntries(list: List<Entry>): List<Entry> = list.sortedWith(
+            compareBy<Entry> {
+                val first = it.relayHops.firstOrNull()?.toString()
+                if (preferredExact != null && first == preferredExact) 0 else 1
+            }
+                .thenBy { it.hops }
+                .thenByDescending { it.quality }
+                .thenByDescending { it.seenMs },
+        )
+        val usable = all.filter { it.relayHops.size in 1..limit }
+        val normal = if (forwarderDirect) usable.filterNot(::isDetour) else usable
+        val sorted = sortEntries(normal)
         val out = ArrayList<List<Address>>()
         val seen = HashSet<String>()
         for (entry in sorted) {
             val key = entry.relayHops.joinToString(",") { it.toString() }
             if (seen.add(key)) out.add(entry.relayHops)
+        }
+        if (out.isEmpty() && forwarderDirect && preferredExact != null &&
+            usable.any(::isDetour)
+        ) {
+            // Die einzige bekannte Zielroute fuehrt ueber den Forwarder, der
+            // selbst direkt erreichbar ist: dann diesen direkt als ersten Hop
+            // nutzen statt des Umwegs ueber einen anderen Knoten.
+            val forwarderAddr = try {
+                parseCall(preferredExact)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+            if (forwarderAddr != null) out.add(listOf(forwarderAddr))
         }
         return out
     }

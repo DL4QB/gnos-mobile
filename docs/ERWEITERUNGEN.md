@@ -226,3 +226,13 @@ Relay-Verbindungen an der eigenen `Basis-15` automatisch.
   gestoerten Direktlinks (nur 1-Hop-Ausfall wird eindeutig markiert, 15 min TTL);
   `RealCore` aktualisiert `MeshRouteGraph` nach Mesh-Frames, Routenentfernung,
   Linkwechsel, Einstellungen und alle 5 s und leert die Topologie bei Trennung/Medienwechsel.
+
+## 20. Mesh-Routing: Forwarder bevorzugen, Mehrfach-RREP und Zoom - umgesetzt 28.12.2026
+- `MeshRoutes`: DSR-Suche bleibt fuer kurz aufeinanderfolgende RREPs offen; Kandidaten werden
+  nach bevorzugtem Forwarder (erster Hop) und Hop-Zahl sortiert. Routen, die den Forwarder
+  erst spaeter im Pfad enthalten (Umweg z. B. DL1UDO-2 -> DL4QB-2), werden verworfen;
+  eine vorhandene Route mit dem Forwarder als erstem Hop steht immer vorn.
+- `RealCore`: Nach der ersten RREP kurze Wartezeit (1,5 s) auf bessere/Forwarder-Antwort,
+  sofern nicht schon der Forwarder erster Hop ist; Relay-Fallback nutzt diese Kandidaten.
+- `MeshRouteScreen`: Zwei-Finger-Zoom (1x-6x) mit Verschieben und "Ansicht zuruecksetzen",
+  Hinweis in der Legende; Zoom um den Gestenmittelpunkt, Pan begrenzt.
