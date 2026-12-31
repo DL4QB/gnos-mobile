@@ -4,6 +4,11 @@ Neue Einträge ab 26.12.2026. Ältere Versionen stehen in der Git-Historie.
 
 ## Unveröffentlicht
 
+## 1.3.50 – 31.12.2026
+
+- Einstellungen: Bei Icom-Geräten (IC-7100, IC-7300, IC-705, IC-9700) neue CI-V-Menüprüfung „DATA MOD / USB SEND prüfen“ mit modellbezogenen Menüpunkten; Warnung bei DATA MOD ≠ USB oder USB SEND = OFF, Knopf „Per CI-V auf USB stellen“ mit Rückleseprüfung. Für die CI-V-Tastung der App ist DATA MOD entscheidend; USB SEND wird nur bei OFF gesetzt.
+- CI-V-Portauswahl in eine gemeinsame Hilfsfunktion ausgelagert; Verhalten der PTT-Tastung unverändert.
+
 ## 1.3.49 – 28.12.2026
 
 - Mesh-Routing: Der Forwarder gilt auch dann als bevorzugt verfügbar, wenn zwar noch kein direktes HELLO von ihm vorliegt, aber bereits eine Zielroute mit ihm als erstem Hop existiert (z. B. direkt nach einem App-Neustart). Umwege wie `DD9QP-1,DL4QB-2` bzw. `DL1UDO-2,DL4QB-2` werden dann verworfen; fehlt jede Alternative, wird der Forwarder direkt als erster Hop genutzt.

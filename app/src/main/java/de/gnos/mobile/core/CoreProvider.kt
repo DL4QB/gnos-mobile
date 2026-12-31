@@ -2,7 +2,6 @@ package de.gnos.mobile.core
 
 import android.content.Context
 import de.gnos.mobile.radio.AudioModemLink
-import de.gnos.mobile.radio.CivDevice
 import de.gnos.mobile.radio.HamnetLink
 import de.gnos.mobile.radio.PttMode
 import de.gnos.mobile.radio.Yaesu991aPtt
@@ -71,11 +70,4 @@ object CoreProvider {
         )
     }
 
-    private fun InterfaceType.toCivDevice(): CivDevice = when (this) {
-        InterfaceType.IC7100 -> CivDevice.IC7100
-        InterfaceType.IC7300 -> CivDevice.IC7300
-        InterfaceType.IC705 -> CivDevice.IC705
-        InterfaceType.IC9700 -> CivDevice.IC9700
-        else -> CivDevice.IC7100
-    }
 }

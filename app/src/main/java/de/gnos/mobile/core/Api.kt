@@ -1,5 +1,6 @@
 package de.gnos.mobile.core
 
+import de.gnos.mobile.radio.CivDevice
 import de.gnos.mobile.radio.LinkState
 import kotlinx.coroutines.flow.StateFlow
 
@@ -32,6 +33,15 @@ fun InterfaceType.defaultCivAddress(): Int = when (this) {
     InterfaceType.IC705 -> 0xA4
     InterfaceType.IC9700 -> 0xA2
     else -> 0x88
+}
+
+/** CI-V-Geraet zur gewaehlten Icom-Schnittstelle. */
+fun InterfaceType.toCivDevice(): CivDevice = when (this) {
+    InterfaceType.IC7100 -> CivDevice.IC7100
+    InterfaceType.IC7300 -> CivDevice.IC7300
+    InterfaceType.IC705 -> CivDevice.IC705
+    InterfaceType.IC9700 -> CivDevice.IC9700
+    else -> CivDevice.IC7100
 }
 
 /** Vorgabe-Baudrate der seriellen CAT-Schnittstelle. */

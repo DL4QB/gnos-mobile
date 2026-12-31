@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,8 +58,12 @@ import de.gnos.mobile.core.isRadio
 import de.gnos.mobile.core.usesCiv
 import de.gnos.mobile.core.usesSerialPtt
 import de.gnos.mobile.core.usesYaesuCat
+import de.gnos.mobile.core.toCivDevice
+import de.gnos.mobile.radio.IcomMenu
+import de.gnos.mobile.radio.IcomMenuStatus
 import de.gnos.mobile.radio.RadioService
 import de.gnos.mobile.update.Updater
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,6 +108,12 @@ fun SettingsScreen(
     var hamnetPortText by rememberSaveable { mutableStateOf(currentSettings.hamnetPort.toString()) }
     val hamnetKeyState = rememberTextFieldState(initialText = currentSettings.hamnetKey)
     var showHamnetKey by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var radioCheckBusy by rememberSaveable { mutableStateOf(false) }
+    var radioCheckText by rememberSaveable { mutableStateOf("") }
+    var radioCheckNeedsFix by rememberSaveable { mutableStateOf(false) }
+    var radioCheckError by rememberSaveable { mutableStateOf(false) }
+    var radioCheckKey by rememberSaveable { mutableStateOf("") }
 
     val rxSliderState = rememberSliderState(
         value = rxLevelPercent.toFloat(),
@@ -134,6 +145,47 @@ fun SettingsScreen(
 
     val civAddressVal = parseHexByte(civAddressText)
     val civAddrValid = !selectedInterface.usesCiv() || civAddressVal != null
+    val radioKey = "${selectedInterface.name}|${civAddressText.trim()}|${civBaudText.trim()}"
+    val runRadioCheck: (Boolean) -> Unit = { fix ->
+        val addr = civAddressVal
+        val baud = civBaudVal
+        if (addr != null && baud != null && !radioCheckBusy) {
+            radioCheckBusy = true
+            radioCheckKey = radioKey
+            radioCheckText = ""
+            radioCheckNeedsFix = false
+            radioCheckError = false
+            scope.launch {
+                AppLog.info(
+                    "Icom",
+                    "Menüprüfung gestartet: ${selectedInterface.name} Adresse=${"%02X".format(addr)} Baud=$baud fix=$fix",
+                )
+                try {
+                    val device = selectedInterface.toCivDevice()
+                    val status = if (fix) {
+                        IcomMenu.fix(context.applicationContext, device, addr, baud)
+                    } else {
+                        IcomMenu.read(context.applicationContext, device, addr, baud)
+                    }
+                    radioCheckNeedsFix = status.needsFix
+                    radioCheckError = false
+                    radioCheckText = icomMenuText(status)
+                    AppLog.info(
+                        "Icom",
+                        "Menüprüfung: ${status.spec.model} DATA MOD=${status.dataMod} USB SEND=${status.usbSend} " +
+                            "DATA_OK=${status.dataModOk} SEND_OK=${status.usbSendOk}",
+                    )
+                } catch (e: Exception) {
+                    radioCheckNeedsFix = false
+                    radioCheckError = true
+                    radioCheckText = "Funkgerät nicht erreichbar: ${e.message ?: e.javaClass.simpleName}"
+                    AppLog.info("Icom", "Menüprüfung fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}")
+                } finally {
+                    radioCheckBusy = false
+                }
+            }
+        }
+    }
 
     val hamnetPortVal = hamnetPortText.trim().toIntOrNull()
     val hamnetValid = selectedInterface != InterfaceType.HAMNET ||
@@ -360,7 +412,7 @@ fun SettingsScreen(
 
         if (selectedInterface == InterfaceType.IC9700) {
             Text(
-                text = "IC-9700: 19200 Bd, CI-V-Adresse A2; am Gerät DATA MOD = USB und USB SEND = USB (B) DTR einstellen.",
+                text = "IC-9700: 19200 Bd, CI-V-Adresse A2; DATA MOD und USB SEND lassen sich oben per CI-V prüfen und setzen (DATA MOD = USB, USB SEND = USB (B) DTR).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -447,6 +499,50 @@ fun SettingsScreen(
                     isError = !civAddrValid,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        if (selectedInterface.usesCiv()) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "Funkgerät prüfen (CI-V)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                OutlinedButton(
+                    onClick = { runRadioCheck(false) },
+                    enabled = !radioCheckBusy && civAddrValid && civBaudValid,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (radioCheckBusy) "Prüfe Funkgerät …" else "DATA MOD / USB SEND prüfen")
+                }
+                if (radioCheckKey == radioKey && radioCheckText.isNotEmpty()) {
+                    Text(
+                        text = radioCheckText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (radioCheckError || radioCheckNeedsFix) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    )
+                }
+                if (radioCheckKey == radioKey && radioCheckNeedsFix && !radioCheckBusy) {
+                    Button(
+                        onClick = { runRadioCheck(true) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Per CI-V auf USB stellen")
+                    }
+                }
+                Text(
+                    text = "Das Funkgerät muss per USB angeschlossen sein; bei offener Verbindung vorher trennen.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -660,6 +756,29 @@ internal fun rxLevelSummaryText(rxLevel: RxLevelInfo): String {
         RxLevelStatus.HIGH -> "Gemessen: recht hoch – Empfang etwas senken ($stats)"
         RxLevelStatus.CLIP -> "Gemessen: übersteuert – Empfang senken ($stats)"
     }
+}
+
+private fun icomMenuText(status: IcomMenuStatus): String {
+    val lines = mutableListOf<String>()
+    lines += if (status.dataModOk) {
+        "DATA MOD = USB (ok)"
+    } else {
+        "DATA MOD ist nicht USB (Wert ${status.dataMod})."
+    }
+    if (status.spec.usbSend != null) {
+        val label = IcomMenu.usbSendLabel(status.spec, status.usbSend)
+        lines += if (status.usbSendOk) {
+            "USB SEND = $label (ok)"
+        } else {
+            "USB SEND = $label"
+        }
+    } else {
+        lines += "USB SEND: bei diesem Gerät nicht vorhanden"
+    }
+    if (!status.dataModOk) {
+        lines += "Am Gerät: ${status.spec.menuPath}"
+    }
+    return lines.joinToString("\n")
 }
 
 private fun parseHexByte(raw: String): Int? {

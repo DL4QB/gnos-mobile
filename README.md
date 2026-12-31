@@ -188,6 +188,10 @@ Schalter bei **Chrome** wieder aus.
    | CI-V Baud Rate | **19200** |
    | CI-V Address | **88h** |
 
+   Der IC-7100 hat keinen Menüpunkt „USB SEND“. In der App unter **Einstellungen** bei
+   gewähltem IC-7100 auf **„DATA MOD / USB SEND prüfen“** tippen; die App liest DATA MOD per CI-V
+   und setzt es auf Wunsch mit **„Per CI-V auf USB stellen“** zurück.
+
 3. Am Gerät **FM-D** wählen (FM, dann DATA), **Time-Out Timer** einschalten, **kleine
    Sendeleistung** und die Frequenz der Gegenstelle einstellen.
 
@@ -205,8 +209,12 @@ Schalter bei **Chrome** wieder aus.
 ### Icom IC-705, IC-7300 und IC-9700
 
 Wie IC-7100 mit dem USB-Kabel des Geräts verbinden. CI-V-Adresse: **A4h** (IC-705), **94h**
-(IC-7300), **A2h** (IC-9700, 19200 Bd). Beim IC-9700 im Gerätemenü **DATA MOD = USB** und
-**USB SEND = USB (B) DTR** einstellen. Alle drei sind **noch nicht am Gerät erprobt**.
+(IC-7300), **A2h** (IC-9700, 19200 Bd). In der App unter **Einstellungen** bei gewähltem Gerät
+**„DATA MOD / USB SEND prüfen“** antippen: Die App liest die Menüwerte per CI-V, warnt bei
+**DATA MOD ≠ USB** oder **USB SEND = OFF** und kann beides per **„Per CI-V auf USB stellen“**
+korrigieren (mit Rückleseprüfung). Bei IC-9700 und IC-705 ist **USB SEND = USB (B) DTR** sinnvoll,
+beim IC-7300 **DTR**; für die CI-V-Tastung der App ist vor allem **DATA MOD = USB** wichtig.
+Alle drei sind **noch nicht am Gerät erprobt**.
 
 ### Yaesu FT-991A
 
@@ -258,7 +266,9 @@ Nach unten wischen und bei **„Schnittstelle“** Ihr Funkgerät antippen: **Di
   Telefonlautsprecher.
 - **NF-Sendepegel / TX-Delay:** Vorgaben **50 %** und **600 ms** passen meist.
 - **CI-V/CAT:** bei Icom Baudrate (19200) und Adresse (88 IC-7100, 94 IC-7300, A4 IC-705,
-  A2 IC-9700), bei Yaesu FT-991A **4800 Bd**.
+  A2 IC-9700), bei Yaesu FT-991A **4800 Bd**. Bei Icom mit „DATA MOD / USB SEND prüfen“ die
+  Menüwerte am Funkgerät prüfen und bei Bedarf per CI-V setzen lassen (Funkgerät per USB
+  angeschlossen, Verbindung vorher trennen).
 
 Danach auf **„Speichern“** tippen.
 
