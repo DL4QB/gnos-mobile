@@ -1,6 +1,8 @@
 package de.gnos.mobile.core
 
 import android.content.Context
+import de.gnos.mobile.BuildConfig
+import de.gnos.mobile.radio.AprsService
 import de.gnos.mobile.radio.AudioModemLink
 import de.gnos.mobile.radio.HamnetLink
 import de.gnos.mobile.radio.PttMode
@@ -40,6 +42,11 @@ object CoreProvider {
         notifier = { title, text -> RadioService.notifyPost(app, title, text) },
         tone = { kind -> MessageTonePlayer.play(app, kind) },
         isForeground = { foreground },
+        aprs = AndroidAprsGateway(app, BuildConfig.VERSION_NAME),
+        aprsKeepAlive = object : AprsKeepAlive {
+            override fun start() = AprsService.start(app)
+            override fun stop() = AprsService.stop(app)
+        },
     )
 
     private fun createLink(app: Context, settings: AppSettings): RadioLink {

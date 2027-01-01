@@ -62,6 +62,8 @@ class Store(private val dir: File) {
             hamnetHost = map["hamnetHost"] ?: defaults.hamnetHost,
             hamnetPort = (map["hamnetPort"]?.toIntOrNull() ?: defaults.hamnetPort).coerceIn(1, 65535),
             hamnetKey = map["hamnetKey"] ?: defaults.hamnetKey,
+            aprsPasscode = map["aprsPasscode"] ?: defaults.aprsPasscode,
+            aprsAutoSend = map["aprsAutoSend"]?.toBooleanStrictOrNull() ?: defaults.aprsAutoSend,
         )
     }
 
@@ -85,6 +87,8 @@ class Store(private val dir: File) {
             appendLine("hamnetHost=${escape(settings.hamnetHost)}")
             appendLine("hamnetPort=${settings.hamnetPort}")
             appendLine("hamnetKey=${escape(settings.hamnetKey)}")
+            appendLine("aprsPasscode=${escape(settings.aprsPasscode)}")
+            appendLine("aprsAutoSend=${settings.aprsAutoSend}")
         }
         writeAtomic(settingsFile, content)
     }

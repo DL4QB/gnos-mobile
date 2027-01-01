@@ -1,5 +1,9 @@
 package de.gnos.mobile.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.gnos.mobile.core.AppLog
+import de.gnos.mobile.core.AprsFormat
 import de.gnos.mobile.core.GnosCore
 import de.gnos.mobile.core.InterfaceType
 import de.gnos.mobile.core.MailState
@@ -70,6 +75,7 @@ fun GnosApp(
     val mails by core.mails.collectAsState()
     val mailStatus by core.mailStatus.collectAsState()
     val mheard by core.mheard.collectAsState()
+    val aprsStatus by core.aprsStatus.collectAsState()
     val meshGraph by core.meshRouteGraph.collectAsState()
     val updateState by Updater.state.collectAsState()
     val context = LocalContext.current
@@ -89,6 +95,31 @@ fun GnosApp(
     // Bitmaske der hervorzuhebenden Tabs: 0 Postfach, 1 Chat, 2 MHeard, 3 Media
     var alertMask by rememberSaveable { mutableIntStateOf(0) }
     val tabStateHolder = rememberSaveableStateHolder()
+    val fetchLocation = rememberLocationFetcher()
+
+    fun openOwnPosition() {
+        Toast.makeText(context, "Standort wird ermittelt …", Toast.LENGTH_SHORT).show()
+        fetchLocation { result ->
+            when (result) {
+                is LocationResult.Found -> {
+                    val url = AprsFormat.aprsFiUrl(result.position.latitude, result.position.longitude)
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, "Kein Browser verfuegbar.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is LocationResult.Failed -> {
+                    val msg = if (result.reason == LocationFailure.DENIED) {
+                        "Standortberechtigung fehlt."
+                    } else {
+                        "Standort nicht verfuegbar (GPS/Netz aktiv?)."
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     fun clearAlert(tab: Int) {
         alertMask = alertMask and (1 shl tab).inv()
@@ -277,6 +308,10 @@ fun GnosApp(
                                 )
                                 2 -> MHeardScreen(
                                     entries = mheard,
+                                    aprsStatus = aprsStatus,
+                                    onSendAprsPosition = { alsoBroadcast, position ->
+                                        core.sendAprsPosition(alsoBroadcast, position)
+                                    },
                                     onOpenChat = { peer ->
                                         // Chat aus MHeard sofort verbinden (ohne festen Digipeater-Weg)
                                         core.openChat(peer, "")
@@ -353,6 +388,10 @@ fun GnosApp(
                     inDetailView = false
                     showSettings = false
                     showMeshRoute = true
+                },
+                onOpenOwnPosition = {
+                    showMoreSheet = false
+                    openOwnPosition()
                 },
                 onExit = {
                     showMoreSheet = false

@@ -87,6 +87,10 @@ data class AppSettings(
     val hamnetHost: String = "dl4qb.ikev2.hamnet.cloud",
     val hamnetPort: Int = 8093,
     val hamnetKey: String = "",
+    /** APRS-Passcode fuer das eigene Rufzeichen (APRS-IS-Anmeldung). */
+    val aprsPasscode: String = "",
+    /** Alle 5 Minuten die eigene Position an APRS-Server senden (nur APRS-IS). */
+    val aprsAutoSend: Boolean = false,
 )
 
 /** Ein Rahmen in der Monitorleiste. */
@@ -406,6 +410,12 @@ interface GnosCore {
 
     /** Eigenes Bild lokal und in Media loeschen; die Loeschung wird synchronisiert. */
     fun deleteMedia(id: String)
+
+    /** Letzte APRS-Meldung bzw. aktueller APRS-Zustand fuer die Anzeige. */
+    val aprsStatus: StateFlow<String>
+
+    /** Eigene GPS-Position sofort an APRS senden; optional als Link-Rundruf an DB0SEP. */
+    fun sendAprsPosition(alsoBroadcast: Boolean, position: AprsPosition? = null)
 
     fun sendMail(to: String, subject: String, body: String)
     fun resendMail(id: String)

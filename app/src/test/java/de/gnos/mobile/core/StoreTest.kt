@@ -36,6 +36,8 @@ class StoreTest {
             hamnetHost = "host\tmit\\umbruch\nund-äöüß",
             hamnetPort = 8099,
             hamnetKey = "geheim\\Schlüssel\n\tÄÖÜ",
+            aprsPasscode = "16885",
+            aprsAutoSend = true,
         )
 
         store.saveSettings(expected)

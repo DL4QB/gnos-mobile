@@ -474,6 +474,14 @@ Der **Monitor** unten zeigt das letzte Paket; mit **„Ausklappen“** sehen Sie
 
 <img src="docs/img/bedienung-09-monitor.png" width="320">
 
+### APRS (eigene Position)
+
+Unter **Einstellungen** tragen Sie den **APRS-Passcode** für Ihr eigenes Rufzeichen ein (z. B. `16885` für `DF4QB`) und können **„GPS-Position alle 5 Minuten an APRS senden“** einschalten. Die automatische Meldung geht nur an die APRS-Server (APRS-IS), nicht als Rundruf. Dafür ist die Standortberechtigung nötig.
+
+Im Reiter **MHeard** gibt es je Station den Button **„GPS Position“**. Er sendet die aktuelle Position sofort an das APRS-Netz; optional kann zusätzlich ein Rundruf an **DB0SEP** abgesetzt werden. Der Rundruf enthält keinen GPS-Datensatz, sondern nur **„Meine aktuelle Position:“** mit einem **aprs.fi-Link** zur Position. Für den Rundruf muss die App mit HAMNET oder Funk verbunden sein; der APRS-Upload selbst läuft über das Internet.
+
+Unter **Mehr → Eigene Position** öffnet sich aprs.fi im Browser mit Ihrer aktuellen Position und mindestens 10 km Umkreis. Die manuelle APRS-Meldung funktioniert auch bei ausgeschalteter 5-Minuten-Automatik.
+
 ### Mesh-Routing (Grafik)
 
 Unter **Mehr (drei Punkte unten rechts) → Mesh-Routing** öffnet sich eine dynamische

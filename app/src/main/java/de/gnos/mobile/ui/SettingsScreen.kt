@@ -49,6 +49,7 @@ import android.widget.Toast
 import de.gnos.mobile.BuildConfig
 import de.gnos.mobile.core.AppLog
 import de.gnos.mobile.core.AppSettings
+import de.gnos.mobile.core.AprsFormat
 import de.gnos.mobile.core.InterfaceType
 import de.gnos.mobile.core.RxLevelInfo
 import de.gnos.mobile.core.RxLevelStatus
@@ -108,6 +109,9 @@ fun SettingsScreen(
     var hamnetPortText by rememberSaveable { mutableStateOf(currentSettings.hamnetPort.toString()) }
     val hamnetKeyState = rememberTextFieldState(initialText = currentSettings.hamnetKey)
     var showHamnetKey by rememberSaveable { mutableStateOf(false) }
+    var aprsPasscode by rememberSaveable { mutableStateOf(currentSettings.aprsPasscode) }
+    var aprsAutoSend by rememberSaveable { mutableStateOf(currentSettings.aprsAutoSend) }
+    val locationPermissionRequester = rememberLocationPermissionRequester()
     val scope = rememberCoroutineScope()
     var radioCheckBusy by rememberSaveable { mutableStateOf(false) }
     var radioCheckText by rememberSaveable { mutableStateOf("") }
@@ -191,7 +195,13 @@ fun SettingsScreen(
     val hamnetValid = selectedInterface != InterfaceType.HAMNET ||
         (hamnetHost.trim().isNotEmpty() && hamnetPortVal != null && hamnetPortVal in 1..65535)
 
-    val allValid = callValid && fwdValid && fwdPathValid && txDelayValid && civBaudValid && civAddrValid && hamnetValid
+    val aprsPasscodeTrim = aprsPasscode.trim()
+    val aprsPasscodeValid = aprsPasscodeTrim.isEmpty() || AprsFormat.isValidPasscode(aprsPasscodeTrim)
+    val aprsAutoValid = !aprsAutoSend ||
+        (callValid && AprsFormat.isValidPasscode(aprsPasscodeTrim))
+
+    val allValid = callValid && fwdValid && fwdPathValid && txDelayValid && civBaudValid &&
+        civAddrValid && hamnetValid && aprsPasscodeValid && aprsAutoValid
 
     Column(modifier = modifier.fillMaxSize()) {
         Text(
@@ -586,6 +596,89 @@ fun SettingsScreen(
 
         HorizontalDivider()
 
+        Text(
+            text = "APRS",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        OutlinedTextField(
+            value = aprsPasscode,
+            onValueChange = { aprsPasscode = it.trim() },
+            label = { Text("APRS-Passcode (für eigenes Rufzeichen)") },
+            placeholder = { Text("z. B. 16885") },
+            isError = !aprsPasscodeValid,
+            supportingText = {
+                Text(
+                    if (!aprsPasscodeValid) {
+                        "1–5 Ziffern, 0–32767"
+                    } else {
+                        "Wird für die Anmeldung an den APRS-Servern benötigt."
+                    }
+                )
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = "GPS-Position alle 5 Minuten an APRS senden",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = "Nur an die APRS-Server, kein Rundruf.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = aprsAutoSend,
+                onCheckedChange = { wanted ->
+                    if (!wanted) {
+                        aprsAutoSend = false
+                    } else if (!callValid) {
+                        Toast.makeText(
+                            context,
+                            "Bitte zuerst ein gültiges Rufzeichen eintragen.",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else if (!AprsFormat.isValidPasscode(aprsPasscodeTrim)) {
+                        Toast.makeText(
+                            context,
+                            "Bitte zuerst den APRS-Passcode eintragen.",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        locationPermissionRequester { granted ->
+                            if (granted) {
+                                aprsAutoSend = true
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Standortberechtigung wird für APRS benötigt.",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
+                },
+            )
+        }
+        if (!aprsAutoValid) {
+            Text(
+                text = "Für die automatische APRS-Position sind Rufzeichen und Passcode nötig.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        HorizontalDivider()
+
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedButton(
                 onClick = { RadioService.openBatteryOptimizationDialog(context) },
@@ -733,6 +826,8 @@ fun SettingsScreen(
                                     hamnetHost = hamnetHost.trim(),
                                     hamnetPort = hamnetPortVal ?: currentSettings.hamnetPort,
                                     hamnetKey = hamnetKeyState.text.toString(),
+                                    aprsPasscode = aprsPasscodeTrim,
+                                    aprsAutoSend = aprsAutoSend,
                                 )
                             )
                             onClose()

@@ -144,6 +144,7 @@ private const val DSR_FAILOVER_WAIT_MS = 6_000L
 
 /** Groesstes Info-Feld eines Rundrufs (bleibt FX.25-tauglich). */
 private const val MAX_BROADCAST_BYTES = 200
+private const val APRS_AUTO_INTERVAL_MS = 5 * 60_000L
 
 /** 1:1-Chat: hoechstens ein Schreib-Signal alle 10 s, sichtbar fuer 15 s. */
 private const val TYPING_INTERVAL_MS = 10_000L
@@ -159,6 +160,17 @@ interface KeepAlive {
     fun start(microphone: Boolean, text: String)
     fun update(text: String)
     fun stop()
+}
+
+/** Haelt den Prozess fuer die 5-Minuten-APRS-Automatik am Leben. */
+interface AprsKeepAlive {
+    fun start()
+    fun stop()
+}
+
+private object NoAprsKeepAlive : AprsKeepAlive {
+    override fun start() {}
+    override fun stop() {}
 }
 
 /** Benachrichtigt ueber neue Post, wenn die App nicht im Vordergrund ist. */
@@ -194,6 +206,9 @@ class RealCore(
     private val meshComSyncInitialDelayMs: Long = 8_000L,
     private val meshComSyncIntervalMs: Long = 300_000L,
     private val meshComRetentionMs: Long = 6L * 3600L * 1000L,
+    private val aprs: AprsGateway = NoAprsGateway,
+    private val aprsAutoIntervalMs: Long = APRS_AUTO_INTERVAL_MS,
+    private val aprsKeepAlive: AprsKeepAlive = NoAprsKeepAlive,
 ) : GnosCore {
 
     private val _settings = MutableStateFlow(store.loadSettings())
@@ -270,6 +285,9 @@ class RealCore(
 
     private val _mheard = MutableStateFlow(store.loadMHeard())
     override val mheard: StateFlow<List<MHeardEntry>> = _mheard.asStateFlow()
+
+    private val _aprsStatus = MutableStateFlow("")
+    override val aprsStatus: StateFlow<String> = _aprsStatus.asStateFlow()
 
     /** Eine AX.25-Verbindung mit ihrer Aufgabe. */
     private class Session(val conn: Ax25Connection, var peer: String) {
@@ -391,6 +409,8 @@ class RealCore(
     private var meshComSyncAutoJob: Job? = null
     private var meshComSyncSession: Session? = null
     private var meshComSyncActive = false
+    private var aprsAutoJob: Job? = null
+    private var aprsKeepAliveStarted = false
 
     private var meshGraphJob: Job? = null
     private var meshComPruneJob: Job? = null
@@ -417,6 +437,7 @@ class RealCore(
                 pruneMeshComEntries()
             }
         }
+        updateAprsAutoJob()
     }
 
     private fun pruneMeshComEntries() {
@@ -462,6 +483,7 @@ class RealCore(
         scope.launch {
             refreshMeshRouteGraph()
             store.saveSettings(settings)
+            updateAprsAutoJob()
             val rxClamped = settings.rxLevelPercent.coerceIn(1, 200)
             val txClamped = settings.txLevelPercent.coerceIn(1, 100)
             if (rxClamped != appliedRxLevelPercent) {
@@ -484,6 +506,8 @@ class RealCore(
                 notifyBroadcasts = settings.notifyBroadcasts,
                 notifySounds = settings.notifySounds,
                 beaconEnabled = settings.beaconEnabled,
+                aprsPasscode = settings.aprsPasscode,
+                aprsAutoSend = settings.aprsAutoSend,
             ) == settings
             if (!same) {
                 closeLink()
@@ -516,6 +540,12 @@ class RealCore(
     }
 
     override suspend fun shutdown() {
+        aprsAutoJob?.cancel()
+        aprsAutoJob = null
+        if (aprsKeepAliveStarted) {
+            aprsKeepAlive.stop()
+            aprsKeepAliveStarted = false
+        }
         meshGraphJob?.cancel()
         meshGraphJob = null
         meshComPruneJob?.cancel()
@@ -760,20 +790,104 @@ class RealCore(
 
     override fun readSharedFile(storedName: String): ByteArray? = store.readSharedFile(storedName)
 
-    override fun sendBroadcast(text: String) {
-        scope.launch {
-            val clean = text.replace("\r", " ").replace("\n", " ").trim()
-            if (clean.isEmpty()) return@launch
-            val own = ownAddress() ?: return@launch
-            val info = Broadcast.info(own.toString(), clean).toByteArray(Charsets.UTF_8)
-            val problem = when {
-                info.size > MAX_BROADCAST_BYTES -> "zu lang"
-                transport?.sendUi(own, Address("BEACON"), info, digis = forwarderVia()) != true -> sendProblem()
-                else -> null
-            }
-            val shown = if (problem == null) clean else "*** Nicht gesendet ($problem): $clean"
-            addBroadcast(BroadcastMessage(own.toString(), true, shown, System.currentTimeMillis()))
+    private suspend fun deliverBroadcast(text: String): String? {
+        val clean = text.replace("\r", " ").replace("\n", " ").trim()
+        if (clean.isEmpty()) return "leer"
+        val own = ownAddress() ?: return "kein Rufzeichen"
+        val info = Broadcast.info(own.toString(), clean).toByteArray(Charsets.UTF_8)
+        val problem = when {
+            info.size > MAX_BROADCAST_BYTES -> "zu lang"
+            transport?.sendUi(own, Address("BEACON"), info, digis = forwarderVia()) != true -> sendProblem()
+            else -> null
         }
+        val shown = if (problem == null) clean else "*** Nicht gesendet ($problem): $clean"
+        addBroadcast(BroadcastMessage(own.toString(), true, shown, System.currentTimeMillis()))
+        return problem
+    }
+
+    override fun sendBroadcast(text: String) {
+        scope.launch { deliverBroadcast(text) }
+    }
+
+    // ------------------------------------------------------------ APRS
+
+    override fun sendAprsPosition(alsoBroadcast: Boolean, position: AprsPosition?) {
+        scope.launch { sendAprsPositionInternal(alsoBroadcast = alsoBroadcast, manual = true, provided = position) }
+    }
+
+    private fun updateAprsAutoJob() {
+        val enabled = _settings.value.aprsAutoSend
+        if (!enabled) {
+            aprsAutoJob?.cancel()
+            aprsAutoJob = null
+            if (aprsKeepAliveStarted) {
+                aprsKeepAlive.stop()
+                aprsKeepAliveStarted = false
+            }
+            return
+        }
+        if (!aprsKeepAliveStarted) {
+            aprsKeepAlive.start()
+            aprsKeepAliveStarted = true
+        }
+        if (aprsAutoJob?.isActive == true) return
+        aprsAutoJob = scope.launch {
+            while (isActive && _settings.value.aprsAutoSend) {
+                val started = clockMs()
+                sendAprsPositionInternal(alsoBroadcast = false, manual = false, provided = null)
+                val elapsed = (clockMs() - started).coerceAtLeast(0L)
+                delay((aprsAutoIntervalMs - elapsed).coerceAtLeast(1_000L))
+            }
+        }
+    }
+
+    private suspend fun sendAprsPositionInternal(
+        alsoBroadcast: Boolean,
+        manual: Boolean,
+        provided: AprsPosition?,
+    ) {
+        val current = _settings.value
+        val call = normalize(current.callsign.trim().uppercase())
+        if (call == null) {
+            val msg = "APRS: Bitte zuerst ein Rufzeichen eintragen"
+            _aprsStatus.value = msg
+            AppLog.info("APRS", msg)
+            return
+        }
+        val passcode = current.aprsPasscode.trim()
+        if (!AprsFormat.isValidPasscode(passcode)) {
+            val msg = "APRS: Passcode fehlt oder ist ungueltig (Einstellungen)"
+            _aprsStatus.value = msg
+            AppLog.info("APRS", msg)
+            return
+        }
+        if (manual) _aprsStatus.value = "APRS: Standort wird ermittelt …"
+        val position = provided ?: aprs.currentPosition()
+        if (position == null) {
+            val msg = "APRS: Standort nicht verfuegbar (GPS/Netz und Berechtigung pruefen)"
+            _aprsStatus.value = msg
+            AppLog.info("APRS", msg)
+            return
+        }
+        if (manual) _aprsStatus.value = "APRS: Position wird gesendet …"
+        val upload = aprs.upload(call, passcode, position)
+        val aprsText = when (upload) {
+            is AprsUploadResult.Ok -> "APRS-Position gesendet"
+            is AprsUploadResult.Error -> "APRS fehlgeschlagen: ${upload.message}"
+        }
+        val parts = mutableListOf(aprsText)
+        if (alsoBroadcast) {
+            val url = AprsFormat.aprsFiCallUrl(call)
+            val problem = deliverBroadcast("Meine aktuelle Position: $url")
+            parts += if (problem == null) {
+                "Rundruf abgesetzt"
+            } else {
+                "Rundruf nicht gesendet ($problem)"
+            }
+        }
+        val status = parts.joinToString("; ")
+        _aprsStatus.value = status
+        AppLog.info("APRS", "${if (manual) "manuell" else "automatisch"}: $status; lat=${position.latitude}, lon=${position.longitude}")
     }
 
     // ------------------------------------------------------------ Rundruf-Nachholen

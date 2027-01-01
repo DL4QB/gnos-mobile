@@ -4,6 +4,13 @@ Neue Einträge ab 26.12.2026. Ältere Versionen stehen in der Git-Historie.
 
 ## Unveröffentlicht
 
+## 1.3.51 – 01.01.2027
+
+- APRS-Integration: In den Einstellungen APRS-Passcode für das eigene Rufzeichen und Schalter „GPS-Position alle 5 Minuten an APRS senden“ (nur APRS-IS, kein Rundruf). Manuelles Senden der Position jederzeit möglich.
+- MHeard: dritter Button **„GPS Position“** je Station; Dialog sendet die Position fest an das APRS-Netz und optional zusätzlich als Rundruf an DB0SEP (nur ein aprs.fi-Link mit vorangestelltem „Meine aktuelle Position:“, kein GPS-Datensatz).
+- Mehr-Menü: neuer Punkt **„Eigene Position“** öffnet aprs.fi im Browser mit der aktuellen Position und mindestens 10 km Umkreis (Zoom 12).
+- Standortberechtigung (GPS/Netz) und APRS-IS-Upload mit Rückmeldung der Anmeldung; Fehler/Status werden angezeigt und protokolliert.
+
 ## 1.3.50 – 31.12.2026
 
 - Einstellungen: Bei Icom-Geräten (IC-7100, IC-7300, IC-705, IC-9700) neue CI-V-Menüprüfung „DATA MOD / USB SEND prüfen“ mit modellbezogenen Menüpunkten; Warnung bei DATA MOD ≠ USB oder USB SEND = OFF, Knopf „Per CI-V auf USB stellen“ mit Rückleseprüfung. Für die CI-V-Tastung der App ist DATA MOD entscheidend; USB SEND wird nur bei OFF gesetzt.
