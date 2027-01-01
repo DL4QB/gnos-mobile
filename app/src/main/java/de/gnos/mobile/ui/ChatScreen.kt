@@ -77,12 +77,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.gnos.mobile.R
 import de.gnos.mobile.audio.Codec2Voice
 import de.gnos.mobile.audio.VoicePlayer
 import de.gnos.mobile.audio.VoiceRecorder
 import de.gnos.mobile.audio.VoiceRecordingStatus
 import de.gnos.mobile.core.AppSettings
+import de.gnos.mobile.core.AprsPosition
 import de.gnos.mobile.core.BroadcastMessage
 import de.gnos.mobile.core.ChatFileInfo
 import de.gnos.mobile.core.chatFileRejectReason
@@ -114,6 +116,8 @@ fun ChatScreen(
     broadcastStatus: String = "",
     convers: ConversUiState = ConversUiState(),
     linkReady: Boolean = false,
+    aprsStatus: String = "",
+    onSendAprsPosition: (alsoBroadcast: Boolean, position: AprsPosition) -> Unit = { _, _ -> },
     onOpenChat: (peer: String, via: String) -> Unit,
     onCloseChat: (String) -> Unit,
     onSendChat: (peer: String, text: String) -> Unit,
@@ -145,6 +149,10 @@ fun ChatScreen(
     var chatInput by rememberSaveable { mutableStateOf("") }
     var lastTypingMs by remember { mutableStateOf(0L) }
     var broadcastInput by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    val fetchLocation = rememberLocationFetcher()
+    var showGpsDialog by rememberSaveable { mutableStateOf(false) }
+    var gpsBusy by rememberSaveable { mutableStateOf(false) }
 
     val inChatDetail = subTab == 0 && selectedPeer != null
     LaunchedEffect(inChatDetail) {
@@ -175,6 +183,30 @@ fun ChatScreen(
                 },
             )
         }
+    }
+
+    if (showGpsDialog) {
+        GpsPositionDialog(
+            onDismiss = { showGpsDialog = false },
+            onConfirm = { broadcast ->
+                showGpsDialog = false
+                gpsBusy = true
+                fetchLocation { result ->
+                    gpsBusy = false
+                    when (result) {
+                        is LocationResult.Found -> onSendAprsPosition(broadcast, result.position)
+                        is LocationResult.Failed -> {
+                            val msg = if (result.reason == LocationFailure.DENIED) {
+                                "Standortberechtigung fehlt."
+                            } else {
+                                "Standort nicht verfuegbar (GPS/Netz aktiv?)."
+                            }
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            },
+        )
     }
 
     LaunchedEffect(pendingPeer) {
@@ -255,6 +287,42 @@ fun ChatScreen(
                 onSelect = { subTab = it },
                 alerts = conversAlerts,
             )
+
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = {
+                    gpsBusy = false
+                    showGpsDialog = true
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = HudAccent),
+                border = BorderStroke(1.dp, HudAccentLine),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_location),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "GPS Position",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            if (gpsBusy || aprsStatus.isNotBlank()) {
+                Text(
+                    text = if (gpsBusy) "Standort wird ermittelt …" else aprsStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HudMuted,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
 
             Spacer(Modifier.height(10.dp))
         }

@@ -4,6 +4,10 @@ Neue Einträge ab 26.12.2026. Ältere Versionen stehen in der Git-Historie.
 
 ## Unveröffentlicht
 
+## 1.3.52 – 01.01.2027
+
+- „GPS Position“ aus den MHeard-Einträgen in den Chat-Bereich verschoben (eigene Aktionszeile unter Chat/Rundruf/Convers/MeshCom), damit es nicht wie ein Senden an das jeweilige Rufzeichen wirkt. Die Reiter behalten ihre Größe; der Dialog mit optionalem DB0SEP-Rundruf bleibt unverändert.
+
 ## 1.3.51 – 01.01.2027
 
 - APRS-Integration: In den Einstellungen APRS-Passcode für das eigene Rufzeichen und Schalter „GPS-Position alle 5 Minuten an APRS senden“ (nur APRS-IS, kein Rundruf). Manuelles Senden der Position jederzeit möglich.

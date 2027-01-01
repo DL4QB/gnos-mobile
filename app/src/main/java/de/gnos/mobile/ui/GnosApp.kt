@@ -282,6 +282,10 @@ fun GnosApp(
                                     broadcastStatus = broadcastStatus,
                                     convers = convers,
                                     linkReady = linkState is LinkState.Ready,
+                                    aprsStatus = aprsStatus,
+                                    onSendAprsPosition = { alsoBroadcast, position ->
+                                        core.sendAprsPosition(alsoBroadcast, position)
+                                    },
                                     onOpenChat = { peer, via -> core.openChat(peer, via) },
                                     onCloseChat = { core.closeChat(it) },
                                     onSendChat = { peer, text -> core.sendChat(peer, text) },
@@ -308,10 +312,6 @@ fun GnosApp(
                                 )
                                 2 -> MHeardScreen(
                                     entries = mheard,
-                                    aprsStatus = aprsStatus,
-                                    onSendAprsPosition = { alsoBroadcast, position ->
-                                        core.sendAprsPosition(alsoBroadcast, position)
-                                    },
                                     onOpenChat = { peer ->
                                         // Chat aus MHeard sofort verbinden (ohne festen Digipeater-Weg)
                                         core.openChat(peer, "")
